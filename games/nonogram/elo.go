@@ -36,11 +36,18 @@ func (n NonogramMode) SpawnEloContext(ctx context.Context, seed string, elo diff
 			return nil, difficulty.Report{}, err
 		}
 		candidateSeed := nonogramCandidateSeed(seed, candidate)
-		hints := GenerateRandomTomographySeededFastContext(ctx, mode, nonogramEloRNG(candidateSeed, elo))
+		hints, grade := generateLineSolvableContext(ctx, mode, nonogramEloRNG(candidateSeed, elo))
 		if len(hints.rows) == 0 || len(hints.cols) == 0 {
 			continue
 		}
-		report := nonogramDifficultyReport(elo, mode, hints)
+		report := nonogramDifficultyReport(elo, mode, hints, grade)
+		// A line-solvable puzzle always beats one that may need guessing.
+		if haveBest && grade.Solved != (bestReport.Confidence == difficulty.ConfidenceHigh) {
+			if grade.Solved {
+				bestHints, bestReport = hints, report
+			}
+			continue
+		}
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestHints = hints
 			bestReport = report
@@ -86,12 +93,20 @@ func nonogramCandidateSeed(seed string, candidate int) string {
 	return seed + "\x00candidate:" + strconv.Itoa(candidate)
 }
 
-func nonogramDifficultyReport(target difficulty.Elo, mode NonogramMode, hints Hints) difficulty.Report {
+func nonogramDifficultyReport(target difficulty.Elo, mode NonogramMode, hints Hints, grade lineGrade) difficulty.Report {
 	metrics := nonogramDifficultyMetrics(mode, hints)
+	solved := 0.0
+	confidence := difficulty.ConfidenceLow
+	if grade.Solved {
+		solved = 1
+		confidence = difficulty.ConfidenceHigh
+	}
+	metrics["line_solvable"] = solved
+	metrics["line_rounds"] = float64(grade.Rounds)
 	return difficulty.Report{
 		TargetElo:  target,
 		ActualElo:  nonogramActualElo(metrics),
-		Confidence: difficulty.ConfidenceMedium,
+		Confidence: confidence,
 		Metrics:    metrics,
 	}
 }
@@ -108,13 +123,13 @@ func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metric
 	for _, row := range hints.rows {
 		filled += hintSum(row)
 		rowRuns += nonzeroHintCount(row)
-		possibilities := len(generateLinePossibilities(mode.Width, row))
+		possibilities := countLinePossibilities(mode.Width, row)
 		rowPossibilities += possibilities
 		maxLinePossibilities = max(maxLinePossibilities, possibilities)
 	}
 	for _, col := range hints.cols {
 		colRuns += nonzeroHintCount(col)
-		possibilities := len(generateLinePossibilities(mode.Height, col))
+		possibilities := countLinePossibilities(mode.Height, col)
 		colPossibilities += possibilities
 		maxLinePossibilities = max(maxLinePossibilities, possibilities)
 	}
@@ -179,4 +194,22 @@ func normalizeNonogramMetric(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
+}
+
+// countLinePossibilities returns how many arrangements of hint fit a line of
+// length n: placing k blocks with free slack cells is C(free+k, k).
+func countLinePossibilities(n int, hint []int) int {
+	if len(hint) == 0 || (len(hint) == 1 && hint[0] == 0) {
+		return 1
+	}
+	k := len(hint)
+	free := n - (hintSum(hint) + k - 1)
+	if free < 0 {
+		return 0
+	}
+	count := 1
+	for i := 1; i <= k; i++ {
+		count = count * (free + i) / i
+	}
+	return count
 }
