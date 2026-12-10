@@ -37,17 +37,6 @@ func Name(year, week, index int) string {
 	return fmt.Sprintf("Week %02d-%04d - #%02d", week, year, index)
 }
 
-// Prefix returns the exact query prefix for all rows in a weekly gauntlet.
-func Prefix(year, week int) string {
-	return fmt.Sprintf("Week %02d-%04d - #", week, year)
-}
-
-// NameForDate returns the weekly puzzle name for the date's ISO week.
-func NameForDate(date time.Time, index int) string {
-	year, week := date.ISOWeek()
-	return Name(year, week, index)
-}
-
 // Current returns the current ISO week identity for the provided date.
 func Current(date time.Time) Info {
 	year, week := date.ISOWeek()

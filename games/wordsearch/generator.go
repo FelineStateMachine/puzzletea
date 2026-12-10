@@ -75,24 +75,6 @@ func (s *wordBucketSampler) draw(rng *rand.Rand) string {
 	return s.words[wordIndex]
 }
 
-func GenerateWordSearch(width, height, wordCount, minLen, maxLen int, allowedDirs []Direction) (grid, []Word) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GenerateWordSearchSeeded(width, height, wordCount, minLen, maxLen, allowedDirs, rng)
-}
-
-func GenerateWordSearchSeeded(width, height, wordCount, minLen, maxLen int, allowedDirs []Direction, rng *rand.Rand) (grid, []Word) {
-	g, placedWords, _ := generateWordSearchSeededWithStats(
-		width,
-		height,
-		wordCount,
-		minLen,
-		maxLen,
-		allowedDirs,
-		rng,
-	)
-	return g, placedWords
-}
-
 func generateWordSearchSeededWithStats(
 	width,
 	height,
@@ -191,11 +173,6 @@ func orderWordsForPlacement(words []string) {
 	sort.SliceStable(words, func(i, j int) bool {
 		return len(words[i]) > len(words[j])
 	})
-}
-
-func tryPlaceWordSeeded(g grid, text string, allowedDirs []Direction, maxAttempts int, rng *rand.Rand) *Word {
-	word, _ := tryPlaceWordSeededWithFallback(g, text, allowedDirs, maxAttempts, rng)
-	return word
 }
 
 func tryPlaceWordSeededWithFallback(

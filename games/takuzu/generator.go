@@ -66,13 +66,6 @@ func (s *lineStats) apply(x, y int, val rune, delta int) {
 	}
 }
 
-// generateComplete fills an empty grid with a valid Takuzu solution using
-// backtracking with retry on failure.
-func generateComplete(size int) grid {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return generateCompleteSeeded(size, rng)
-}
-
 // fillNodeBudgetPerCell scales the per-attempt search budget for complete-grid
 // generation. Randomized backtracking on Takuzu has a heavy-tailed runtime:
 // most attempts finish in well under a millisecond, but an unlucky early
@@ -103,21 +96,6 @@ func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 		// Grow the budget so pathological sizes still terminate.
 		budget *= 2
 	}
-}
-
-func fillGrid(g grid, size int) bool {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return fillGridSeeded(g, size, rng)
-}
-
-func fillGridSeeded(g grid, size int, rng *rand.Rand) bool {
-	stats := newLineStats(g, size)
-	return fillGridSeededWithStats(g, size, rng, stats)
-}
-
-func fillGridSeededWithStats(g grid, size int, rng *rand.Rand, stats *lineStats) bool {
-	nodes := -1
-	return fillGridBudgeted(g, size, rng, stats, &nodes)
 }
 
 // fillGridBudgeted fills g by randomized MRV backtracking. A negative *nodes
@@ -210,12 +188,6 @@ func cellCandidates(g grid, size, x, y int, stats *lineStats) ([2]rune, int) {
 	}
 
 	return vals, count
-}
-
-// generatePuzzle removes cells from a complete grid to create a puzzle with a unique solution.
-func generatePuzzle(complete grid, size int, prefilled float64) (puzzle grid, provided [][]bool) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return generatePuzzleSeeded(complete, size, prefilled, rng)
 }
 
 func generatePuzzleSeeded(complete grid, size int, prefilled float64, rng *rand.Rand) (puzzle grid, provided [][]bool) {
@@ -324,11 +296,6 @@ func clueRemovalScore(p cellPos, puzzle grid, rowProvided, colProvided []int) in
 	}
 
 	return score
-}
-
-// countSolutions counts solutions of the grid up to limit.
-func countSolutions(g grid, size, limit int) int {
-	return newLineSolver(size).countGrid(g, limit)
 }
 
 // checkConstraints verifies no-triples and equal-count rules for every row and column.
@@ -498,35 +465,13 @@ func colEqualWith(g grid, size, c1, c2, overrideRow int, overrideVal rune) bool 
 	return true
 }
 
-func rowFilled(g grid, y, size int) bool {
-	for x := range size {
-		if g[y][x] == emptyCell {
-			return false
-		}
-	}
-	return true
-}
-
-func GenerateCompleteGrid(size int) [][]rune {
-	return generateComplete(size).clone()
-}
-
 func GenerateCompleteGridSeeded(size int, rng *rand.Rand) [][]rune {
 	return generateCompleteSeeded(size, rng).clone()
-}
-
-func GeneratePuzzleFromComplete(complete [][]rune, size int, prefilled float64) ([][]rune, [][]bool) {
-	puzzle, provided := generatePuzzle(grid(complete).clone(), size, prefilled)
-	return puzzle.clone(), provided
 }
 
 func GeneratePuzzleFromCompleteSeeded(complete [][]rune, size int, prefilled float64, rng *rand.Rand) ([][]rune, [][]bool) {
 	puzzle, provided := generatePuzzleSeeded(grid(complete).clone(), size, prefilled, rng)
 	return puzzle.clone(), provided
-}
-
-func CountSolutionsGrid(g [][]rune, size, limit int) int {
-	return countSolutions(grid(g).clone(), size, limit)
 }
 
 func CheckConstraintsGrid(g [][]rune, size int) bool {
@@ -539,13 +484,4 @@ func HasUniqueLinesGrid(g [][]rune, size int) bool {
 
 func CanPlaceInGrid(g [][]rune, size, x, y int, val rune) bool {
 	return canPlace(grid(g), size, x, y, val)
-}
-
-func colFilled(g grid, x, size int) bool {
-	for y := range size {
-		if g[y][x] == emptyCell {
-			return false
-		}
-	}
-	return true
 }

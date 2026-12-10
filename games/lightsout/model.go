@@ -3,7 +3,6 @@ package lightsout
 
 import (
 	"fmt"
-	"math/rand/v2"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -28,11 +27,6 @@ var _ game.Gamer = Model{}
 
 func New(w, h int) (Model, error) {
 	grid := Generate(w, h)
-	return newFromGrid(w, h, grid), nil
-}
-
-func NewSeeded(w, h int, rng *rand.Rand) (Model, error) {
-	grid := GenerateSeeded(w, h, rng)
 	return newFromGrid(w, h, grid), nil
 }
 

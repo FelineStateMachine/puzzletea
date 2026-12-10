@@ -14,10 +14,6 @@ type SolveStats struct {
 	MaxDepth int
 }
 
-func CountSolutions(puzzle Puzzle, limit, nodeLimit int) (int, SolveStats, error) {
-	return CountSolutionsContext(context.Background(), puzzle, limit, nodeLimit)
-}
-
 // CountSolutionsContext counts solutions up to limit, exploring at most
 // nodeLimit search nodes. A non-nil error means the count is a lower bound.
 func CountSolutionsContext(ctx context.Context, puzzle Puzzle, limit, nodeLimit int) (int, SolveStats, error) {

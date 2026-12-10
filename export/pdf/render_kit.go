@@ -1,7 +1,5 @@
 package pdfexport
 
-import "codeberg.org/go-pdf/fpdf"
-
 type Rect struct {
 	X float64
 	Y float64
@@ -75,19 +73,10 @@ func FitWordSearchCellSize(cols, rows int, area Rect) float64 {
 	return fitBoardCellSize(cols, rows, internal, boardFamilyWordSearch)
 }
 
-func FitTableCellSize(cols, rows int, area Rect) float64 {
-	internal := rectMM{x: area.X, y: area.Y, w: area.W, h: area.H}
-	return fitBoardCellSize(cols, rows, internal, boardFamilyTable)
-}
-
 func StandardCellFontSize(cellSize, scale float64) float64 {
 	return standardCellFontSize(cellSize, scale)
 }
 
 func ClampStandardCellFontSize(fontSize float64) float64 {
 	return clampStandardCellFontSize(fontSize)
-}
-
-func SetInstructionStyle(pdf *fpdf.Fpdf) {
-	setInstructionStyle(pdf)
 }

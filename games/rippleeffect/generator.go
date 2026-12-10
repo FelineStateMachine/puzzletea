@@ -29,15 +29,6 @@ type generationProfile struct {
 	maxSingletonCages int
 }
 
-func GeneratePuzzle(width, height, maxCage int, givenRatio float64) (Puzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GeneratePuzzleSeeded(width, height, maxCage, givenRatio, rng)
-}
-
-func GeneratePuzzleSeeded(width, height, maxCage int, givenRatio float64, rng *rand.Rand) (Puzzle, error) {
-	return generatePuzzleSeededWithProfile(width, height, maxCage, givenRatio, defaultGenerationProfile(maxCage), rng)
-}
-
 func generatePuzzleSeededWithProfile(width, height, maxCage int, givenRatio float64, profile generationProfile, rng *rand.Rand) (Puzzle, error) {
 	const maxAttempts = 48
 	profile = profile.withDefaults(maxCage)
@@ -75,16 +66,6 @@ func generatePuzzleSeededWithProfile(width, height, maxCage int, givenRatio floa
 	}
 
 	return Puzzle{}, fmt.Errorf("generate ripple effect puzzle %dx%d: exceeded retry budget", width, height)
-}
-
-func defaultGenerationProfile(maxCage int) generationProfile {
-	return generationProfile{
-		cageWeights:       defaultCageWeights(maxCage),
-		frontierSamples:   1,
-		shapeBias:         shapeBiasNeutral,
-		minGivensByCage:   make([]int, maxCage+1),
-		maxSingletonCages: -1,
-	}
 }
 
 func defaultCageWeights(maxCage int) []int {

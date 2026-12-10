@@ -36,12 +36,6 @@ func userCellStyle(value int) lipgloss.Style {
 		Background(game.DefaultBorderColors().BackgroundBG)
 }
 
-func boxConflictCellStyle() lipgloss.Style {
-	return lipgloss.NewStyle().
-		Foreground(theme.TextOnBG(game.ConflictBG())).
-		Background(game.ConflictBG())
-}
-
 func valueCursorStyle(value int) lipgloss.Style {
 	if value == 0 {
 		return game.CursorStyle()

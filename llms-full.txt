@@ -173,7 +173,6 @@ Deterministic game selection:
 
 - `resolve.RNGFromString` hashes arbitrary seed text with FNV-64a and PCG.
 - `resolve.SeededMode` uses rendezvous hashing across eligible seeded modes/variants, so adding/removing modes only affects seeds where the changed entry would win.
-- `resolve.SeededModeForGame` restricts seeded selection to one game.
 
 Daily/weekly:
 

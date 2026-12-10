@@ -20,14 +20,6 @@ var legacyGenerateProfile = generateProfile{
 	ParentDegreeWeights: [5]int{16, 16, 8, -2, -4},
 }
 
-func Generate(size, targetActive int) (Puzzle, error) {
-	return GenerateSeeded(size, targetActive, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
-}
-
-func GenerateSeeded(size, targetActive int, rng *rand.Rand) (Puzzle, error) {
-	return generateSeededWithProfile(size, targetActive, legacyGenerateProfile, rng)
-}
-
 func GenerateSeededWithDensity(size int, fillRatio float64, profile generateProfile, rng *rand.Rand) (Puzzle, error) {
 	return generateSeededWithProfile(size, targetActiveFromFillRatio(size, fillRatio), profile, rng)
 }

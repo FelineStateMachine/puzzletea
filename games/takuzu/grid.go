@@ -60,11 +60,3 @@ func (g grid) clone() grid {
 	}
 	return c
 }
-
-func CloneGrid(g [][]rune) [][]rune {
-	return grid(g).clone()
-}
-
-func CreateEmptyGrid(size int) [][]rune {
-	return newGrid(createEmptyState(size)).clone()
-}

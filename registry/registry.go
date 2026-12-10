@@ -139,11 +139,3 @@ func DailyEntries() []DailyEntry {
 	}
 	return result
 }
-
-func Help(name string) (string, bool) {
-	entry, ok := Resolve(name)
-	if !ok {
-		return "", false
-	}
-	return entry.Help, true
-}

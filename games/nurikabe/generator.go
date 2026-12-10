@@ -82,20 +82,6 @@ type candidateResult struct {
 	solution  []cellState
 }
 
-func Generate(mode NurikabeMode) (Puzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GenerateSeededWithContext(context.Background(), mode, rng)
-}
-
-func GenerateWithContext(ctx context.Context, mode NurikabeMode) (Puzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GenerateSeededWithContext(ctx, mode, rng)
-}
-
-func GenerateSeeded(mode NurikabeMode, rng *rand.Rand) (Puzzle, error) {
-	return GenerateSeededWithContext(context.Background(), mode, rng)
-}
-
 // GenerateSeededWithContext carves candidate layouts, ranks them, and returns
 // the best-ranked puzzle proven to have exactly one solution. It never returns
 // a puzzle whose uniqueness was not proven; on timeout it returns an error.

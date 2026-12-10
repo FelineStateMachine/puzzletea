@@ -17,11 +17,6 @@ type region struct {
 	size  int
 }
 
-func GeneratePuzzle(width, height, maxRegion int, givenRatio float64) (Puzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GeneratePuzzleSeeded(width, height, maxRegion, givenRatio, rng)
-}
-
 func GeneratePuzzleSeeded(width, height, maxRegion int, givenRatio float64, rng *rand.Rand) (Puzzle, error) {
 	const maxAttempts = 12
 	for range maxAttempts {
