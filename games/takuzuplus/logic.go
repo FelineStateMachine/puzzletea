@@ -79,6 +79,7 @@ func canPlaceWithRelations(g grid, size, x, y int, val rune, rels relations) boo
 }
 
 func selectMRVCell(g grid, size int, rels relations) mrvChoice {
+	checker := takuzu.NewPlacementChecker(g, size)
 	choice := mrvChoice{x: -1, y: -1, count: 3}
 	for y := range size {
 		for x := range size {
@@ -88,11 +89,11 @@ func selectMRVCell(g grid, size int, rels relations) mrvChoice {
 
 			var vals [2]rune
 			count := 0
-			if canPlaceWithRelations(g, size, x, y, zeroCell, rels) {
+			if checker.CanPlace(x, y, zeroCell) && relationAllowed(g, rels, x, y, zeroCell) {
 				vals[count] = zeroCell
 				count++
 			}
-			if canPlaceWithRelations(g, size, x, y, oneCell, rels) {
+			if checker.CanPlace(x, y, oneCell) && relationAllowed(g, rels, x, y, oneCell) {
 				vals[count] = oneCell
 				count++
 			}

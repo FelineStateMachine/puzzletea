@@ -156,14 +156,30 @@ func shouldPreferRelationRemoval(relationShortage, remainingRemovals int, rng *r
 }
 
 func tryDirectRemoval(puzzle grid, provided [][]bool, rels relations, size int, cell cellPos) bool {
-	saved := puzzle[cell.y][cell.x]
-	puzzle[cell.y][cell.x] = emptyCell
-	if countSolutions(puzzle, size, 2, rels) == 1 {
-		provided[cell.y][cell.x] = false
-		return true
+	if removalBreaksUniqueness(puzzle, size, rels, cell) {
+		return false
 	}
+	puzzle[cell.y][cell.x] = emptyCell
+	provided[cell.y][cell.x] = false
+	return true
+}
+
+// removalBreaksUniqueness reports whether clearing cell would give the puzzle
+// a second solution. Generation keeps the puzzle uniquely solved by the
+// complete grid, and adding a relation the complete grid satisfies keeps it
+// so. Any extra solution after the removal must therefore hold the opposite
+// value at cell, and searching only for that fails fast because the flipped
+// value usually contradicts nearby clues at once.
+func removalBreaksUniqueness(puzzle grid, size int, rels relations, cell cellPos) bool {
+	saved := puzzle[cell.y][cell.x]
+	flipped := zeroCell
+	if saved == zeroCell {
+		flipped = oneCell
+	}
+	puzzle[cell.y][cell.x] = flipped
+	found := countSolutions(puzzle, size, 1, rels) > 0
 	puzzle[cell.y][cell.x] = saved
-	return false
+	return found
 }
 
 func tryRelationRemoval(
@@ -183,13 +199,11 @@ func tryRelationRemoval(
 
 	for _, choice := range choices {
 		applyRelationCandidate(rels, choice.candidate, complete)
-		saved := puzzle[remove.y][remove.x]
-		puzzle[remove.y][remove.x] = emptyCell
-		if countSolutions(puzzle, size, 2, rels) == 1 {
+		if !removalBreaksUniqueness(puzzle, size, rels, remove) {
+			puzzle[remove.y][remove.x] = emptyCell
 			provided[remove.y][remove.x] = false
 			return true
 		}
-		puzzle[remove.y][remove.x] = saved
 		clearRelationCandidate(rels, choice.candidate)
 	}
 
