@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"math"
 	"math/rand/v2"
 	"runtime"
 	"strings"
@@ -1253,24 +1254,65 @@ func TestGenerateSeededAvoidsSingletonFlood(t *testing.T) {
 	}
 }
 
-func TestUniqueFirstFallbackPolicy(t *testing.T) {
-	mode := Modes[1].(NurikabeMode) // Easy
-	rng := rand.New(rand.NewPCG(2026, 219))
-	p, err := GenerateSeeded(mode, rng)
-	if err != nil {
-		t.Fatalf("GenerateSeeded error: %v", err)
+func TestGenerateSeededReturnsUniquePuzzle(t *testing.T) {
+	modes := Modes[:2] // Mini and Easy stay fast in short mode.
+	if !testing.Short() {
+		modes = Modes
 	}
+	for i, item := range modes {
+		mode := item.(NurikabeMode)
+		t.Run(mode.Title(), func(t *testing.T) {
+			for seed := range 3 {
+				rng := rand.New(rand.NewPCG(uint64(2026+i), uint64(219+seed)))
+				p, err := GenerateSeeded(mode, rng)
+				if err != nil {
+					t.Fatalf("GenerateSeeded error: %v", err)
+				}
+				count, _, err := CountSolutionsContext(context.Background(), p, 2, 5000000)
+				if err != nil {
+					t.Fatalf("CountSolutionsContext error: %v", err)
+				}
+				if count != 1 {
+					t.Fatalf("expected a unique puzzle, got %d solutions", count)
+				}
+			}
+		})
+	}
+}
 
-	count, _, err := CountSolutionsContext(context.Background(), p, 2, modeGenerationBudget(mode).solvabilityNodes)
-	if err != nil {
-		t.Fatalf("CountSolutionsContext error: %v", err)
+func TestMakeUniqueRepairsAmbiguousCandidate(t *testing.T) {
+	mode := Modes[2].(NurikabeMode) // Medium layouts are usually ambiguous as carved.
+	clueTarget := int(math.Round(float64(mode.Width*mode.Height) * mode.ClueDensity))
+	candidates := buildRankedCandidates(context.Background(), mode, clueTarget, 120, 2, 3, 5)
+
+	for i, c := range candidates {
+		alt, _, err := findAlternateSolution(context.Background(), c.puzzle, c.solution, 100000)
+		if err != nil || alt == nil {
+			continue
+		}
+		rng := rand.New(rand.NewPCG(uint64(i), 9))
+		repaired, ok, err := makeUnique(context.Background(), c.puzzle, c.solution, 100000, maxClueRepairs, rng)
+		if err != nil || !ok {
+			continue
+		}
+
+		count, _, err := CountSolutions(repaired, 2, 5000000)
+		if err != nil || count != 1 {
+			t.Fatalf("repaired puzzle should be unique: count=%d err=%v", count, err)
+		}
+		solved := newGrid(mode.Width, mode.Height, seaCell)
+		for j, v := range c.solution {
+			solved[j/mode.Width][j%mode.Width] = v
+		}
+		if !isSolvedGrid(solved, repaired.Clues) {
+			t.Fatal("repair must keep the intended solution valid")
+		}
+		if got, want := countClues(repaired.Clues), countClues(c.puzzle.Clues); got != want {
+			t.Fatalf("repair changed clue count: got %d, want %d", got, want)
+		}
+		return
 	}
-	if count < 1 {
-		t.Fatalf("expected generated puzzle to be solvable, got %d", count)
-	}
-	if count > 2 {
-		t.Fatalf("solution count should be capped by limit: got %d", count)
-	}
+	t.Fatal("no ambiguous candidate was repaired")
 }
 
 func TestGenerateSeededCancellationFast(t *testing.T) {
