@@ -3,58 +3,11 @@ package nonogram
 import (
 	"context"
 	"math/rand/v2"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
-const (
-	maxAttempts      = 100
-	maxPossibilities = 20000
-	maxCacheEntries  = 16384
-	maxCacheCells    = 500_000_000
-)
-
-type lineCacheKey struct {
-	length int
-	hint   string
-}
-
-type possibilitiesCacheEntry struct {
-	possibilities [][]cellState
-	cellCost      int
-}
-
-var (
-	possibilitiesCache     = make(map[lineCacheKey]*possibilitiesCacheEntry)
-	possibilitiesOrder     = make([]lineCacheKey, 0, maxCacheEntries)
-	possibilitiesOrderHead = 0
-	possibilitiesCacheSize int
-	possibilitiesMu        sync.Mutex
-)
-
-func cacheKey(length int, hint []int) lineCacheKey {
-	return lineCacheKey{
-		length: length,
-		hint:   encodeHint(hint),
-	}
-}
-
-func encodeHint(hint []int) string {
-	if len(hint) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.Grow(len(hint) * 3)
-	for i, v := range hint {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteString(strconv.Itoa(v))
-	}
-	return b.String()
-}
+const maxAttempts = 100
 
 func GenerateRandomTomography(mode NonogramMode) Hints {
 	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
@@ -90,20 +43,33 @@ func GenerateRandomTomographySeededContext(ctx context.Context, mode NonogramMod
 	return Hints{}
 }
 
-func GenerateRandomTomographySeededFastContext(ctx context.Context, mode NonogramMode, rng *rand.Rand) Hints {
+// lineSolvableDensityTarget is the density that rejected attempts drift
+// toward. Denser random grids are far more often line-solvable.
+const lineSolvableDensityTarget = 0.72
+
+// generateLineSolvableContext samples grids until one is line-solvable,
+// drifting density upward on each retry. If none is found it returns the first
+// valid grid with an unsolved grade, so callers can still produce a puzzle.
+func generateLineSolvableContext(ctx context.Context, mode NonogramMode, rng *rand.Rand) (Hints, lineGrade) {
+	var fallback Hints
 	for attempt := range maxAttempts {
 		if ctx.Err() != nil {
-			return Hints{}
+			return Hints{}, lineGrade{}
 		}
-		density := lerp(mode.Density, 0.5, float64(attempt)*0.02)
+		density := lerp(mode.Density, lineSolvableDensityTarget, float64(attempt)*0.02)
 		s := generateRandomStateSeeded(mode.Height, mode.Width, density, rng)
-		g := newGrid(s)
-		hints := generateTomography(g)
-		if isValidPuzzle(hints, mode.Height, mode.Width) {
-			return hints
+		hints := generateTomography(newGrid(s))
+		if !isValidPuzzle(hints, mode.Height, mode.Width) {
+			continue
+		}
+		if grade := gradeLineSolve(hints, mode.Width, mode.Height); grade.Solved {
+			return hints, grade
+		}
+		if fallback.rows == nil {
+			fallback = hints
 		}
 	}
-	return Hints{}
+	return fallback, lineGrade{}
 }
 
 func lerp(a, b, t float64) float64 {
@@ -264,57 +230,95 @@ func propagateInPlace(g *solutionGrid, hints Hints, ctx context.Context, stack *
 	rowBuf := make([]cellState, g.w)
 	colBuf := make([]cellState, g.h)
 
-	changed := true
-	for changed {
+	for {
 		select {
 		case <-ctx.Done():
 			return false
 		default:
 		}
-		changed = false
+		changed, ok := sweepLines(g, hints, stack, rowBuf, colBuf)
+		if !ok {
+			return false
+		}
+		if !changed {
+			return true
+		}
+	}
+}
 
-		for y := range g.h {
-			for x := range g.w {
-				rowBuf[x] = g.cells[y][x]
-			}
+// sweepLines runs one pass of single-line reasoning over every row, then every
+// column. It reports whether any cell was decided and whether the grid is
+// still consistent.
+func sweepLines(g *solutionGrid, hints Hints, stack *undoStack, rowBuf, colBuf []cellState) (changed, ok bool) {
+	for y := range g.h {
+		for x := range g.w {
+			rowBuf[x] = g.cells[y][x]
+		}
 
-			newRow, valid := propagateLine(rowBuf[:g.w], hints.rows[y])
-			if !valid {
-				return false
-			}
-
-			for x := range g.w {
-				if g.cells[y][x] == cellUnknown && newRow[x] != cellUnknown {
-					if !stack.set(g, x, y, newRow[x]) {
-						return false
-					}
-					changed = true
-				}
-			}
+		newRow, valid := propagateLine(rowBuf[:g.w], hints.rows[y])
+		if !valid {
+			return changed, false
 		}
 
 		for x := range g.w {
-			for y := range g.h {
-				colBuf[y] = g.cells[y][x]
-			}
-
-			newCol, valid := propagateLine(colBuf[:g.h], hints.cols[x])
-			if !valid {
-				return false
-			}
-
-			for y := range g.h {
-				if g.cells[y][x] == cellUnknown && newCol[y] != cellUnknown {
-					if !stack.set(g, x, y, newCol[y]) {
-						return false
-					}
-					changed = true
+			if g.cells[y][x] == cellUnknown && newRow[x] != cellUnknown {
+				if !stack.set(g, x, y, newRow[x]) {
+					return changed, false
 				}
+				changed = true
 			}
 		}
 	}
 
-	return true
+	for x := range g.w {
+		for y := range g.h {
+			colBuf[y] = g.cells[y][x]
+		}
+
+		newCol, valid := propagateLine(colBuf[:g.h], hints.cols[x])
+		if !valid {
+			return changed, false
+		}
+
+		for y := range g.h {
+			if g.cells[y][x] == cellUnknown && newCol[y] != cellUnknown {
+				if !stack.set(g, x, y, newCol[y]) {
+					return changed, false
+				}
+				changed = true
+			}
+		}
+	}
+	return changed, true
+}
+
+// lineGrade describes how far pure single-line reasoning gets on a puzzle.
+type lineGrade struct {
+	Solved bool // every cell decided; this also proves the solution is unique
+	Rounds int  // full row+column sweeps that decided at least one cell
+}
+
+// gradeLineSolve applies single-line reasoning until it stalls. Puzzles it
+// finishes are the "simple" nonograms of Batenburg and Kosters: solvable by a
+// human one line at a time, without guessing.
+func gradeLineSolve(hints Hints, w, h int) lineGrade {
+	g := newSolutionGrid(w, h)
+	stack := undoStack{changes: make([]cellChange, 0, w*h)}
+	rowBuf := make([]cellState, w)
+	colBuf := make([]cellState, h)
+	var grade lineGrade
+	for {
+		changed, ok := sweepLines(&g, hints, &stack, rowBuf, colBuf)
+		if !ok {
+			return lineGrade{}
+		}
+		if !changed {
+			break
+		}
+		grade.Rounds++
+	}
+	grade.Solved = g.isComplete()
+	return grade
 }
 
 func (s *undoStack) mark() int {
@@ -390,104 +394,111 @@ func pickMostConstrainedCell(g solutionGrid, hints Hints) (x, y int, ok bool) {
 	return x, y, ok
 }
 
+// propagateLine returns the cells every valid arrangement of hint agrees on,
+// or false when no arrangement fits line. It uses the standard prefix/suffix
+// dynamic program over (block, position), so it runs in O(len(line) *
+// len(hint)) without enumerating arrangements.
 func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 	n := len(line)
-	possibilities := getCachedPossibilities(n, hint)
-
-	if len(possibilities) > maxPossibilities {
-		return line, true
+	blocks := hint
+	if len(hint) == 1 && hint[0] == 0 {
+		blocks = nil
 	}
+	k := len(blocks)
 
-	filtered := make([][]cellState, 0, len(possibilities))
-	for _, poss := range possibilities {
-		if matchesLine(poss, line) {
-			filtered = append(filtered, poss)
+	// emptyRun[i] counts cells in line[:i] that are known empty, so a span
+	// [s, e) can hold a block when emptyRun[e]-emptyRun[s] == 0.
+	emptyRun := make([]int, n+1)
+	for i, c := range line {
+		emptyRun[i+1] = emptyRun[i]
+		if c == cellEmpty {
+			emptyRun[i+1]++
 		}
 	}
+	fits := func(s, e int) bool {
+		return s >= 0 && e <= n && emptyRun[e] == emptyRun[s]
+	}
 
-	if len(filtered) == 0 {
+	// pre[j*(n+1)+i]: line[:i] can hold exactly the first j blocks.
+	// suf[j*(n+1)+i]: line[i:] can hold exactly blocks j..k-1.
+	stride := n + 1
+	pre := make([]bool, (k+1)*stride)
+	suf := make([]bool, (k+1)*stride)
+	before := func(j, s int) bool { // blocks < j fit before a block starting at s
+		if s == 0 {
+			return j == 0
+		}
+		return line[s-1] != cellFilled && pre[j*stride+s-1]
+	}
+	after := func(j, e int) bool { // blocks >= j fit after a block ending at e
+		if e == n {
+			return j == k
+		}
+		return line[e] != cellFilled && suf[j*stride+e+1]
+	}
+
+	pre[0] = true
+	for i := 1; i <= n; i++ {
+		for j := 0; j <= k; j++ {
+			ok := line[i-1] != cellFilled && pre[j*stride+i-1]
+			if !ok && j > 0 {
+				s := i - blocks[j-1]
+				ok = fits(s, i) && before(j-1, s)
+			}
+			pre[j*stride+i] = ok
+		}
+	}
+	suf[k*stride+n] = true
+	for i := n - 1; i >= 0; i-- {
+		for j := k; j >= 0; j-- {
+			ok := line[i] != cellFilled && suf[j*stride+i+1]
+			if !ok && j < k {
+				e := i + blocks[j]
+				ok = fits(i, e) && after(j+1, e)
+			}
+			suf[j*stride+i] = ok
+		}
+	}
+	if !suf[0] {
 		return nil, false
 	}
 
-	result := make([]cellState, n)
-	for i := range n {
-		allFilled := true
-		allEmpty := true
-		for _, poss := range filtered {
-			if poss[i] != cellFilled {
-				allFilled = false
-			}
-			if poss[i] != cellEmpty {
-				allEmpty = false
-			}
-		}
-		if allFilled {
-			result[i] = cellFilled
-		} else if allEmpty {
-			result[i] = cellEmpty
-		} else {
-			result[i] = cellUnknown
-		}
-	}
-
-	return result, true
-}
-
-func getCachedPossibilities(length int, hint []int) [][]cellState {
-	key := cacheKey(length, hint)
-
-	possibilitiesMu.Lock()
-	if entry, ok := possibilitiesCache[key]; ok {
-		cached := entry.possibilities
-		possibilitiesMu.Unlock()
-		return cached
-	}
-	possibilitiesMu.Unlock()
-
-	possibilities := generateLinePossibilities(length, hint)
-	cellCost := len(possibilities) * length
-	if cellCost <= 0 || cellCost > maxCacheCells {
-		return possibilities
-	}
-
-	possibilitiesMu.Lock()
-	if entry, ok := possibilitiesCache[key]; ok {
-		possibilitiesMu.Unlock()
-		return entry.possibilities
-	}
-	possibilitiesCache[key] = &possibilitiesCacheEntry{
-		possibilities: possibilities,
-		cellCost:      cellCost,
-	}
-	possibilitiesOrder = append(possibilitiesOrder, key)
-	possibilitiesCacheSize += cellCost
-	trimPossibilitiesCacheLocked()
-	possibilitiesMu.Unlock()
-
-	return possibilities
-}
-
-func trimPossibilitiesCacheLocked() {
-	for len(possibilitiesCache) > maxCacheEntries || possibilitiesCacheSize > maxCacheCells {
-		if possibilitiesOrderHead >= len(possibilitiesOrder) {
-			return
-		}
-		key := possibilitiesOrder[possibilitiesOrderHead]
-		possibilitiesOrderHead++
-		entry, ok := possibilitiesCache[key]
-		if !ok {
+	canEmpty := make([]bool, n)
+	fillDelta := make([]int, n+1)
+	for c := range n {
+		if line[c] == cellFilled {
 			continue
 		}
-		possibilitiesCacheSize -= entry.cellCost
-		delete(possibilitiesCache, key)
+		for j := 0; j <= k; j++ {
+			if pre[j*stride+c] && suf[j*stride+c+1] {
+				canEmpty[c] = true
+				break
+			}
+		}
+	}
+	for j, length := range blocks {
+		for s := 0; s+length <= n; s++ {
+			if fits(s, s+length) && before(j, s) && after(j+1, s+length) {
+				fillDelta[s]++
+				fillDelta[s+length]--
+			}
+		}
 	}
 
-	if possibilitiesOrderHead > 1024 && possibilitiesOrderHead*2 > len(possibilitiesOrder) {
-		compacted := make([]lineCacheKey, len(possibilitiesOrder)-possibilitiesOrderHead)
-		copy(compacted, possibilitiesOrder[possibilitiesOrderHead:])
-		possibilitiesOrder = compacted
-		possibilitiesOrderHead = 0
+	result := make([]cellState, n)
+	cover := 0
+	for c := range n {
+		cover += fillDelta[c]
+		switch canFill := cover > 0; {
+		case canFill && !canEmpty[c]:
+			result[c] = cellFilled
+		case !canFill && canEmpty[c]:
+			result[c] = cellEmpty
+		case !canFill && !canEmpty[c]:
+			return nil, false
+		}
 	}
+	return result, true
 }
 
 func generateLinePossibilities(length int, hint []int) [][]cellState {
@@ -549,16 +560,4 @@ func generateLinePossibilitiesRecursive(length int, hint []int, hintIdx, pos int
 	}
 
 	return results
-}
-
-func matchesLine(possibility, line []cellState) bool {
-	if len(possibility) != len(line) {
-		return false
-	}
-	for i, p := range possibility {
-		if line[i] != cellUnknown && line[i] != p {
-			return false
-		}
-	}
-	return true
 }

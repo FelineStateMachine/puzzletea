@@ -89,8 +89,8 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	if err := difficulty.ValidateElo(report.ActualElo); err != nil {
 		t.Fatalf("ActualElo = %d is invalid: %v", report.ActualElo, err)
 	}
-	if report.Confidence != difficulty.ConfidenceMedium {
-		t.Fatalf("Confidence = %q, want %q", report.Confidence, difficulty.ConfidenceMedium)
+	if report.Confidence != difficulty.ConfidenceHigh {
+		t.Fatalf("Confidence = %q, want %q", report.Confidence, difficulty.ConfidenceHigh)
 	}
 
 	requiredMetrics := map[string]float64{
