@@ -42,14 +42,29 @@ func GeneratePuzzle(width, height, maxRectSize int) (Puzzle, error) {
 }
 
 // GeneratePuzzleSeeded creates a Shikaku puzzle with a deterministic RNG.
+// It prefers puzzles with exactly one solution; if none turns up within the
+// attempt budget it returns the last valid puzzle rather than failing.
 func GeneratePuzzleSeeded(width, height, maxRectSize int, rng *rand.Rand) (Puzzle, error) {
+	var fallback *Puzzle
 	for range maxGenerateAttempts {
 		p := tryGenerate(width, height, maxRectSize, rng)
-		if p != nil {
+		if p == nil {
+			continue
+		}
+		if p.hasUniqueSolution() {
 			return *p, nil
 		}
+		fallback = p
+	}
+	if fallback != nil {
+		return *fallback, nil
 	}
 	return Puzzle{}, errors.New("failed to generate shikaku puzzle after maximum attempts")
+}
+
+func (p *Puzzle) hasUniqueSolution() bool {
+	n, _ := countShikakuSolutionsWithEloStats(*p, 2)
+	return n == 1
 }
 
 func tryGenerate(width, height, maxRectSize int, rng *rand.Rand) *Puzzle {
@@ -67,7 +82,21 @@ func tryGenerate(width, height, maxRectSize int, rng *rand.Rand) *Puzzle {
 		return nil
 	}
 
-	// Place clues: pick a random cell within each partition.
+	// Place clues: pick a random cell within each partition. Clue position
+	// decides uniqueness, so re-roll positions a few times before giving up
+	// on this partition.
+	for range cluePlacementAttempts {
+		p := placeClues(width, height, partitions, rng)
+		if p == nil || p.hasUniqueSolution() {
+			return p
+		}
+	}
+	return placeClues(width, height, partitions, rng)
+}
+
+const cluePlacementAttempts = 8
+
+func placeClues(width, height int, partitions []genRect, rng *rand.Rand) *Puzzle {
 	clues := make([]Clue, len(partitions))
 	allSingles := true
 	for i, r := range partitions {
