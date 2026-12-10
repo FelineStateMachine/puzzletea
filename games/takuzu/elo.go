@@ -28,16 +28,29 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 
 	mode := takuzuModeForElo(t, elo)
 	rng := takuzuEloRNG(seed, elo)
-	complete := GenerateCompleteGridSeeded(mode.Size, rng)
-	puzzle, provided := GeneratePuzzleFromCompleteSeeded(complete, mode.Size, mode.Prefilled, rng)
+	var bestPuzzle [][]rune
+	var bestProvided [][]bool
+	var bestReport difficulty.Report
+	for i := range takuzuEloCandidates {
+		complete := GenerateCompleteGridSeeded(mode.Size, rng)
+		puzzle, provided := GeneratePuzzleFromCompleteSeeded(complete, mode.Size, mode.Prefilled, rng)
+		report := scoreTakuzuElo(ctx, elo, puzzle, provided, mode.Prefilled)
+		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
+			bestPuzzle, bestProvided, bestReport = puzzle, provided, report
+		}
+	}
 
-	gamer, err := New(mode, puzzle, provided)
+	gamer, err := New(mode, bestPuzzle, bestProvided)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	report := scoreTakuzuElo(ctx, elo, puzzle, provided, mode.Prefilled)
-	return gamer, report, nil
+	return gamer, bestReport, nil
 }
+
+// takuzuEloCandidates is how many puzzles generateElo builds per request.
+// How many guesses a puzzle needs varies a lot between seeds at the same
+// size and clue density, so the closest of a few lands near the target.
+const takuzuEloCandidates = 6
 
 func takuzuModeForElo(base TakuzuMode, elo difficulty.Elo) TakuzuMode {
 	score := difficulty.Score01(elo)
@@ -168,12 +181,14 @@ func countTakuzuSolutionsRecWithEloStats(
 	return total
 }
 
+// takuzuActualElo rates size, clue sparsity and how often the solver must
+// guess. Search depth and node counts are left out: the solver assigns one
+// cell per level, so depth always equals the empty count and only set a
+// floor near 700 Elo.
 func takuzuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	score := 0.34*takuzuNormalize(metrics["size"], 6, 14) +
 		0.28*(1-takuzuNormalize(metrics["clue_density"], 0.28, 0.52)) +
-		0.18*takuzuNormalize(metrics["max_depth"], 0, metrics["empty_count"]) +
-		0.12*takuzuNormalize(metrics["branches"], 0, metrics["empty_count"]) +
-		0.08*takuzuNormalize(metrics["solver_nodes"], 1, math.Max(2, metrics["empty_count"]*3))
+		0.38*takuzuNormalize(math.Log1p(metrics["branches"]), 0, math.Log1p(metrics["empty_count"]/3))
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }

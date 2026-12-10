@@ -141,11 +141,11 @@ func countSolutionsRecWithEloStats(g *grid, limit int, state *quotaState, depth 
 	return count
 }
 
+// sudokuRGBActualElo rates open cells and how often the solver must guess.
+// Search depth is left out because it always equals the open-cell count.
 func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	score := 0.55*normalizeSudokuRGBMetric(metrics["unknown_count"], 21, 57) +
-		0.25*normalizeSudokuRGBMetric(math.Log10(metrics["solver_nodes"]+1), 1.2, 4.0) +
-		0.15*normalizeSudokuRGBMetric(metrics["branches"], 0, 120) +
-		0.05*normalizeSudokuRGBMetric(metrics["max_depth"], 0, 51)
+	score := 0.75*normalizeSudokuRGBMetric(metrics["unknown_count"], 21, 57) +
+		0.25*normalizeSudokuRGBMetric(math.Log1p(metrics["branches"]), 0, math.Log1p(60))
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
 
