@@ -172,36 +172,6 @@ func TestCursorMove(t *testing.T) {
 	})
 }
 
-// --- BaseMode (P1) ---
-
-func TestBaseMode(t *testing.T) {
-	t.Run("normal values", func(t *testing.T) {
-		b := NewBaseMode("Easy", "5x5 grid")
-		if got := b.Title(); got != "Easy" {
-			t.Errorf("Title() = %q, want %q", got, "Easy")
-		}
-		if got := b.Description(); got != "5x5 grid" {
-			t.Errorf("Description() = %q, want %q", got, "5x5 grid")
-		}
-		if got := b.FilterValue(); got != "Easy 5x5 grid" {
-			t.Errorf("FilterValue() = %q, want %q", got, "Easy 5x5 grid")
-		}
-	})
-
-	t.Run("empty strings", func(t *testing.T) {
-		b := NewBaseMode("", "")
-		if got := b.Title(); got != "" {
-			t.Errorf("Title() = %q, want %q", got, "")
-		}
-		if got := b.Description(); got != "" {
-			t.Errorf("Description() = %q, want %q", got, "")
-		}
-		if got := b.FilterValue(); got != " " {
-			t.Errorf("FilterValue() = %q, want %q", got, " ")
-		}
-	})
-}
-
 func TestNormalizeName(t *testing.T) {
 	tests := []struct {
 		input string

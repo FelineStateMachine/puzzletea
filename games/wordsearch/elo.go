@@ -1,6 +1,7 @@
 package wordsearch
 
 import (
+	"context"
 	"fmt"
 	"hash/fnv"
 	"math"
@@ -9,8 +10,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
 )
-
-var _ game.EloSpawner = WordSearchMode{}
 
 type wordSearchEloSpec struct {
 	width       int
@@ -21,7 +20,7 @@ type wordSearchEloSpec struct {
 	allowedDirs []Direction
 }
 
-func (w WordSearchMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (w WordSearchMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -227,4 +226,8 @@ func normalize(value, min, max float64) float64 {
 		return 1
 	}
 	return (value - min) / (max - min)
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

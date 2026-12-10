@@ -39,7 +39,6 @@ func New(mode TakuzuPlusMode, puzzle grid, provided [][]bool, rels relations) (g
 		relations:   rels,
 		cursor:      game.Cursor{X: 0, Y: 0},
 		keys:        DefaultKeyMap,
-		modeTitle:   mode.Title(),
 	}
 	m.solved = m.checkSolved()
 	return m, nil

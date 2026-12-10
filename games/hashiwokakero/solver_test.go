@@ -1,6 +1,7 @@
 package hashiwokakero
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -83,14 +84,14 @@ func TestGeneratedPuzzlesHaveUniqueSolution(t *testing.T) {
 		seeds = 8
 	}
 	for _, i := range modes {
-		mode := Modes[i].(HashiMode)
+		mode := eloBands[i]
 		for seed := range seeds {
 			p, err := GeneratePuzzleSeeded(mode, rand.New(rand.NewPCG(uint64(i), uint64(seed))))
 			if err != nil {
 				t.Fatal(err)
 			}
 			if n := countHashiSolutions(p, 2); n != 1 {
-				t.Fatalf("%s seed %d: %d solutions, want 1", mode.Title(), seed, n)
+				t.Fatalf("%s seed %d: %d solutions, want 1", fmt.Sprintf("%dx%d/%d-%d", mode.Width, mode.Height, mode.MinIslands, mode.MaxIslands), seed, n)
 			}
 		}
 	}

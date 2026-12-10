@@ -6,15 +6,16 @@ Rotate network tiles until every active connection reaches the server in one loo
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1500.
 
 ## Quick Start
 
 ```bash
-puzzletea new netwalk "Mini 5x5"
-puzzletea new netwalk "Easy 7x7"
-puzzletea new network medium
+puzzletea new netwalk
+puzzletea new netwalk --difficulty 600
+puzzletea new netwalk --difficulty 2400 --with-seed sample-seed
 ```
 
 ## Rules
@@ -33,12 +34,12 @@ puzzletea new network medium
 | `Backspace` | Rotate counter-clockwise |
 | `Enter` | Toggle lock |
 
-## Modes
+## Difficulty bands
 
-| Mode | Board |
-|------|-------|
-| `Mini 5x5` | Small starter tree |
-| `Easy 7x7` | Moderate branch count |
-| `Medium 9x9` | More global interaction |
-| `Hard 11x11` | Longer branch chains |
-| `Expert 13x13` | Largest network |
+| Elo | Board | Notes |
+|---|---|---|
+| 0–600 | 5x5 | Small starter tree |
+| 601–1200 | 7x7 | Moderate branch count |
+| 1201–1800 | 9x9 | More global interaction |
+| 1801–2400 | 11x11 | Longer branch chains |
+| 2401–3000 | 13x13 | Largest network |

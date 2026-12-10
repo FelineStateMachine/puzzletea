@@ -9,9 +9,9 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 5, 0.32)
+	mode := NewMode(5, 0.32)
 
-	gamer, report, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1)
+	gamer, report, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error for invalid Elo")
 	}
@@ -24,11 +24,11 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloContextCanceled(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 5, 0.32)
+	mode := NewMode(5, 0.32)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	gamer, report, err := mode.SpawnEloContext(ctx, "seed", 1200)
+	gamer, report, err := mode.generateElo(ctx, "seed", 1200)
 	if err == nil {
 		t.Fatal("SpawnEloContext returned nil error for canceled context")
 	}
@@ -41,14 +41,14 @@ func TestSpawnEloContextCanceled(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 5, 0.32)
+	mode := NewMode(5, 0.32)
 	target := difficulty.Elo(1500)
 
-	gamerA, reportA, err := mode.SpawnElo("same-seed", target)
+	gamerA, reportA, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.SpawnElo("same-seed", target)
+	gamerB, reportB, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -70,10 +70,10 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 5, 0.32)
+	mode := NewMode(5, 0.32)
 	target := difficulty.Elo(2200)
 
-	gamer, report, err := mode.SpawnElo("report-fields", target)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}

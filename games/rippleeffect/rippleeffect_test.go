@@ -26,11 +26,11 @@ func sampleCages() []Cage {
 }
 
 func TestSpawnEloContextCanceled(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 3, 0.6)
+	mode := NewMode(5, 3, 0.6)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	gamer, report, err := mode.SpawnEloContext(ctx, "seed", 1200)
+	gamer, report, err := mode.generateElo(ctx, "seed", 1200)
 	if err == nil {
 		t.Fatal("SpawnEloContext returned nil error for canceled context")
 	}
@@ -176,7 +176,7 @@ func TestCountSolutions(t *testing.T) {
 }
 
 func TestGeneratePuzzleSeeded(t *testing.T) {
-	mode := Modes[0].(Mode)
+	mode := eloBands[0]
 	rngA := rand.New(rand.NewPCG(11, 22))
 	rngB := rand.New(rand.NewPCG(11, 22))
 
@@ -208,9 +208,9 @@ func TestGeneratePuzzleSeeded(t *testing.T) {
 }
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := Modes[1].(Mode)
+	mode := eloBands[1]
 
-	gamer, report, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1)
+	gamer, report, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error for invalid Elo")
 	}
@@ -223,13 +223,13 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := Modes[1].(Mode)
+	mode := eloBands[1]
 
-	gamerA, reportA, err := mode.SpawnElo("same-seed", 1500)
+	gamerA, reportA, err := mode.generateElo(context.Background(), "same-seed", 1500)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.SpawnElo("same-seed", 1500)
+	gamerB, reportB, err := mode.generateElo(context.Background(), "same-seed", 1500)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -251,9 +251,9 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := Modes[1].(Mode)
+	mode := eloBands[1]
 
-	gamer, report, err := mode.SpawnElo("report-fields", 1500)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", 1500)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -348,28 +348,28 @@ func TestSparseModesGenerateUniquePuzzlesWithLimitedSingletons(t *testing.T) {
 	sawZeroGivenCage := false
 
 	for _, idx := range []int{2, 3, 4} {
-		mode := Modes[idx].(Mode)
+		mode := eloBands[idx]
 
 		for sample := range sampleCounts[idx] {
 			rng := rand.New(rand.NewPCG(uint64(7000+idx*31+sample), uint64(8000+idx*37+sample)))
 			puzzle, err := mode.generatePuzzleSeeded(rng)
 			if err != nil {
-				t.Fatalf("%s generatePuzzleSeeded failed: %v", mode.Title(), err)
+				t.Fatalf("%s generatePuzzleSeeded failed: %v", fmt.Sprintf("%dx%d", mode.Size, mode.Size), err)
 			}
 
 			geo, err := buildGeometry(puzzle.Width, puzzle.Height, puzzle.Cages)
 			if err != nil {
-				t.Fatalf("%s buildGeometry failed: %v", mode.Title(), err)
+				t.Fatalf("%s buildGeometry failed: %v", fmt.Sprintf("%dx%d", mode.Size, mode.Size), err)
 			}
 			if got := countSolutions(geo, puzzle.Givens, 2); got != 1 {
-				t.Fatalf("%s solutions = %d, want 1", mode.Title(), got)
+				t.Fatalf("%s solutions = %d, want 1", fmt.Sprintf("%dx%d", mode.Size, mode.Size), got)
 			}
 
 			if got := countSingletonCages(puzzle.Cages); got > 1 {
-				t.Fatalf("%s singleton cages = %d, want <= 1", mode.Title(), got)
+				t.Fatalf("%s singleton cages = %d, want <= 1", fmt.Sprintf("%dx%d", mode.Size, mode.Size), got)
 			}
 			if hasOversizeCage(puzzle.Cages, mode.MaxCage) {
-				t.Fatalf("%s generated a cage larger than max size %d", mode.Title(), mode.MaxCage)
+				t.Fatalf("%s generated a cage larger than max size %d", fmt.Sprintf("%dx%d", mode.Size, mode.Size), mode.MaxCage)
 			}
 
 			if countZeroGivenCages(puzzle) > 0 {
@@ -391,12 +391,11 @@ func TestSampledGivenValueDistributionMatchesSolutions(t *testing.T) {
 	sampleCounts := []int{8, 6, 4, 2, 1}
 	shareDriftTolerances := []float64{0.12, 0.10, 0.10, 0.12, 0.16}
 
-	for i, item := range Modes {
-		mode := item.(Mode)
+	for i, mode := range eloBands {
 		samples := sampleCounts[i]
 		tolerance := shareDriftTolerances[i]
 
-		t.Run(fmt.Sprintf("%s-%d", mode.Title(), samples), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s-%d", fmt.Sprintf("%dx%d", mode.Size, mode.Size), samples), func(t *testing.T) {
 			solutionCounts := make([]int, mode.MaxCage+1)
 			givenCounts := make([]int, mode.MaxCage+1)
 			totalSolutions := 0
@@ -452,7 +451,7 @@ func TestSaveRoundTrip(t *testing.T) {
 		Givens:   grid{{1, 0, 3}, {0, 3, 0}, {3, 0, 2}},
 		Solution: sampleSolution(),
 	}
-	g, err := New(NewMode("Test", "desc", 3, 3, 1), puzzle)
+	g, err := New(NewMode(3, 3, 1), puzzle)
 	if err != nil {
 		t.Fatal(err)
 	}

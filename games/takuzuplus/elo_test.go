@@ -9,14 +9,14 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 8, 0.4, modeProfiles[1])
+	mode := NewMode(8, 0.4, modeProfiles[1])
 	tests := []difficulty.Elo{
 		difficulty.MinElo - 1,
 		difficulty.SoftCapElo + 1,
 	}
 
 	for _, elo := range tests {
-		gamer, report, err := mode.SpawnElo("seed", elo)
+		gamer, report, err := mode.generateElo(context.Background(), "seed", elo)
 		if err == nil {
 			t.Fatalf("SpawnElo(%d) error = nil, want invalid Elo error", elo)
 		}
@@ -30,11 +30,11 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloContextCanceled(t *testing.T) {
-	mode := NewMode("Elo", "test", 8, 0.4, modeProfiles[1])
+	mode := NewMode(8, 0.4, modeProfiles[1])
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	gamer, report, err := mode.SpawnEloContext(ctx, "seed", 1200)
+	gamer, report, err := mode.generateElo(ctx, "seed", 1200)
 	if err == nil {
 		t.Fatal("SpawnEloContext returned nil error for canceled context")
 	}
@@ -47,15 +47,15 @@ func TestSpawnEloContextCanceled(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 8, 0.4, modeProfiles[1])
+	mode := NewMode(8, 0.4, modeProfiles[1])
 	const elo = difficulty.Elo(900)
 	const seed = "same-seed"
 
-	gamerA, reportA, err := mode.SpawnElo(seed, elo)
+	gamerA, reportA, err := mode.generateElo(context.Background(), seed, elo)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.SpawnElo(seed, elo)
+	gamerB, reportB, err := mode.generateElo(context.Background(), seed, elo)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -77,10 +77,10 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode("Elo", "test", 8, 0.4, modeProfiles[1])
+	mode := NewMode(8, 0.4, modeProfiles[1])
 	const target = difficulty.Elo(1200)
 
-	gamer, report, err := mode.SpawnElo("report-fields", target)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}

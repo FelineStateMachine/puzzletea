@@ -1,6 +1,7 @@
 package netwalk
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -12,7 +13,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func (m NetwalkMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (m NetwalkMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -173,4 +174,8 @@ func safeFloatRatio(numerator, denominator int) float64 {
 		return 0
 	}
 	return float64(numerator) / float64(denominator)
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

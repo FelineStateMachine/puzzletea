@@ -112,7 +112,7 @@ func TestCountSolutions(t *testing.T) {
 }
 
 func TestGeneratePuzzleSeeded(t *testing.T) {
-	mode := Modes[0].(Mode)
+	mode := eloBands[0]
 	rngA := rand.New(rand.NewPCG(11, 22))
 	rngB := rand.New(rand.NewPCG(11, 22))
 
@@ -142,7 +142,7 @@ func TestSaveRoundTrip(t *testing.T) {
 		Height: 3,
 		Givens: grid{{2, 0, 1}, {0, 3, 0}, {2, 0, 1}},
 	}
-	g, err := New(NewMode("Test", "desc", 3, 3, 1), puzzle)
+	g, err := New(NewMode(3, 3, 1), puzzle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,7 @@ func TestMouseClickMovesCursor(t *testing.T) {
 		Height: 3,
 		Givens: grid{{2, 0, 1}, {0, 3, 0}, {2, 0, 1}},
 	}
-	g, err := New(NewMode("Test", "desc", 3, 3, 3), puzzle)
+	g, err := New(NewMode(3, 3, 3), puzzle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -610,7 +610,7 @@ func TestMouseClickOnBorderDoesNotMoveCursor(t *testing.T) {
 		Height: 3,
 		Givens: grid{{2, 0, 1}, {0, 3, 0}, {2, 0, 1}},
 	}
-	g, err := New(NewMode("Test", "desc", 3, 3, 3), puzzle)
+	g, err := New(NewMode(3, 3, 3), puzzle)
 	if err != nil {
 		t.Fatal(err)
 	}

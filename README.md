@@ -2,7 +2,7 @@
 
 A terminal-based puzzle game collection built with [Bubble Tea](https://github.com/charmbracelet/bubbletea).
 
-Fifteen puzzle games, Elo-backed difficulty presets, daily and weekly deterministic challenges, XP progression, 365 theme options, and an explicit built-in registry plus metadata catalog for adding new games.
+Fifteen puzzle games, Elo-targeted difficulty, daily and weekly deterministic challenges, XP progression, 365 theme options, and an explicit built-in registry plus metadata catalog for adding new games.
 
 ![PuzzleTea menu](vhs/menu.gif)
 
@@ -15,29 +15,29 @@ Fifteen puzzle games, Elo-backed difficulty presets, daily and weekly determinis
 - **Stats dashboard** -- Profile level, daily streak status, weekly completion progress, victory counts, and XP progress bars per category.
 - **365 color themes** -- Live-preview theme picker with WCAG-compliant contrast enforcement. Dark and light themes included.
 - **Mouse support** -- Drag interactions in Nonogram, Nurikabe, Shikaku, Spell Puzzle, and Word Search; click-to-focus in Fillomino, Hashiwokakero, Hitori, Sudoku, Sudoku RGB, Takuzu, and Takuzu+; click-to-rotate in Netwalk; click-to-toggle in Lights Out.
-- **Elo difficulty** -- Puzzle generation can target a `0..3000` Elo difficulty. Named modes remain friendly presets, and generated records store target/actual Elo when available.
+- **Elo difficulty** -- Every game generates at any `0..3000` Elo target; board size and clue density scale with it. Saves store target and actual Elo.
 - **Seeded puzzles** -- Share a seed string to generate identical puzzles across sessions and machines.
 - **Save/load persistence** -- Games auto-save to SQLite. Resume any in-progress game by name.
 
 ## Games
 
-| Game | Description | Modes |
+| Game | Description | Board range (Elo 0 to 3000) |
 |------|-------------|-------|
-| **Fillomino** | Grow numbered regions to their exact sizes | Mini 5x5 through Expert 12x12 |
-| **Nonogram** | Fill cells to match row and column hints | 10 named modes from 5x5 `Mini` to 20x20 `Massive` |
-| **Nurikabe** | Build islands while keeping one connected sea | 5 modes from 5x5 to 12x12 |
-| **Ripple Effect** | Place digits in cages without violating ripple distance | Mini 5x5 through Expert 9x9 |
-| **Shikaku** | Divide grid into rectangles matching cell counts | Mini 5x5 through Expert 12x12 |
-| **Sudoku** | Classic 9x9 grid | Beginner, Easy, Medium, Hard, Expert, Diabolical |
-| **Sudoku RGB** | Fill a 9x9 grid with three symbols so each row, column, and box contains three of each | Beginner, Easy, Medium, Hard, Expert, Diabolical |
-| **Spell Puzzle** | Connect letters to reveal crossword words and bonus anagrams | Beginner, Easy, Medium, Hard |
-| **Word Search** | Find hidden words in a letter grid | Easy 10x10, Medium 15x15, Hard 20x20 |
-| **Hashiwokakero** | Connect islands with bridges | 12 modes across 7x7 to 13x13 grids |
-| **Hitori** | Shade cells to eliminate duplicates | 6 modes from 5x5 to 12x12 |
-| **Lights Out** | Toggle lights to turn all off | Easy (3x3) to Extreme (9x9) |
-| **Netwalk** | Rotate network tiles until every computer reaches the server | Mini 5x5 through Expert 13x13 |
-| **Takuzu** | Fill grid with two symbols | 7 modes from 6x6 to 14x14 |
-| **Takuzu+** | Fill grid with symbols plus `=` and `x` relation clues | 7 modes from 6x6 to 14x14 |
+| **Fillomino** | Grow numbered regions to their exact sizes | 5x5 to 12x12 |
+| **Nonogram** | Fill cells to match row and column hints | 5x5 to 20x20 |
+| **Nurikabe** | Build islands while keeping one connected sea | 5x5 to 12x12 |
+| **Ripple Effect** | Place digits in cages without violating ripple distance | 5x5 to 9x9 |
+| **Shikaku** | Divide grid into rectangles matching cell counts | 5x5 to 12x12 |
+| **Sudoku** | Classic 9x9 grid | 45 to 17 givens |
+| **Sudoku RGB** | Fill a 9x9 grid with three symbols so each row, column, and box contains three of each | 60 to 24 givens |
+| **Spell Puzzle** | Connect letters to reveal crossword words and bonus anagrams | 6 to 9 letters |
+| **Word Search** | Find hidden words in a letter grid | 10x10 to 20x20 |
+| **Hashiwokakero** | Connect islands with bridges | 7x7 to 13x13 |
+| **Hitori** | Shade cells to eliminate duplicates | 5x5 to 12x12 |
+| **Lights Out** | Toggle lights to turn all off | 3x3 to 9x9 |
+| **Netwalk** | Rotate network tiles until every computer reaches the server | 5x5 to 13x13 |
+| **Takuzu** | Fill grid with two symbols | 6x6 to 14x14 |
+| **Takuzu+** | Fill grid with symbols plus `=` and `x` relation clues | 6x6 to 14x14 |
 
 ## Install
 
@@ -109,31 +109,22 @@ that week. Current-week puzzles unlock one at a time; older weeks are review-onl
 Start a new game directly:
 
 ```bash
-puzzletea new nonogram classic
-puzzletea new fillomino "Hard 10x10"
-puzzletea new ripple-effect "Medium 7x7"
-puzzletea new sudoku hard
-puzzletea new ripeto expert
-puzzletea new spell beginner
-puzzletea new lights-out
-puzzletea new netwalk "Easy 7x7"
-puzzletea new hashi "Easy 7x7"
+puzzletea new nonogram
+puzzletea new sudoku --difficulty 2400
+puzzletea new ripeto --difficulty 600
+puzzletea new hashi --difficulty 1500
 ```
 
-Mode names are matched case-insensitively after normalizing spaces, hyphens,
-and underscores. Multi-word mode titles usually need quotes.
+Game names and aliases are matched case-insensitively after normalizing spaces,
+hyphens, and underscores.
 
-Target an explicit Elo difficulty for games and modes that support Elo-backed
-generation:
-
-```bash
-puzzletea new sudoku --difficulty 1200
-puzzletea new nonogram classic --difficulty 1800 --with-seed myseed
-```
-
-`--difficulty` accepts integers from `0` through `3000`. When it is present,
-PuzzleTea uses the mode's Elo spawner and records `target_difficulty_elo`,
+`--difficulty` accepts an Elo from `0` through `3000`. Without it each game uses
+its default Elo. PuzzleTea records `target_difficulty_elo`,
 `actual_difficulty_elo`, and `difficulty_confidence` in the save metadata.
+
+Named difficulty presets such as `easy` or `"Hard 10x10"` were retired in favor
+of Elo. Saves and stats recorded under those names keep their history: a
+database migration gives each such record the Elo its preset used.
 
 Resume and manage saved games:
 
@@ -146,11 +137,11 @@ puzzletea continue amber-falcon    # resume by name
 Use seeds for deterministic puzzle generation:
 
 ```bash
-# Deterministically selects game, mode, and puzzle from one seed.
+# Deterministically selects game and puzzle from one seed.
 puzzletea new --set-seed myseed
 
-# Deterministically generates a puzzle within a chosen game/mode.
-puzzletea new nonogram epic --with-seed myseed
+# Deterministically generates a puzzle for a chosen game and Elo.
+puzzletea new nonogram --difficulty 2600 --with-seed myseed
 ```
 
 For interactive seeded play, use `Create`, check exactly one leaf, and enter the
@@ -161,13 +152,13 @@ Export printable puzzle sets to JSONL:
 
 ```bash
 # Stream JSONL to stdout (redirect if desired)
-puzzletea new nonogram mini --export 2 > nonogram-mini-set.jsonl
+puzzletea new nonogram --difficulty 100 --export 2 > nonogram-small-set.jsonl
 
-# Single mode export
-puzzletea new nonogram mini -e 6 -o nonogram-mini-set.jsonl
+# Write to a file
+puzzletea new nonogram --difficulty 100 -e 6 -o nonogram-small-set.jsonl
 
-# Mixed modes within a category (deterministic with --with-seed)
-puzzletea new sudoku --export 10 -o sudoku-mixed.jsonl --with-seed zine-issue-01
+# Deterministic export with --with-seed
+puzzletea new sudoku --export 10 -o sudoku-issue-01.jsonl --with-seed zine-issue-01
 
 # Elo-targeted export
 puzzletea new sudoku --export 10 --difficulty 1500 -o sudoku-1500.jsonl
@@ -176,7 +167,7 @@ puzzletea new sudoku --export 10 --difficulty 1500 -o sudoku-1500.jsonl
 Render one or more JSONL packs into a print PDF:
 
 ```bash
-puzzletea export-pdf nonogram-mini-set.jsonl -o issue-01.pdf --shuffle-seed issue-01 --volume 1 --title "Catacombs & Pines"
+puzzletea export-pdf nonogram-small-set.jsonl -o issue-01.pdf --shuffle-seed issue-01 --volume 1 --title "Catacombs & Pines"
 ```
 
 `--title` sets the pack subtitle (title page, and outside cover when enabled), and `--volume` sets the volume number.
@@ -188,7 +179,7 @@ Page count is always auto-padded to a multiple of 4 for booklet printing.
 Use `--sheet-layout duplex-booklet` to emit a landscape US Letter PDF with two portrait half-letter booklet pages per sheet side:
 
 ```bash
-puzzletea export-pdf nonogram-mini-set.jsonl -o issue-01-duplex.pdf --shuffle-seed issue-01 --volume 1 --title "Catacombs & Pines" --sheet-layout duplex-booklet
+puzzletea export-pdf nonogram-small-set.jsonl -o issue-01-duplex.pdf --shuffle-seed issue-01 --volume 1 --title "Catacombs & Pines" --sheet-layout duplex-booklet
 ```
 
 `duplex-booklet` is meant for duplex printing without printer-side booklet mode. Print landscape on short edge.
@@ -201,8 +192,8 @@ Font license note (Atkinson Hyperlegible Next):
 - Modified font versions must keep OFL terms, and modified names must respect Reserved Font Name rules.
 
 JSONL exports include Elo metadata when generation produced a difficulty
-report. PDF ordering and difficulty stars prefer actual Elo, then target Elo,
-then legacy mode-order fallback.
+report. PDF ordering and difficulty stars prefer actual Elo, then target Elo.
+Older JSONL records that name a retired difficulty preset use that preset's Elo.
 
 `Lights Out` is currently excluded from export because it does not translate cleanly to paper workflows.
 
@@ -388,22 +379,24 @@ Create a directory (e.g., `mypuzzle/`) with these files:
 
 | File | Purpose |
 |------|---------|
-| `gamemode.go` | Mode structs embedding `game.BaseMode`, `Modes`, `ModeDefinitions`, package-level `Definition`, and the built-in `Entry` |
+| `gamemode.go` | Generator parameter struct, `eloBands`, package-level `Definition`, and the built-in `Entry` |
 | `model.go` | `Model` struct implementing `game.Gamer` |
 | `export.go` | `Save` struct, `GetSave()`, `ImportModel()` for persistence |
 | `keys.go` | Game-specific `KeyMap` struct |
 | `style.go` | lipgloss styling and rendering helpers |
 | `generator.go` | Puzzle generation logic (if applicable) |
-| `elo.go` | Elo-targeted generation and `difficulty.Report` scoring |
+| `elo.go` | `spawnElo`, Elo-targeted generation and `difficulty.Report` scoring |
 | `grid.go` | Grid type and serialization (for grid-based games) |
 | `help.md` | Embedded rules/help content wired into the runtime entry |
 | `print_adapter.go` | Optional printable export adapter for JSONL/PDF support |
 | `mypuzzle_test.go` | Tests (table-driven, save/load round-trip, generator validation) |
-| `README.md` | Game docs: rules, controls table, modes table, quick start examples |
+| `README.md` | Game docs: rules, controls table, how difficulty scales, quick start examples |
 
-Use `gameentry.BuildModeDefs(Modes)` and `gameentry.NewEntry(...)` so the
-package exposes both metadata and its validated runtime wiring. If a mode has a
-preset Elo, its runtime mode must implement `game.EloSpawner`.
+Difficulty is an Elo from `0` to `3000`, never a named preset. A game lists its
+generator parameters easiest first in `eloBands`; `spawnElo` picks a row with
+`difficulty.Band(elo, len(eloBands))`, tunes it to the exact Elo, and returns a
+`difficulty.Report`. Register it with
+`gameentry.NewEntry(gameentry.EntrySpec{..., DefaultElo: 1500, Elo: game.EloFunc(spawnElo)})`.
 
 ### 2. Wire it into the built-in registry
 
@@ -416,14 +409,14 @@ The game package's `Definition` owns:
 - canonical name
 - description
 - aliases
-- menu modes
-- preset Elo values for modes
-- daily-eligible modes
+- variants, when a game has more than one rule set (one default variant is
+  built from the game name otherwise)
 - help content
 - save/import function
 
 The `catalog` package is built from the registered entries and remains the pure
-metadata index for names, aliases, and daily-mode lookup.
+metadata index for names and aliases. Every registered game takes part in daily
+and weekly puzzles at its default Elo.
 
 ### 3. Add a VHS preview
 

@@ -27,25 +27,26 @@ connected group.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Size | Notes |
-|------|------|-------|
-| Mini 5x5 | 5x5 | Fast intro board |
-| Easy 6x6 | 6x6 | Gentle deduction |
-| Medium 8x8 | 8x8 | Balanced board |
-| Hard 10x10 | 10x10 | Longer chains |
-| Expert 12x12 | 12x12 | Broad region planning |
+| Elo | Size | Notes |
+|---|---|---|
+| 0–600 | 5x5 | Fast intro board |
+| 601–1200 | 6x6 | Gentle deduction |
+| 1201–1800 | 8x8 | Balanced board |
+| 1801–2400 | 10x10 | Longer chains |
+| 2401–3000 | 12x12 | Broad region planning |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1300.
 
 ## Quick Start
 
 ```bash
 puzzletea new fillomino
-puzzletea new fillomino "Medium 8x8"
-puzzletea new fillomino "Hard 10x10" --with-seed sample-seed
+puzzletea new fillomino --difficulty 600
+puzzletea new fillomino --difficulty 2400 --with-seed sample-seed
 ```

@@ -13,16 +13,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-var (
-	_ game.EloSpawner            = NonogramMode{}
-	_ game.CancellableEloSpawner = NonogramMode{}
-)
-
-func (n NonogramMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return n.SpawnEloContext(context.Background(), seed, elo)
-}
-
-func (n NonogramMode) SpawnEloContext(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -212,4 +203,8 @@ func countLinePossibilities(n int, hint []int) int {
 		count = count * (free + i) / i
 	}
 	return count
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

@@ -27,30 +27,31 @@ correctly satisfied.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Fill | Description |
-|------|------|------|-------------|
-| Mini | 5x5 | ~65% | Quick puzzle, straightforward hints |
-| Pocket | 5x5 | ~50% | Compact but balanced |
-| Teaser | 5x5 | ~35% | Small but tricky |
-| Standard | 10x10 | ~67% | Classic size, dense hints |
-| Classic | 10x10 | ~52% | The typical nonogram experience |
-| Tricky | 10x10 | ~37% | Sparse hints require reasoning |
-| Large | 15x15 | ~69% | Bigger grid, constraining hints |
-| Grand | 15x15 | ~54% | A substantial challenge |
-| Epic | 20x20 | ~71% | A epic undertaking |
-| Massive | 20x20 | ~56% | Truly massive puzzle |
+| Elo | Grid | Fill |
+|---|---|---|
+| 0–300 | 5x5 | ~65% |
+| 301–600 | 5x5 | ~50% |
+| 601–900 | 5x5 | ~35% |
+| 901–1200 | 10x10 | ~67% |
+| 1201–1500 | 10x10 | ~52% |
+| 1501–1800 | 10x10 | ~37% |
+| 1801–2100 | 15x15 | ~69% |
+| 2101–2400 | 15x15 | ~54% |
+| 2401–2700 | 20x20 | ~71% |
+| 2701–3000 | 20x20 | ~56% |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1600.
 
 ## Quick Start
 
 ```bash
-puzzletea new nonogram mini
-puzzletea new nonogram classic
-puzzletea new nonogram massive
+puzzletea new nonogram
+puzzletea new nonogram --difficulty 600
+puzzletea new nonogram --difficulty 2400 --with-seed sample-seed
 ```

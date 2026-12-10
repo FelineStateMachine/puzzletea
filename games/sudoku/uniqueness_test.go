@@ -1,17 +1,18 @@
 package sudoku
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
 
-func TestGenerateProvidedCellsUniquenessAcrossModes(t *testing.T) {
-	for modeIndex, mode := range benchmarkSudokuModes() {
-		t.Run(mode.Title(), func(t *testing.T) {
+func TestGenerateProvidedCellsUniquenessAcrossGivens(t *testing.T) {
+	for modeIndex, mode := range benchmarkGivens() {
+		t.Run(fmt.Sprintf("%d givens", mode), func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(uint64(modeIndex+101), uint64(modeIndex+1001)))
 			cells := GenerateProvidedCellsSeeded(mode, rng)
-			if len(cells) < mode.ProvidedCount {
-				t.Fatalf("generated %d clues, want >= %d", len(cells), mode.ProvidedCount)
+			if len(cells) < mode {
+				t.Fatalf("generated %d clues, want >= %d", len(cells), mode)
 			}
 
 			g := newGrid(cells)

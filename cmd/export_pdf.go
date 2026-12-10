@@ -9,7 +9,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/export/builtinprint"
 	"github.com/FelineStateMachine/puzzletea/export/pack"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
-	"github.com/FelineStateMachine/puzzletea/registry"
 
 	"github.com/spf13/cobra"
 )
@@ -55,7 +54,7 @@ func runExportPDF(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	packexport.AnnotatePuzzlesForPrint(puzzles, registry.Definitions())
+	packexport.AnnotatePuzzlesForPrint(puzzles)
 
 	shuffleSeed := strings.TrimSpace(flagPDFShuffleSeed)
 	if shuffleSeed == "" {

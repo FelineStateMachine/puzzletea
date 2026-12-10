@@ -41,7 +41,7 @@ func buildProvidedGrid(provided []cell) [gridSize][gridSize]bool {
 	return pg
 }
 
-func New(mode SudokuRGBMode, provided []cell) (game.Gamer, error) {
+func New(provided []cell) (game.Gamer, error) {
 	g := newGrid(provided)
 	m := Model{
 		grid:         g,
@@ -49,7 +49,6 @@ func New(mode SudokuRGBMode, provided []cell) (game.Gamer, error) {
 		providedGrid: buildProvidedGrid(provided),
 		analysis:     analyzeGrid(g),
 		keys:         DefaultKeyMap,
-		modeTitle:    mode.Title(),
 	}
 	return m, nil
 }

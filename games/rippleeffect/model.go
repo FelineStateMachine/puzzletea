@@ -48,7 +48,6 @@ func New(mode Mode, puzzle Puzzle) (game.Gamer, error) {
 		givens:      cloneGrid(puzzle.Givens),
 		cursor:      game.Cursor{},
 		keys:        DefaultKeyMap,
-		modeTitle:   mode.Title(),
 	}
 	m.recompute()
 	return m, nil

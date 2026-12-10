@@ -1300,7 +1300,7 @@ func TestIsDirectlyConnectable(t *testing.T) {
 // --- GeneratePuzzle (P2) ---
 
 func TestGeneratePuzzle(t *testing.T) {
-	mode := NewMode("Test", "test mode", 7, 7, 8, 10)
+	mode := NewMode(7, 7, 8, 10)
 
 	t.Run("produces valid puzzle", func(t *testing.T) {
 		puzzle, err := GeneratePuzzle(mode)

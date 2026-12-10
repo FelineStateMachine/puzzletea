@@ -48,3 +48,14 @@ func Score01(elo Elo) float64 {
 	elo = ClampElo(elo)
 	return float64(elo-MinElo) / float64(SoftCapElo-MinElo)
 }
+
+// Band maps elo onto one of n equal-width bands across MinElo..SoftCapElo.
+// Generators use it to pick a parameter row (board size, density) before
+// tuning that row to the exact target.
+func Band(elo Elo, n int) int {
+	if n <= 1 {
+		return 0
+	}
+	band := int(ClampElo(elo)) * n / (int(SoftCapElo) + 1)
+	return min(max(band, 0), n-1)
+}

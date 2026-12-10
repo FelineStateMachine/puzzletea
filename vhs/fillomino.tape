@@ -19,7 +19,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "catppuccin-mocha" new fillomino "Hard 10x10" --with-seed "vhs-fillomino-hard"'
+Type './puzzletea --theme "catppuccin-mocha" new fillomino --difficulty 2000 --with-seed "vhs-fillomino-hard"'
 Sleep 500ms
 Enter
 Sleep 2s

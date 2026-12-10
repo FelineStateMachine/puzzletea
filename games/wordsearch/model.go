@@ -94,7 +94,6 @@ func New(mode WordSearchMode, g grid, words []Word) (game.Gamer, error) {
 		words:      words,
 		selection:  noSelection,
 		keys:       DefaultKeyMap,
-		modeTitle:  mode.Title(),
 		solved:     false,
 		foundCells: buildFoundCells(mode.Width, mode.Height, words),
 	}, nil

@@ -27,7 +27,6 @@ import (
 )
 
 type (
-	ModeEntry    = gameentry.ModeEntry
 	VariantEntry = gameentry.VariantEntry
 	Entry        = gameentry.Entry
 )
@@ -122,29 +121,21 @@ func Import(gameType string, data []byte) (game.Gamer, error) {
 	return g, nil
 }
 
+// DailyEntries returns the default variant of every game, in registry order.
 func DailyEntries() []DailyEntry {
-	dailies := index.DailyEntries()
-	result := make([]DailyEntry, 0, len(dailies))
-	seen := make(map[puzzle.GameID]struct{}, len(dailies))
-	for _, daily := range dailies {
-		if _, ok := seen[daily.GameID]; ok {
+	result := make([]DailyEntry, 0, len(all))
+	for _, entry := range all {
+		if len(entry.Variants) == 0 || entry.Variants[0].Seeded == nil {
 			continue
 		}
-		entry, ok := entriesByID[daily.GameID]
-		if !ok {
-			continue
-		}
-		if len(entry.Variants) > 0 && entry.Variants[0].Seeded != nil {
-			variant := entry.Variants[0]
-			seen[daily.GameID] = struct{}{}
-			result = append(result, DailyEntry{
-				Spawner:  variant.Seeded,
-				GameID:   daily.GameID,
-				GameType: entry.Definition.Name,
-				ModeID:   puzzle.ModeID(variant.Definition.ID),
-				Mode:     variant.Definition.Title,
-			})
-		}
+		variant := entry.Variants[0]
+		result = append(result, DailyEntry{
+			Spawner:  variant.Seeded,
+			GameID:   entry.Definition.ID,
+			GameType: entry.Definition.Name,
+			ModeID:   puzzle.ModeID(variant.Definition.ID),
+			Mode:     variant.Definition.Title,
+		})
 	}
 	return result
 }

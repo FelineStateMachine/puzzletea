@@ -232,10 +232,10 @@ func countSolutionsRec(g *grid, limit int, masks *solverMasks) int {
 	return count
 }
 
-// GenerateProvidedCells generates a random sudoku puzzle with the number of
-// provided cells determined by the mode's ProvidedCount.
-func GenerateProvidedCells(m SudokuMode) []cell {
-	return GenerateProvidedCellsSeeded(m, newRNG())
+// GenerateProvidedCells generates a random sudoku puzzle with providedCount
+// given cells.
+func GenerateProvidedCells(providedCount int) []cell {
+	return GenerateProvidedCellsSeeded(providedCount, newRNG())
 }
 
 type pos struct{ x, y int }
@@ -276,7 +276,7 @@ func pickRemovalCandidateIndex(g *grid, positions []pos, rng *rand.Rand) int {
 	return bestIndex
 }
 
-func GenerateProvidedCellsSeeded(m SudokuMode, rng *rand.Rand) []cell {
+func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 	g := newGrid(nil)
 	fillGridSeeded(&g, rng)
 
@@ -292,10 +292,10 @@ func GenerateProvidedCellsSeeded(m SudokuMode, rng *rand.Rand) []cell {
 	})
 
 	// Iteratively remove cells in low-impact-first order while preserving
-	// uniqueness and keeping the puzzle within the mode's technique ceiling.
-	ceiling := techniqueCeiling(m.ProvidedCount)
+	// uniqueness and keeping the puzzle within its technique ceiling.
+	ceiling := techniqueCeiling(providedCount)
 	filled := gridSize * gridSize
-	for len(positions) > 0 && filled > m.ProvidedCount {
+	for len(positions) > 0 && filled > providedCount {
 		idx := pickRemovalCandidateIndex(&g, positions, rng)
 		p := positions[idx]
 		positions[idx] = positions[len(positions)-1]
@@ -322,8 +322,8 @@ func GenerateProvidedCellsSeeded(m SudokuMode, rng *rand.Rand) []cell {
 	return cells
 }
 
-// techniqueCeiling maps a clue target to the hardest technique a puzzle of that
-// tier may require, matching the techniques named in the mode descriptions.
+// techniqueCeiling maps a clue target to the hardest technique a puzzle with
+// that many givens may require.
 // The lowest clue targets return techCount, meaning no ceiling: those puzzles
 // may need search.
 func techniqueCeiling(providedCount int) technique {

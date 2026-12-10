@@ -25,33 +25,22 @@ func TestCanonicalIDsUseNormalizedNames(t *testing.T) {
 	if got, want := CanonicalGameID("  Sudoku   RGB "), GameID("sudoku rgb"); got != want {
 		t.Fatalf("CanonicalGameID() = %q, want %q", got, want)
 	}
-	if got, want := CanonicalModeID("Mini-Hard"), ModeID("mini hard"); got != want {
-		t.Fatalf("CanonicalModeID() = %q, want %q", got, want)
+	if got, want := CanonicalVariantID("Word-Search"), VariantID("word search"); got != want {
+		t.Fatalf("CanonicalVariantID() = %q, want %q", got, want)
 	}
 }
 
-func TestNewModeDefAndDefinitionCloneInput(t *testing.T) {
-	mode := NewModeDef(ModeSpec{
-		Title:       "Medium",
-		Description: "Balanced board",
-		Seeded:      true,
-	})
-	if got, want := mode.ID, ModeID("medium"); got != want {
-		t.Fatalf("ModeDef.ID = %q, want %q", got, want)
-	}
-
+func TestNewDefinitionClonesInputAndFillsIDs(t *testing.T) {
 	spec := DefinitionSpec{
-		Name:         "Sudoku",
-		Description:  "Classic grid logic",
-		Aliases:      []string{"classic"},
-		Modes:        []ModeDef{mode},
-		DailyModeIDs: []ModeID{mode.ID},
+		Name:        "Sudoku",
+		Description: "Classic grid logic",
+		Aliases:     []string{"classic"},
+		Variants:    []VariantDef{{Title: "Sudoku", DefaultElo: 1200}},
 	}
 	def := NewDefinition(spec)
 
 	spec.Aliases[0] = "changed"
-	spec.Modes[0].Title = "Changed"
-	spec.DailyModeIDs[0] = "changed"
+	spec.Variants[0].Title = "Changed"
 
 	if got, want := def.ID, GameID("sudoku"); got != want {
 		t.Fatalf("Definition.ID = %q, want %q", got, want)
@@ -59,26 +48,10 @@ func TestNewModeDefAndDefinitionCloneInput(t *testing.T) {
 	if got, want := def.Aliases[0], "classic"; got != want {
 		t.Fatalf("Aliases[0] = %q, want %q", got, want)
 	}
-	if got, want := def.Modes[0].Title, "Medium"; got != want {
-		t.Fatalf("Modes[0].Title = %q, want %q", got, want)
+	if got, want := def.Variants[0].Title, "Sudoku"; got != want {
+		t.Fatalf("Variants[0].Title = %q, want %q", got, want)
 	}
-	if got, want := def.DailyModeIDs[0], ModeID("medium"); got != want {
-		t.Fatalf("DailyModeIDs[0] = %q, want %q", got, want)
-	}
-}
-
-func TestSelectModeIDsByIndex(t *testing.T) {
-	modes := []ModeDef{
-		NewModeDef(ModeSpec{Title: "Beginner"}),
-		NewModeDef(ModeSpec{Title: "Medium"}),
-		NewModeDef(ModeSpec{Title: "Expert"}),
-	}
-
-	got := SelectModeIDsByIndex(modes, 1, 2, 99, -1)
-	if len(got) != 2 {
-		t.Fatalf("len(SelectModeIDsByIndex) = %d, want 2", len(got))
-	}
-	if got[0] != ModeID("medium") || got[1] != ModeID("expert") {
-		t.Fatalf("SelectModeIDsByIndex = %v, want [medium expert]", got)
+	if got, want := def.Variants[0].ID, VariantID("sudoku"); got != want {
+		t.Fatalf("Variants[0].ID = %q, want %q", got, want)
 	}
 }

@@ -54,7 +54,6 @@ func New(mode HitoriMode, numbers grid) (game.Gamer, error) {
 		initialUserMarks: cloneMarks(userMarks),
 		cursor:           game.Cursor{X: 0, Y: 0},
 		keys:             DefaultKeyMap,
-		modeTitle:        mode.Title(),
 	}
 	m.recomputeState()
 	return m, nil

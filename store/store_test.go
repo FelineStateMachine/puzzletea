@@ -171,11 +171,17 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 		if got, want := rec.ModeID, "easy"; got != want {
 			t.Fatalf("ModeID = %q, want %q", got, want)
 		}
-		if got, want := rec.VariantID, "easy"; got != want {
+		if got, want := rec.Mode, "Easy"; got != want {
+			t.Fatalf("Mode = %q, want %q", got, want)
+		}
+		if got, want := rec.VariantID, "sudoku"; got != want {
 			t.Fatalf("VariantID = %q, want %q", got, want)
 		}
-		if got, want := rec.Variant, "Easy"; got != want {
+		if got, want := rec.Variant, "Sudoku"; got != want {
 			t.Fatalf("Variant = %q, want %q", got, want)
+		}
+		if rec.TargetDifficultyElo == nil || *rec.TargetDifficultyElo != 600 {
+			t.Fatalf("TargetDifficultyElo = %v, want 600 from the retired Easy preset", rec.TargetDifficultyElo)
 		}
 		if got, want := rec.RunKind, RunKindDaily; got != want {
 			t.Fatalf("RunKind = %q, want %q", got, want)

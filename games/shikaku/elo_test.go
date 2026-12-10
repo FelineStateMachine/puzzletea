@@ -1,6 +1,7 @@
 package shikaku
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"testing"
@@ -9,7 +10,7 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 5)
+	mode := NewMode(5, 5, 5)
 
 	tests := []difficulty.Elo{
 		difficulty.MinElo - 1,
@@ -17,7 +18,7 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 	}
 	for _, elo := range tests {
 		t.Run(fmt.Sprint(elo), func(t *testing.T) {
-			gamer, report, err := mode.SpawnElo("seed", elo)
+			gamer, report, err := mode.generateElo(context.Background(), "seed", elo)
 			if err == nil {
 				t.Fatalf("SpawnElo(%d) error = nil, want invalid Elo error", elo)
 			}
@@ -32,15 +33,15 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 5)
+	mode := NewMode(5, 5, 5)
 	const seed = "shikaku-deterministic"
 	const elo = difficulty.Elo(1700)
 
-	gamerA, reportA, err := mode.SpawnElo(seed, elo)
+	gamerA, reportA, err := mode.generateElo(context.Background(), seed, elo)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.SpawnElo(seed, elo)
+	gamerB, reportB, err := mode.generateElo(context.Background(), seed, elo)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -63,10 +64,10 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 5)
+	mode := NewMode(5, 5, 5)
 	const target = difficulty.Elo(2200)
 
-	gamer, report, err := mode.SpawnElo("report-fields", target)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}

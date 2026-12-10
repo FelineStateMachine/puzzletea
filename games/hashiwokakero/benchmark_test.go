@@ -1,6 +1,7 @@
 package hashiwokakero
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -14,10 +15,10 @@ func skipBenchmarkInShortMode(b *testing.B) {
 
 func benchmarkHashiModesByBoardSize() []HashiMode {
 	return []HashiMode{
-		NewMode("Hard 7x7", "benchmark", 7, 7, 17, 20),
-		NewMode("Hard 9x9", "benchmark", 9, 9, 28, 32),
-		NewMode("Hard 11x11", "benchmark", 11, 11, 42, 48),
-		NewMode("Hard 13x13", "benchmark", 13, 13, 59, 68),
+		NewMode(7, 7, 17, 20),
+		NewMode(9, 9, 28, 32),
+		NewMode(11, 11, 42, 48),
+		NewMode(13, 13, 59, 68),
 	}
 }
 
@@ -25,7 +26,7 @@ func BenchmarkGeneratePuzzleByBoardSize(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
 	for modeIndex, mode := range benchmarkHashiModesByBoardSize() {
-		b.Run(mode.Title(), func(b *testing.B) {
+		b.Run(fmt.Sprintf("%dx%d/%d-%d", mode.Width, mode.Height, mode.MinIslands, mode.MaxIslands), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				var (
@@ -54,7 +55,7 @@ func BenchmarkBuildSpanningTree(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
 	for modeIndex, mode := range benchmarkHashiModesByBoardSize() {
-		b.Run(mode.Title(), func(b *testing.B) {
+		b.Run(fmt.Sprintf("%dx%d/%d-%d", mode.Width, mode.Height, mode.MinIslands, mode.MaxIslands), func(b *testing.B) {
 			base, err := GeneratePuzzleSeeded(mode, rand.New(rand.NewPCG(uint64(modeIndex+50), uint64(modeIndex+60))))
 			if err != nil {
 				b.Fatalf("seed puzzle generation failed: %v", err)

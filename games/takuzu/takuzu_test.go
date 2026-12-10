@@ -794,7 +794,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		provided:  provided,
 		cursor:    game.Cursor{X: 2, Y: 3},
 		keys:      DefaultKeyMap,
-		modeTitle: "Medium",
+		modeTitle: "Saved Game",
 		solved:    false,
 	}
 
@@ -828,8 +828,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 
 	// Mode title.
-	if got.modeTitle != "Medium" {
-		t.Errorf("modeTitle = %q, want %q", got.modeTitle, "Medium")
+	if got.modeTitle != "Saved Game" {
+		t.Errorf("modeTitle = %q, want %q", got.modeTitle, "Saved Game")
 	}
 }
 
@@ -883,13 +883,13 @@ func TestGeneratePuzzle_AllModes_Unique(t *testing.T) {
 		prefilled float64
 		runs      int
 	}{
-		{"Beginner 6x6", 6, 0.50, 3},
-		{"Easy 6x6", 6, 0.40, 3},
-		{"Medium 8x8", 8, 0.40, 3},
-		{"Tricky 10x10", 10, 0.38, 2},
-		{"Hard 10x10", 10, 0.32, 2},
-		{"Very Hard 12x12", 12, 0.30, 1},
-		{"Extreme 14x14", 14, 0.28, 1},
+		{"6x6/0.50", 6, 0.50, 3},
+		{"6x6/0.40", 6, 0.40, 3},
+		{"8x8/0.40", 8, 0.40, 3},
+		{"10x10/0.38", 10, 0.38, 2},
+		{"10x10/0.32", 10, 0.32, 2},
+		{"12x12/0.30", 12, 0.30, 1},
+		{"14x14/0.28", 14, 0.28, 1},
 	}
 
 	for _, m := range modes {
@@ -918,13 +918,13 @@ func TestGeneratePuzzle_AllModes_SeededRegression(t *testing.T) {
 		prefilled float64
 		seeds     []uint64
 	}{
-		{"Beginner 6x6", 6, 0.50, []uint64{11}},
-		{"Easy 6x6", 6, 0.40, []uint64{23}},
-		{"Medium 8x8", 8, 0.40, []uint64{31}},
-		{"Tricky 10x10", 10, 0.38, []uint64{41}},
-		{"Hard 10x10", 10, 0.32, []uint64{43}},
-		{"Very Hard 12x12", 12, 0.30, []uint64{47}},
-		{"Extreme 14x14", 14, 0.28, []uint64{53}},
+		{"6x6/0.50", 6, 0.50, []uint64{11}},
+		{"6x6/0.40", 6, 0.40, []uint64{23}},
+		{"8x8/0.40", 8, 0.40, []uint64{31}},
+		{"10x10/0.38", 10, 0.38, []uint64{41}},
+		{"10x10/0.32", 10, 0.32, []uint64{43}},
+		{"12x12/0.30", 12, 0.30, []uint64{47}},
+		{"14x14/0.28", 14, 0.28, []uint64{53}},
 	}
 
 	for _, mode := range modes {

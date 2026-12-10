@@ -515,7 +515,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 }
 
 func TestDeleteReplacesForcedRectangle(t *testing.T) {
-	m := New(NewMode("Test", "test", 3, 2, 4), *forcedCascadePuzzle()).(Model)
+	m := New(NewMode(3, 2, 4), *forcedCascadePuzzle()).(Model)
 	m.commitRectangle(Rectangle{ClueID: 1, X: 2, Y: 0, W: 1, H: 2})
 	if len(m.puzzle.Rectangles) != 2 {
 		t.Fatalf("rectangle count = %d, want 2", len(m.puzzle.Rectangles))
@@ -532,7 +532,7 @@ func TestDeleteReplacesForcedRectangle(t *testing.T) {
 }
 
 func TestDeleteReplacesSingleCellForcedRectangle(t *testing.T) {
-	m := New(NewMode("Test", "test", 2, 1, 2), Puzzle{
+	m := New(NewMode(2, 1, 2), Puzzle{
 		Width:  2,
 		Height: 1,
 		Clues: []Clue{
@@ -1183,34 +1183,19 @@ func TestCluesInRect(t *testing.T) {
 	}
 }
 
-// --- Mode Spawn ---
+// --- spawnElo ---
 
-func TestModeSpawn(t *testing.T) {
-	mode := NewMode("Test", "test mode", 5, 5, 5)
-
-	t.Run("Spawn", func(t *testing.T) {
-		g, err := mode.Spawn()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if g == nil {
-			t.Fatal("expected non-nil game")
-		}
-		if g.IsSolved() {
-			t.Error("new game should not be solved")
-		}
-	})
-
-	t.Run("SpawnSeeded", func(t *testing.T) {
-		rng := rand.New(rand.NewPCG(123, 456))
-		g, err := mode.SpawnSeeded(rng)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if g == nil {
-			t.Fatal("expected non-nil game")
-		}
-	})
+func TestSpawnElo(t *testing.T) {
+	g, _, err := spawnElo(t.Context(), "spawn", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g == nil {
+		t.Fatal("expected non-nil game")
+	}
+	if g.IsSolved() {
+		t.Error("new game should not be solved")
+	}
 }
 
 func cellScreenCoords(m *Model, col, row int) (int, int) {

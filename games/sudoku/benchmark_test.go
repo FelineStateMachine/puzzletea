@@ -13,28 +13,28 @@ func skipBenchmarkInShortMode(b *testing.B) {
 	}
 }
 
-func benchmarkSudokuModes() []SudokuMode {
-	return []SudokuMode{
-		NewMode("Beginner", "benchmark", 45),
-		NewMode("Easy", "benchmark", 38),
-		NewMode("Medium", "benchmark", 32),
-		NewMode("Hard", "benchmark", 27),
-		NewMode("Expert", "benchmark", 22),
-		NewMode("Diabolical", "benchmark", 17),
+func benchmarkGivens() []int {
+	return []int{
+		45,
+		38,
+		32,
+		27,
+		22,
+		17,
 	}
 }
 
-func BenchmarkGenerateProvidedCellsByMode(b *testing.B) {
+func BenchmarkGenerateProvidedCellsByGivens(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	for modeIndex, mode := range benchmarkSudokuModes() {
-		b.Run(mode.Title(), func(b *testing.B) {
+	for modeIndex, mode := range benchmarkGivens() {
+		b.Run(fmt.Sprintf("%d givens", mode), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				rng := rand.New(rand.NewPCG(uint64(i+1), uint64(modeIndex+10_000)))
 				cells := GenerateProvidedCellsSeeded(mode, rng)
-				if len(cells) < mode.ProvidedCount {
-					b.Fatalf("provided count %d below target %d", len(cells), mode.ProvidedCount)
+				if len(cells) < mode {
+					b.Fatalf("provided count %d below target %d", len(cells), mode)
 				}
 			}
 		})
@@ -44,13 +44,13 @@ func BenchmarkGenerateProvidedCellsByMode(b *testing.B) {
 func BenchmarkCountSolutionsByDifficulty(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	for modeIndex, mode := range benchmarkSudokuModes() {
-		b.Run(mode.Title(), func(b *testing.B) {
+	for modeIndex, mode := range benchmarkGivens() {
+		b.Run(fmt.Sprintf("%d givens", mode), func(b *testing.B) {
 			rng := rand.New(rand.NewPCG(uint64(modeIndex+1), uint64(modeIndex+2)))
 			cells := GenerateProvidedCellsSeeded(mode, rng)
 			source := newGrid(cells)
 			if got := countSolutions(&source, 2); got != 1 {
-				b.Fatalf("expected unique seed puzzle for %s, got %d", mode.Title(), got)
+				b.Fatalf("expected unique seed puzzle for %s, got %d", fmt.Sprintf("%d givens", mode), got)
 			}
 
 			b.ReportAllocs()
@@ -59,7 +59,7 @@ func BenchmarkCountSolutionsByDifficulty(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				g := source
 				if got := countSolutions(&g, 2); got != 1 {
-					b.Fatalf("countSolutions(%s) = %d, want 1", mode.Title(), got)
+					b.Fatalf("countSolutions(%s) = %d, want 1", fmt.Sprintf("%d givens", mode), got)
 				}
 			}
 		})
@@ -69,14 +69,14 @@ func BenchmarkCountSolutionsByDifficulty(b *testing.B) {
 func BenchmarkGenerateProvidedCellsSeededStable(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	mode := NewMode("Hard", "benchmark", 27)
+	mode := 27
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
 		rng := rand.New(rand.NewPCG(uint64(i+1), uint64(i+100)))
 		cells := GenerateProvidedCellsSeeded(mode, rng)
-		if len(cells) < mode.ProvidedCount {
-			b.Fatalf("generated %d clues, want >= %d", len(cells), mode.ProvidedCount)
+		if len(cells) < mode {
+			b.Fatalf("generated %d clues, want >= %d", len(cells), mode)
 		}
 		i++
 	}
@@ -85,7 +85,7 @@ func BenchmarkGenerateProvidedCellsSeededStable(b *testing.B) {
 func BenchmarkCountSolutionsFixedPuzzle(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	mode := NewMode("Expert", "benchmark", 22)
+	mode := 22
 	cells := GenerateProvidedCellsSeeded(mode, rand.New(rand.NewPCG(42, 84)))
 	source := newGrid(cells)
 	if got := countSolutions(&source, 2); got != 1 {
@@ -108,7 +108,7 @@ func BenchmarkCountSolutionsFixedPuzzle(b *testing.B) {
 func BenchmarkIsValidAllCells(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	mode := NewMode("Medium", "benchmark", 32)
+	mode := 32
 	cells := GenerateProvidedCellsSeeded(mode, rand.New(rand.NewPCG(7, 11)))
 	g := newGrid(cells)
 
@@ -129,10 +129,10 @@ func BenchmarkIsValidAllCells(b *testing.B) {
 	}
 }
 
-func BenchmarkCountSolutionsModesSummary(b *testing.B) {
+func BenchmarkCountSolutionsSummary(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	modes := benchmarkSudokuModes()
+	modes := benchmarkGivens()
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
@@ -141,13 +141,13 @@ func BenchmarkCountSolutionsModesSummary(b *testing.B) {
 		cells := GenerateProvidedCellsSeeded(mode, rng)
 		g := newGrid(cells)
 		if got := countSolutions(&g, 2); got != 1 {
-			b.Fatalf("mode %s uniqueness check failed: %d", mode.Title(), got)
+			b.Fatalf("mode %s uniqueness check failed: %d", fmt.Sprintf("%d givens", mode), got)
 		}
 		i++
 	}
 }
 
-func ExampleBenchmarkGenerateProvidedCellsByMode() {
-	fmt.Println("run with: go test ./sudoku -run '^$' -bench BenchmarkGenerateProvidedCellsByMode -benchmem")
-	// Output: run with: go test ./sudoku -run '^$' -bench BenchmarkGenerateProvidedCellsByMode -benchmem
+func ExampleBenchmarkGenerateProvidedCellsByGivens() {
+	fmt.Println("run with: go test ./sudoku -run '^$' -bench BenchmarkGenerateProvidedCellsByGivens -benchmem")
+	// Output: run with: go test ./sudoku -run '^$' -bench BenchmarkGenerateProvidedCellsByGivens -benchmem
 }

@@ -83,7 +83,6 @@ func New(mode NonogramMode, hints Hints) (game.Gamer, error) {
 		colHints:     c,
 		grid:         g,
 		keys:         DefaultKeyMap,
-		modeTitle:    mode.Title(),
 		currentHints: curr,
 		solved:       curr.rows.equal(r) && curr.cols.equal(c),
 	}

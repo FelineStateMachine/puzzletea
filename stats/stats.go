@@ -18,42 +18,18 @@ type ModeKey struct {
 
 type Weights map[ModeKey]int
 
+// WeightsFromDefinitions gives each variant a base XP for wins that carry no
+// Elo. Wins with an Elo earn XP from the Elo instead.
 func WeightsFromDefinitions(definitions []puzzle.Definition) Weights {
 	weights := make(Weights, 64)
 	for _, def := range definitions {
 		count := len(def.Variants)
-		if count > 0 {
-			for i, variant := range def.Variants {
-				xp := int(math.Round(float64(i) / float64(count) * 10))
-				xp = max(xp, 1)
-				weights[ModeKey{GameType: def.Name, Mode: variant.Title}] = xp
-			}
-		}
-		for _, alias := range def.LegacyModes {
-			weights[ModeKey{GameType: def.Name, Mode: alias.Title}] = max(alias.XPWeight, 1)
-		}
-		for _, mode := range def.Modes {
-			if _, ok := weights[ModeKey{GameType: def.Name, Mode: mode.Title}]; !ok {
-				weights[ModeKey{GameType: def.Name, Mode: mode.Title}] = legacyModeXPWeight(mode, def.Modes)
-			}
+		for i, variant := range def.Variants {
+			xp := int(math.Round(float64(i) / float64(count) * 10))
+			weights[ModeKey{GameType: def.Name, Mode: variant.Title}] = max(xp, 1)
 		}
 	}
 	return weights
-}
-
-func legacyModeXPWeight(mode puzzle.ModeDef, modes []puzzle.ModeDef) int {
-	count := len(modes)
-	if count == 0 {
-		return 1
-	}
-	for i, candidate := range modes {
-		if candidate.ID != mode.ID {
-			continue
-		}
-		xp := int(math.Round(float64(i) / float64(count) * 10))
-		return max(xp, 1)
-	}
-	return 1
 }
 
 // LevelFromXP returns the level for the given total XP.
