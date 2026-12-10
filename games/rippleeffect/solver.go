@@ -127,6 +127,11 @@ func searchSolutionsContext(ctx context.Context, geo *geometry, state grid, limi
 	return total
 }
 
+// chooseNextCell picks where to branch. Every cage must hold each of 1..size
+// exactly once, so a missing value with no legal cell left in its cage is a
+// dead end, and one with a single legal cell forces that cell (a hidden
+// single). Both are sound, so solution counts are unchanged; they only cut
+// the search. Otherwise it branches on the cell with the fewest candidates.
 func chooseNextCell(geo *geometry, state grid) (point, []int, bool) {
 	best := point{}
 	bestCandidates := []int(nil)
@@ -143,8 +148,8 @@ func chooseNextCell(geo *geometry, state grid) (point, []int, bool) {
 				best = cell
 				bestCandidates = candidates
 				bestCount = len(candidates)
-				if bestCount <= 1 {
-					return best, bestCandidates, true
+				if bestCount == 0 {
+					return best, nil, true
 				}
 			}
 		}
@@ -152,6 +157,15 @@ func chooseNextCell(geo *geometry, state grid) (point, []int, bool) {
 
 	if bestCount == math.MaxInt {
 		return point{}, nil, false
+	}
+	if bestCount == 1 {
+		return best, bestCandidates, true
+	}
+
+	if spot, value, forced, ok := cageForcedValue(geo, state); !ok {
+		return spot, nil, true
+	} else if forced {
+		return spot, []int{value}, true
 	}
 	return best, bestCandidates, true
 }
@@ -203,4 +217,47 @@ func valueAllowed(geo *geometry, state grid, cell point, value int) bool {
 	}
 
 	return true
+}
+
+// cagesFeasible reports whether every cage can still place each of its
+// missing values somewhere.
+func cagesFeasible(geo *geometry, state grid) bool {
+	_, _, _, ok := cageForcedValue(geo, state)
+	return ok
+}
+
+// cageForcedValue scans cages for a missing value with no legal cell (ok is
+// false, spot is unspecified) or with exactly one legal cell (forced is true,
+// with the first such cell and value).
+func cageForcedValue(geo *geometry, state grid) (spot point, value int, forced, ok bool) {
+	for cageIdx, cells := range geo.cageCells {
+		size := geo.cageSizes[cageIdx]
+		var placed uint32
+		for _, c := range cells {
+			placed |= 1 << state[c.y][c.x]
+		}
+		for v := 1; v <= size; v++ {
+			if placed&(1<<v) != 0 {
+				continue
+			}
+			spots := 0
+			var at point
+			for _, c := range cells {
+				if state[c.y][c.x] == 0 && valueAllowed(geo, state, c, v) {
+					spots++
+					at = c
+					if spots > 1 {
+						break
+					}
+				}
+			}
+			if spots == 0 {
+				return at, v, false, false
+			}
+			if spots == 1 && !forced {
+				spot, value, forced = at, v, true
+			}
+		}
+	}
+	return spot, value, forced, true
 }
