@@ -127,3 +127,22 @@ func TestGeneratePuzzleClueInvariantsBySize(t *testing.T) {
 		})
 	}
 }
+
+func TestGeneratedPuzzlesHaveUniqueSolution(t *testing.T) {
+	seeds := 10
+	if testing.Short() {
+		seeds = 3
+	}
+	for modeIndex, mode := range benchmarkShikakuModes() {
+		for seed := range seeds {
+			rng := rand.New(rand.NewPCG(uint64(modeIndex), uint64(seed)))
+			p, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, _ := countShikakuSolutionsWithEloStats(p, 2); n != 1 {
+				t.Fatalf("%s seed %d: %d solutions, want 1", mode.Title(), seed, n)
+			}
+		}
+	}
+}
