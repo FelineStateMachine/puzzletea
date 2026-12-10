@@ -1,11 +1,34 @@
 package sudokurgb
 
-import "math/rand/v2"
+import (
+	"math/bits"
+	"math/rand/v2"
+)
 
 type quotaState struct {
 	row [gridSize][valueCount + 1]uint8
 	col [gridSize][valueCount + 1]uint8
 	box [gridSize][valueCount + 1]uint8
+
+	// open*[i] has bit v set while house i still has quota for value v, so a
+	// cell's candidates are one AND of three masks.
+	openRow [gridSize]uint8
+	openCol [gridSize]uint8
+	openBox [gridSize]uint8
+}
+
+const allValuesMask uint8 = (1<<(valueCount+1) - 1) &^ 1
+
+func take(house *[valueCount + 1]uint8, open *uint8, value int) {
+	house[value]--
+	if house[value] == 0 {
+		*open &^= 1 << value
+	}
+}
+
+func give(house *[valueCount + 1]uint8, open *uint8, value int) {
+	house[value]++
+	*open |= 1 << value
 }
 
 type pos struct{ x, y int }
@@ -26,6 +49,9 @@ func buildQuotaState(g *grid) (quotaState, bool) {
 			state.col[i][value] = houseQuota
 			state.box[i][value] = houseQuota
 		}
+		state.openRow[i] = allValuesMask
+		state.openCol[i] = allValuesMask
+		state.openBox[i] = allValuesMask
 	}
 
 	for y := range gridSize {
@@ -43,54 +69,37 @@ func buildQuotaState(g *grid) (quotaState, bool) {
 				return quotaState{}, false
 			}
 
-			state.row[y][value]--
-			state.col[x][value]--
-			state.box[box][value]--
+			take(&state.row[y], &state.openRow[y], value)
+			take(&state.col[x], &state.openCol[x], value)
+			take(&state.box[box], &state.openBox[box], value)
 		}
 	}
 
 	return state, true
 }
 
-func canPlace(state *quotaState, value, x, y int) bool {
-	box := boxIndex(x, y)
-	return state.row[y][value] > 0 && state.col[x][value] > 0 && state.box[box][value] > 0
-}
-
 func placeValue(g *grid, state *quotaState, value, x, y int) {
 	box := boxIndex(x, y)
 	g[y][x].v = value
-	state.row[y][value]--
-	state.col[x][value]--
-	state.box[box][value]--
+	take(&state.row[y], &state.openRow[y], value)
+	take(&state.col[x], &state.openCol[x], value)
+	take(&state.box[box], &state.openBox[box], value)
 }
 
 func clearValue(g *grid, state *quotaState, value, x, y int) {
 	box := boxIndex(x, y)
 	g[y][x].v = 0
-	state.row[y][value]++
-	state.col[x][value]++
-	state.box[box][value]++
+	give(&state.row[y], &state.openRow[y], value)
+	give(&state.col[x], &state.openCol[x], value)
+	give(&state.box[box], &state.openBox[box], value)
 }
 
 func candidateMaskForCell(state *quotaState, x, y int) uint8 {
-	var mask uint8
-	for value := 1; value <= valueCount; value++ {
-		if canPlace(state, value, x, y) {
-			mask |= 1 << value
-		}
-	}
-	return mask
+	return state.openRow[y] & state.openCol[x] & state.openBox[boxIndex(x, y)]
 }
 
 func countCandidateBits(mask uint8) int {
-	count := 0
-	for value := 1; value <= valueCount; value++ {
-		if mask&(1<<value) != 0 {
-			count++
-		}
-	}
-	return count
+	return bits.OnesCount8(mask)
 }
 
 func findMostConstrainedEmptyCell(g *grid, state *quotaState) (x, y int, candidates uint8, found bool) {
