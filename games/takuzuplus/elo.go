@@ -29,16 +29,30 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 
 	mode := takuzuPlusModeForElo(t, elo)
 	rng := takuzuPlusEloRNG(seed, elo)
-	complete := generateCompleteSeeded(mode.Size, rng)
-	puzzle, provided, rels := generatePuzzleSeeded(complete, mode.Size, mode.Prefilled, mode.profile, rng)
+	var bestPuzzle grid
+	var bestProvided [][]bool
+	var bestRels relations
+	var bestReport difficulty.Report
+	for i := range takuzuPlusEloCandidates {
+		complete := generateCompleteSeeded(mode.Size, rng)
+		puzzle, provided, rels := generatePuzzleSeeded(complete, mode.Size, mode.Prefilled, mode.profile, rng)
+		report := scoreTakuzuPlusElo(ctx, elo, puzzle, provided, rels, mode.Prefilled)
+		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
+			bestPuzzle, bestProvided, bestRels, bestReport = puzzle, provided, rels, report
+		}
+	}
 
-	gamer, err := New(mode, puzzle, provided, rels)
+	gamer, err := New(mode, bestPuzzle, bestProvided, bestRels)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	report := scoreTakuzuPlusElo(ctx, elo, puzzle, provided, rels, mode.Prefilled)
-	return gamer, report, nil
+	return gamer, bestReport, nil
 }
+
+// takuzuPlusEloCandidates is how many puzzles generateElo builds per
+// request. How many guesses a puzzle needs varies a lot between seeds at the
+// same size and clue density, so the closest of a few lands near the target.
+const takuzuPlusEloCandidates = 4
 
 func takuzuPlusModeForElo(base TakuzuPlusMode, elo difficulty.Elo) TakuzuPlusMode {
 	score := difficulty.Score01(elo)
@@ -206,12 +220,14 @@ func checkSolvedGrid(g grid, size int, rels relations) bool {
 		checkRelations(g, rels)
 }
 
+// takuzuPlusActualElo rates size, clue sparsity, relations and how often
+// the solver must guess. Search depth and node counts are left out: the
+// solver assigns one cell per level, so depth always equals the empty count
+// and only set a floor near 700 Elo.
 func takuzuPlusActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	score := 0.30*takuzuPlusNormalize(metrics["size"], 6, 14) +
 		0.24*(1-takuzuPlusNormalize(metrics["clue_density"], 0.28, 0.52)) +
-		0.16*takuzuPlusNormalize(metrics["max_depth"], 0, metrics["empty_count"]) +
-		0.10*takuzuPlusNormalize(metrics["branches"], 0, metrics["empty_count"]) +
-		0.08*takuzuPlusNormalize(metrics["solver_nodes"], 1, math.Max(2, metrics["empty_count"]*3)) +
+		0.34*takuzuPlusNormalize(math.Log1p(metrics["branches"]), 0, math.Log1p(metrics["empty_count"]/3)) +
 		0.08*takuzuPlusNormalize(metrics["relation_count"], 2, 18) +
 		0.04*takuzuPlusNormalize(metrics["occupied_regions"], 1, 4)
 
