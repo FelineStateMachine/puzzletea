@@ -50,13 +50,7 @@ SELECT
     COUNT(*) FILTER (WHERE status = 'abandoned')          AS total_abandoned,
     COUNT(*) FILTER (WHERE run_kind = 'daily')            AS times_daily,
     COUNT(*) FILTER (WHERE status = 'completed'
-                       AND run_kind = 'daily')            AS daily_victories,
-    (SELECT COALESCE(NULLIF(variant, ''), mode) FROM games g2
-     WHERE g2.game_type = games.game_type
-       AND g2.status = 'completed'
-     GROUP BY COALESCE(NULLIF(variant, ''), mode)
-     ORDER BY COUNT(*) DESC, COALESCE(NULLIF(variant, ''), mode) ASC
-     LIMIT 1)                                             AS preferred_mode
+                       AND run_kind = 'daily')            AS daily_victories
 FROM games
 GROUP BY game_type;`
 

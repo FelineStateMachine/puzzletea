@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"log"
+	"strconv"
 
 	"charm.land/bubbles/v2/table"
 	"charm.land/lipgloss/v2"
@@ -15,7 +16,7 @@ const MaxTableRows = 20
 
 const (
 	continueTableWidth = 104
-	weeklyTableWidth   = 71
+	weeklyTableWidth   = 53
 )
 
 // ContinueTableWidth is the natural width of the saved-games table.
@@ -54,7 +55,7 @@ func InitContinueTable(s *store.Store, height int) (table.Model, []store.GameRec
 	columns := []table.Column{
 		{Title: "Name", Width: 34},
 		{Title: "Game", Width: 15},
-		{Title: "Mode", Width: 15},
+		{Title: "Elo", Width: 15},
 		{Title: "Status", Width: 12},
 		{Title: "Last Updated", Width: 20},
 	}
@@ -64,7 +65,7 @@ func InitContinueTable(s *store.Store, height int) (table.Model, []store.GameRec
 		rows[i] = table.Row{
 			g.Name,
 			g.GameType,
-			g.Mode,
+			formatElo(g),
 			FormatStatus(g.Status),
 			g.UpdatedAt.Local().Format("Jan 02 15:04"),
 		}
@@ -83,12 +84,24 @@ func InitContinueTable(s *store.Store, height int) (table.Model, []store.GameRec
 	return t, games
 }
 
+// formatElo shows the measured Elo of a saved game, falling back to the
+// target Elo, or a dash when the save has neither.
+func formatElo(g store.GameRecord) string {
+	switch {
+	case g.ActualDifficultyElo != nil:
+		return strconv.Itoa(*g.ActualDifficultyElo)
+	case g.TargetDifficultyElo != nil:
+		return strconv.Itoa(*g.TargetDifficultyElo)
+	default:
+		return "—"
+	}
+}
+
 // InitWeeklyTable builds the weekly browser table from pre-rendered rows.
 func InitWeeklyTable(rows []table.Row, height int) table.Model {
 	columns := []table.Column{
 		{Title: "Puzzle", Width: 8},
 		{Title: "Game", Width: 15},
-		{Title: "Mode", Width: 18},
 		{Title: "Bonus XP", Width: 10},
 		{Title: "Status", Width: 12},
 	}

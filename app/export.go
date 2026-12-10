@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"image/color"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,7 +35,6 @@ type exportModel struct {
 	jsonlPathInput textinput.Model
 	cards          []exportGameCard
 	cardIndex      int
-	bucketIndex    int
 	cardRowOffset  int
 	width          int
 	height         int
@@ -60,7 +58,7 @@ const (
 
 var exportSheetLayouts = []string{"half-letter", "duplex-booklet"}
 
-const exportFooterHint = "tab focus • arrows move buckets • digits set counts • +/- tweak • enter next/export • esc back"
+const exportFooterHint = "tab focus • arrows move between games • digits set counts • +/- tweak • enter next/export • esc back"
 
 const (
 	exportPanelWidthPadding  = 10
@@ -83,11 +81,14 @@ type exportFormValues struct {
 	JSONLOutputPath string
 }
 
+// exportGameCard is one game's puzzle count in the export form. Puzzles are
+// generated at the game's default variant and Elo.
 type exportGameCard struct {
-	GameID      puzzle.GameID
-	GameType    string
-	Buckets     [3]int
-	BucketModes [3][]packexport.ModeCatalog
+	GameID    puzzle.GameID
+	GameType  string
+	VariantID puzzle.ModeID
+	Seeded    bool
+	Count     int
 }
 
 type exportRect struct {
@@ -116,9 +117,9 @@ type exportSettingsRects struct {
 }
 
 type exportCardRects struct {
-	Index   int
-	Rect    exportRect
-	Buckets [3]exportRect
+	Index int
+	Rect  exportRect
+	Count exportRect
 }
 
 type exportCompleteMsg struct {
@@ -470,27 +471,19 @@ func buildExportCardsFromSpec(spec packexport.Spec) []exportGameCard {
 	catalog := packexport.ExportCatalog()
 	cards := make([]exportGameCard, 0, len(catalog))
 	for _, game := range catalog {
-		card := exportGameCard{
-			GameID:   game.GameID,
-			GameType: game.GameType,
+		if len(game.Modes) == 0 {
+			continue
 		}
-		for i, mode := range game.Modes {
-			bucket := bucketIndexForMode(i, len(game.Modes))
-			card.BucketModes[bucket] = append(card.BucketModes[bucket], mode)
-			if modes, ok := spec.Counts[mode.GameID]; ok {
-				card.Buckets[bucket] += modes[mode.ModeID]
-			}
-		}
-		cards = append(cards, card)
+		variant := game.Modes[0]
+		cards = append(cards, exportGameCard{
+			GameID:    game.GameID,
+			GameType:  game.GameType,
+			VariantID: variant.ModeID,
+			Seeded:    variant.Seeded,
+			Count:     spec.Counts[game.GameID][variant.ModeID],
+		})
 	}
 	return cards
-}
-
-func bucketIndexForMode(index, total int) int {
-	if total <= 0 {
-		return 0
-	}
-	return index * 3 / total
 }
 
 func (s *exportModel) initInputs(width int) {
@@ -697,17 +690,11 @@ func (s *exportModel) handleNavigationKey(msg tea.KeyPressMsg, width, height int
 		}
 	case exportFocusCards:
 		switch msg.String() {
-		case "left":
-			s.moveBucketSelection(-1, width, height)
+		case "left", "h":
+			s.moveCardSelection(-1, width, height)
 			return true
-		case "right":
-			s.moveBucketSelection(1, width, height)
-			return true
-		case "h":
-			s.moveBucketSelection(-1, width, height)
-			return true
-		case "l":
-			s.moveBucketSelection(1, width, height)
+		case "right", "l":
+			s.moveCardSelection(1, width, height)
 			return true
 		case "up", "k":
 			cols := s.cardColumns(width)
@@ -724,13 +711,13 @@ func (s *exportModel) handleNavigationKey(msg tea.KeyPressMsg, width, height int
 			s.ensureCardSelectionVisible(width, height)
 			return true
 		case "+", "=":
-			s.adjustSelectedBucket(1)
+			s.adjustSelectedCount(1)
 			return true
 		case "-":
-			s.adjustSelectedBucket(-1)
+			s.adjustSelectedCount(-1)
 			return true
 		case "backspace", "delete":
-			s.backspaceSelectedBucket()
+			s.backspaceSelectedCount()
 			return true
 		case "pgup":
 			s.cardRowOffset = max(s.cardRowOffset-1, 0)
@@ -740,46 +727,49 @@ func (s *exportModel) handleNavigationKey(msg tea.KeyPressMsg, width, height int
 			s.ensureCardSelectionVisible(width, height)
 			return true
 		case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			s.appendSelectedBucketDigit(msg.String())
+			s.appendSelectedCountDigit(msg.String())
 			return true
 		}
 	}
 	return false
 }
 
-func (s *exportModel) moveBucketSelection(delta, width, height int) {
+func (s *exportModel) moveCardSelection(delta, width, height int) {
 	if len(s.cards) == 0 || delta == 0 {
 		return
 	}
-	position := s.cardIndex*len(bucketNames) + s.bucketIndex + delta
-	maxPosition := len(s.cards)*len(bucketNames) - 1
-	position = max(0, min(position, maxPosition))
-	s.cardIndex = position / len(bucketNames)
-	s.bucketIndex = position % len(bucketNames)
+	s.cardIndex = max(0, min(s.cardIndex+delta, len(s.cards)-1))
 	s.ensureCardSelectionVisible(width, height)
 }
 
-func (s *exportModel) appendSelectedBucketDigit(raw string) {
+// selectedCard returns the selected card when its count may change. A seeded
+// export can only include games that support seeded generation.
+func (s *exportModel) selectedCard() *exportGameCard {
 	if len(s.cards) == 0 {
-		return
+		return nil
 	}
+	card := &s.cards[s.cardIndex]
+	if strings.TrimSpace(s.values.Seed) != "" && !card.Seeded {
+		return nil
+	}
+	return card
+}
+
+func (s *exportModel) appendSelectedCountDigit(raw string) {
 	digit, err := strconv.Atoi(raw)
 	if err != nil {
 		return
 	}
-	card := &s.cards[s.cardIndex]
-	if strings.TrimSpace(s.values.Seed) != "" && !card.bucketSeeded(s.bucketIndex) {
-		return
+	if card := s.selectedCard(); card != nil {
+		card.Count = card.Count*10 + digit
 	}
-	card.Buckets[s.bucketIndex] = card.Buckets[s.bucketIndex]*10 + digit
 }
 
-func (s *exportModel) backspaceSelectedBucket() {
+func (s *exportModel) backspaceSelectedCount() {
 	if len(s.cards) == 0 {
 		return
 	}
-	card := &s.cards[s.cardIndex]
-	card.Buckets[s.bucketIndex] /= 10
+	s.cards[s.cardIndex].Count /= 10
 }
 
 func (s *exportModel) cycleLayout(delta int) {
@@ -804,30 +794,10 @@ func (s *exportModel) toggleJSONL() {
 	}
 }
 
-func (s *exportModel) adjustSelectedBucket(delta int) {
-	if len(s.cards) == 0 {
-		return
+func (s *exportModel) adjustSelectedCount(delta int) {
+	if card := s.selectedCard(); card != nil {
+		card.Count = max(card.Count+delta, 0)
 	}
-	card := &s.cards[s.cardIndex]
-	if strings.TrimSpace(s.values.Seed) != "" && !card.bucketSeeded(s.bucketIndex) {
-		return
-	}
-	card.Buckets[s.bucketIndex] = max(card.Buckets[s.bucketIndex]+delta, 0)
-}
-
-func (c exportGameCard) bucketSeeded(index int) bool {
-	if index < 0 || index >= len(c.BucketModes) {
-		return true
-	}
-	if len(c.BucketModes[index]) == 0 {
-		return true
-	}
-	for _, mode := range c.BucketModes[index] {
-		if !mode.Seeded {
-			return false
-		}
-	}
-	return true
 }
 
 func (s *exportModel) cardColumns(width int) int {
@@ -1056,27 +1026,17 @@ func (s *exportModel) cardRects(width, cardsY, cardWidth, cardHeight, visibleRow
 			H: cardHeight,
 		}
 		layouts = append(layouts, exportCardRects{
-			Index:   i,
-			Rect:    rect,
-			Buckets: s.bucketRectsForCard(i, rect),
+			Index: i,
+			Rect:  rect,
+			Count: s.countRectForCard(i, rect),
 		})
 	}
 	return layouts
 }
 
-func (s *exportModel) bucketRectsForCard(index int, rect exportRect) [3]exportRect {
-	var rects [3]exportRect
-	card := s.cards[index]
-	selected := index == s.cardIndex
-	x := rect.X + 2
-	y := rect.Y + 2
-	for bucketIndex, name := range bucketNames {
-		part := s.renderDifficultyPair(card, selected, bucketIndex, name)
-		w := lipgloss.Width(part)
-		rects[bucketIndex] = exportRect{X: x, Y: y, W: w, H: 1}
-		x += w + 1
-	}
-	return rects
+func (s *exportModel) countRectForCard(index int, rect exportRect) exportRect {
+	part := s.renderCountChip(s.cards[index], index == s.cardIndex)
+	return exportRect{X: rect.X + 2, Y: rect.Y + 2, W: lipgloss.Width(part), H: 1}
 }
 
 func (s *exportModel) renderSettings(width int) string {
@@ -1275,18 +1235,16 @@ func onOffLabel(enabled bool) string {
 func (s *exportModel) renderSummary(width int) string {
 	total := 0
 	for _, card := range s.cards {
-		for _, count := range card.Buckets {
-			total += count
-		}
+		total += card.Count
 	}
 
 	selected := "none"
 	seedHint := ""
 	if len(s.cards) > 0 {
 		card := s.cards[s.cardIndex]
-		selected = fmt.Sprintf("%s / %s = %d", card.GameType, bucketNames[s.bucketIndex], card.Buckets[s.bucketIndex])
-		if strings.TrimSpace(s.values.Seed) != "" && !card.bucketSeeded(s.bucketIndex) {
-			seedHint = "  selected bucket cannot be seeded"
+		selected = fmt.Sprintf("%s = %d", card.GameType, card.Count)
+		if strings.TrimSpace(s.values.Seed) != "" && !card.Seeded {
+			seedHint = "  cannot be seeded"
 		}
 	}
 
@@ -1297,8 +1255,6 @@ func (s *exportModel) renderSummary(width int) string {
 	detail := lipgloss.NewStyle().Width(detailWidth).MaxWidth(detailWidth).Render(detailText)
 	return lipgloss.JoinHorizontal(lipgloss.Top, totalText, "   ", detail, " ", button)
 }
-
-var bucketNames = [3]string{"Easy", "Medium", "Hard"}
 
 func (s *exportModel) renderCards(width, height int) string {
 	if len(s.cards) == 0 {
@@ -1347,25 +1303,11 @@ func (s *exportModel) renderCard(index, width int) string {
 		titleStyle = ui.SelectedItemStyle()
 	}
 
-	bucketParts := make([]string, 0, 3)
-	for bucketIndex, name := range bucketNames {
-		bucketParts = append(bucketParts, s.renderDifficultyPair(card, selected, bucketIndex, name))
-	}
-
-	total := card.Buckets[0] + card.Buckets[1] + card.Buckets[2]
-	titleWidth := max(width-10, 6)
-	title := truncateLabel(card.GameType, titleWidth)
-	titleLine := lipgloss.JoinHorizontal(
-		lipgloss.Top,
-		titleStyle.Width(titleWidth).Render(title),
-		" ",
-		ui.DimItemStyle().Render(fmt.Sprintf("%d", total)),
-	)
-
+	title := truncateLabel(card.GameType, max(width-4, 6))
 	body := lipgloss.JoinVertical(
 		lipgloss.Left,
-		titleLine,
-		lipgloss.JoinHorizontal(lipgloss.Top, bucketParts[0], " ", bucketParts[1], " ", bucketParts[2]),
+		titleStyle.Render(title),
+		s.renderCountChip(card, selected),
 	)
 
 	return lipgloss.NewStyle().
@@ -1376,23 +1318,22 @@ func (s *exportModel) renderCard(index, width int) string {
 		Render(body)
 }
 
-func (s *exportModel) renderDifficultyPair(card exportGameCard, cardSelected bool, bucketIndex int, bucketName string) string {
+func (s *exportModel) renderCountChip(card exportGameCard, cardSelected bool) string {
 	palette := theme.Current()
-	bg, fg := exportDifficultyColors(bucketIndex, palette)
-	pairStyle := lipgloss.NewStyle().
-		Foreground(fg).
+	bg := palette.SuccessBG
+	chipStyle := lipgloss.NewStyle().
+		Foreground(theme.TextOnBG(bg)).
 		Background(bg).
-		Bold(true).
-		Padding(0, 0)
-	if strings.TrimSpace(s.values.Seed) != "" && !card.bucketSeeded(bucketIndex) {
-		pairStyle = pairStyle.Foreground(palette.TextDim).Background(theme.Blend(palette.BG, bg, 0.35))
+		Bold(true)
+	if strings.TrimSpace(s.values.Seed) != "" && !card.Seeded {
+		chipStyle = chipStyle.Foreground(palette.TextDim).Background(theme.Blend(palette.BG, bg, 0.35))
 	}
 
-	pair := pairStyle.Render(fmt.Sprintf("%s%d", string(bucketName[0]), card.Buckets[bucketIndex]))
-	if cardSelected && s.focus == exportFocusCards && bucketIndex == s.bucketIndex {
-		return puzzlegame.CursorStyle().Render(puzzlegame.CursorLeft) + pair + puzzlegame.CursorStyle().Render(puzzlegame.CursorRight)
+	chip := chipStyle.Render(fmt.Sprintf("%d", card.Count))
+	if cardSelected && s.focus == exportFocusCards {
+		return puzzlegame.CursorStyle().Render(puzzlegame.CursorLeft) + chip + puzzlegame.CursorStyle().Render(puzzlegame.CursorRight)
 	}
-	return pair
+	return chip
 }
 
 func (s *exportModel) handleMouseClick(msg tea.MouseClickMsg, screenWidth, screenHeight, contentWidth, contentHeight int) (tea.Cmd, bool) {
@@ -1541,20 +1482,14 @@ func (s *exportModel) handleCardClick(localX, localY int, metrics exportContentM
 		if !layout.Rect.contains(localX, localY) {
 			continue
 		}
-		for bucketIndex, bucket := range layout.Buckets {
-			if bucket.contains(localX, localY) {
-				return s.selectCardBucket(layout.Index, bucketIndex, metrics), true
-			}
-		}
-		return s.selectCardBucket(layout.Index, s.bucketIndex, metrics), true
+		return s.selectCard(layout.Index, metrics), true
 	}
 	return nil, false
 }
 
-func (s *exportModel) selectCardBucket(cardIndex, bucketIndex int, metrics exportContentMetrics) tea.Cmd {
+func (s *exportModel) selectCard(cardIndex int, metrics exportContentMetrics) tea.Cmd {
 	s.focus = exportFocusCards
 	s.cardIndex = cardIndex
-	s.bucketIndex = min(max(bucketIndex, 0), len(bucketNames)-1)
 	s.ensureCardSelectionVisible(metrics.Width, metrics.Height)
 	return s.applyFocus()
 }
@@ -1574,19 +1509,6 @@ type exportContentMetrics struct {
 	CardColumns    int
 	VisibleRows    int
 	CardRects      []exportCardRects
-}
-
-func exportDifficultyColors(bucketIndex int, palette theme.Palette) (bg, fg color.Color) {
-	switch bucketIndex {
-	case 0:
-		bg = palette.ErrorBG
-	case 1:
-		bg = palette.SuccessBG
-	default:
-		bg = theme.Blend(palette.BG, palette.Secondary, 0.35)
-	}
-	fg = theme.TextOnBG(bg)
-	return bg, fg
 }
 
 func exportCardWidth(width, cols int) int {
@@ -1684,24 +1606,7 @@ func (v exportFormValues) toExactSpec() packexport.Spec {
 func expandCardCounts(cards []exportGameCard) map[puzzle.GameID]map[puzzle.ModeID]int {
 	counts := make(map[puzzle.GameID]map[puzzle.ModeID]int, len(cards))
 	for _, card := range cards {
-		if _, ok := counts[card.GameID]; !ok {
-			counts[card.GameID] = make(map[puzzle.ModeID]int)
-		}
-		for bucketIndex, total := range card.Buckets {
-			modes := card.BucketModes[bucketIndex]
-			if len(modes) == 0 {
-				continue
-			}
-			base := total / len(modes)
-			remainder := total % len(modes)
-			for i, mode := range modes {
-				count := base
-				if i < remainder {
-					count++
-				}
-				counts[mode.GameID][mode.ModeID] = count
-			}
-		}
+		counts[card.GameID] = map[puzzle.ModeID]int{card.VariantID: card.Count}
 	}
 	return counts
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
 )
 
-const currentSchemaVersion = 6
+const currentSchemaVersion = 7
 
 type migration struct {
 	version int
@@ -22,6 +22,7 @@ var schemaMigrations = []migration{
 	{version: 4, name: "add difficulty metadata", apply: migrateDifficultyMetadata},
 	{version: 5, name: "add variant metadata", apply: migrateVariantMetadata},
 	{version: 6, name: "backfill Elo for named difficulty presets", apply: backfillLegacyModeElo},
+	{version: 7, name: "drop preferred mode from stats views", apply: refreshStatsViews},
 }
 
 type gameRowMeta struct {
