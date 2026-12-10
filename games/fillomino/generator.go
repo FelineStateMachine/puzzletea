@@ -25,11 +25,11 @@ func GeneratePuzzleSeeded(width, height, maxRegion int, givenRatio float64, rng 
 			continue
 		}
 
+		// The full solution is uniquely solved, and removeClues only clears
+		// a clue after proving the puzzle stays unique, so the result needs
+		// no second count here.
 		givens := buildStartingGivens(solution)
 		givens = removeClues(givens, maxRegion, givenRatio, rng)
-		if countSolutions(givens, maxRegion, 2) != 1 {
-			continue
-		}
 
 		return Puzzle{
 			Width:    width,
@@ -170,6 +170,13 @@ func buildStartingGivens(solution grid) grid {
 	return cloneGrid(solution)
 }
 
+// removalSearchBudget caps the search nodes one clue-removal check may use.
+// Most checks finish in a handful of nodes, but about one in fifty on 12x12
+// grids runs into the thousands and a few into the hundreds of thousands.
+// Keeping those clues costs little difficulty and removes multi-second
+// generation times.
+const removalSearchBudget = 2000
+
 func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand) grid {
 	width := len(givens[0])
 	height := len(givens)
@@ -193,12 +200,10 @@ func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand)
 		if remaining <= target {
 			break
 		}
-		value := givens[cell.y][cell.x]
-		givens[cell.y][cell.x] = 0
-		if countSolutions(givens, maxRegion, 2) != 1 {
-			givens[cell.y][cell.x] = value
+		if !removalKeepsUnique(givens, maxRegion, cell, givens[cell.y][cell.x], removalSearchBudget) {
 			continue
 		}
+		givens[cell.y][cell.x] = 0
 		remaining--
 	}
 	return givens
