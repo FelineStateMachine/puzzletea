@@ -32,10 +32,6 @@ type cellVisual struct {
 	state    cellVisualState
 }
 
-func cellView(num rune, mark cellMark, isCursor, inCursorRow, inCursorCol, solved, conflict bool) string {
-	return renderCellVisual(resolveCellVisual(num, mark, isCursor, inCursorRow, inCursorCol, solved, conflict))
-}
-
 func resolveCellVisual(
 	num rune,
 	mark cellMark,

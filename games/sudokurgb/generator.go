@@ -33,10 +33,6 @@ func give(house *[valueCount + 1]uint8, open *uint8, value int) {
 
 type pos struct{ x, y int }
 
-func newRNG() *rand.Rand {
-	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-}
-
 func boxIndex(x, y int) int {
 	return (y/3)*3 + (x / 3)
 }
@@ -209,10 +205,6 @@ func countSolutionsRec(g *grid, limit int, state *quotaState) int {
 		}
 	}
 	return count
-}
-
-func GenerateProvidedCells(providedCount int) []cell {
-	return GenerateProvidedCellsSeeded(providedCount, newRNG())
 }
 
 func clueRemovalScore(g *grid, x, y int) int {

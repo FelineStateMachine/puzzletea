@@ -83,10 +83,6 @@ func zoneBackground(renderState renderGridState, zone int) color.Color {
 	return renderState.zoneColors[zone]
 }
 
-func resolveCellVisual(m Model, x, y int) cellVisual {
-	return resolveCellVisualWithState(m, buildRenderGridState(m), x, y)
-}
-
 func resolveCellVisualWithState(m Model, renderState renderGridState, x, y int) cellVisual {
 	p := theme.Current()
 	seaBg := theme.Blend(p.BG, p.Secondary, 0.24)
@@ -219,10 +215,6 @@ func blendBridgeBackgrounds(visuals []cellVisual) color.Color {
 		B: uint8(bSum / count),
 		A: uint8(aSum / count),
 	}
-}
-
-func bridgeFill(m Model, bridge game.DynamicGridBridge) color.Color {
-	return bridgeFillWithState(m, buildRenderGridState(m), bridge)
 }
 
 func bridgeFillWithState(m Model, renderState renderGridState, bridge game.DynamicGridBridge) color.Color {

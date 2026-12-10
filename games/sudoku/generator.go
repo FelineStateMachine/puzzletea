@@ -10,11 +10,6 @@ type solverMasks struct {
 	box [gridSize]uint16
 }
 
-// newRNG creates a fresh non-deterministic RNG.
-func newRNG() *rand.Rand {
-	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-}
-
 func valueBit(val int) uint16 {
 	return uint16(1 << val)
 }
@@ -152,33 +147,6 @@ func findMostConstrainedEmptyCell(g *grid, masks *solverMasks) (x, y int, candid
 	return bestX, bestY, candidates, found
 }
 
-// isValid checks whether placing val at (x, y) in the grid is valid.
-func isValid(g *grid, val, x, y int) bool {
-	for i := range gridSize {
-		if i != x && g[y][i].v == val {
-			return false
-		}
-		if i != y && g[i][x].v == val {
-			return false
-		}
-	}
-	boxX, boxY := (x/3)*3, (y/3)*3
-	for by := boxY; by < boxY+3; by++ {
-		for bx := boxX; bx < boxX+3; bx++ {
-			if (bx != x || by != y) && g[by][bx].v == val {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// fillGrid fills an empty grid with a random valid sudoku solution using backtracking.
-func fillGrid(g *grid) bool {
-	rng := newRNG()
-	return fillGridSeeded(g, rng)
-}
-
 func fillGridSeeded(g *grid, rng *rand.Rand) bool {
 	masks, ok := buildMasks(g)
 	if !ok {
@@ -230,12 +198,6 @@ func countSolutionsRec(g *grid, limit int, masks *solverMasks) int {
 		}
 	}
 	return count
-}
-
-// GenerateProvidedCells generates a random sudoku puzzle with providedCount
-// given cells.
-func GenerateProvidedCells(providedCount int) []cell {
-	return GenerateProvidedCellsSeeded(providedCount, newRNG())
 }
 
 type pos struct{ x, y int }

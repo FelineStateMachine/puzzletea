@@ -27,11 +27,6 @@ type crosswordState struct {
 	Placements []WordPlacement
 }
 
-func GeneratePuzzle(mode SpellPuzzleMode) (GeneratedPuzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GeneratePuzzleSeeded(mode, rng)
-}
-
 func GeneratePuzzleSeeded(mode SpellPuzzleMode, rng *rand.Rand) (GeneratedPuzzle, error) {
 	seeds := append([]string(nil), seedWordsByLength[mode.BankSize]...)
 	if len(seeds) == 0 {

@@ -19,10 +19,6 @@ type Mode struct {
 	profile    generationProfile
 }
 
-func NewMode(size, maxCage int, givenRatio float64) Mode {
-	return NewModeWithProfile(size, maxCage, givenRatio, defaultGenerationProfile(maxCage))
-}
-
 func NewModeWithProfile(size, maxCage int, givenRatio float64, profile generationProfile) Mode {
 	return Mode{
 		Size:       size,

@@ -67,16 +67,6 @@ func countLetters(word string) letterCounts {
 	return counts
 }
 
-func canSpellWord(word string, bankCounts letterCounts) bool {
-	counts := countLetters(word)
-	for i, want := range counts {
-		if want > bankCounts[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func spellableWords(bank string, minLen int) []string {
 	counts := countLetters(bank)
 	result := make([]string, 0, 64)

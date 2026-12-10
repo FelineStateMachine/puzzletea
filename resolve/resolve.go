@@ -126,23 +126,3 @@ func SeededMode(seed string, entries []registry.Entry) (game.SeededSpawner, stri
 	}
 	return best.spawner, best.gameType, best.mode, nil
 }
-
-// SeededModeForGame deterministically selects a seeded mode within a single
-// game definition, so the same seed and game name always produce the same
-// puzzle for that game.
-func SeededModeForGame(seed, gameType string, entries []registry.Entry) (game.SeededSpawner, string, string, error) {
-	norm := Normalize(gameType)
-	for _, entry := range entries {
-		if Normalize(entry.Definition.Name) != norm {
-			continue
-		}
-
-		selected, ok := seededModeForDefinition(seed, entry)
-		if !ok {
-			return nil, "", "", fmt.Errorf("game %q has no seeded modes", entry.Definition.Name)
-		}
-		return selected.spawner, selected.gameType, selected.mode, nil
-	}
-
-	return nil, "", "", fmt.Errorf("unknown game %q", gameType)
-}

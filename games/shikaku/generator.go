@@ -35,12 +35,6 @@ type partitionSearchState struct {
 	failedStates  map[failedStateKey]bool
 }
 
-// GeneratePuzzle creates a Shikaku puzzle with random RNG.
-func GeneratePuzzle(width, height, maxRectSize int) (Puzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GeneratePuzzleSeeded(width, height, maxRectSize, rng)
-}
-
 // GeneratePuzzleSeeded creates a Shikaku puzzle with a deterministic RNG.
 // It prefers puzzles with exactly one solution; if none turns up within the
 // attempt budget it returns the last valid puzzle rather than failing.

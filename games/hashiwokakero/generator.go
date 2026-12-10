@@ -13,12 +13,6 @@ type islandPair struct {
 	id2 int
 }
 
-// GeneratePuzzle creates a solvable hashiwokakero puzzle for the given mode.
-func GeneratePuzzle(mode HashiMode) (Puzzle, error) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return GeneratePuzzleSeeded(mode, rng)
-}
-
 func GeneratePuzzleSeeded(mode HashiMode, rng *rand.Rand) (Puzzle, error) {
 	islandCount := mode.MinIslands + rng.IntN(mode.MaxIslands-mode.MinIslands+1)
 
@@ -78,13 +72,6 @@ func tryGenerateSeeded(width, height, islandCount int, rng *rand.Rand) *Puzzle {
 	return p
 }
 
-// placeIslands randomly places islands on the grid.
-// Islands must share rows or columns with at least one other island to allow bridges.
-func placeIslands(width, height, count int) []Island {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return placeIslandsSeeded(width, height, count, rng)
-}
-
 func placeIslandsSeeded(width, height, count int, rng *rand.Rand) []Island {
 	if count <= 0 {
 		return nil
@@ -133,12 +120,6 @@ func placeIslandsSeeded(width, height, count int, rng *rand.Rand) []Island {
 	}
 
 	return islands
-}
-
-// buildSpanningTreeSeeded connects all islands using a randomized approach.
-// Returns false if unable to connect all islands.
-func buildSpanningTreeSeeded(p *Puzzle, rng *rand.Rand) bool {
-	return buildSpanningTreeWithPairsSeeded(p, connectableIslandPairs(p), rng)
 }
 
 func connectableIslandPairs(p *Puzzle) []islandPair {
@@ -223,11 +204,6 @@ func buildSpanningTreeWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.R
 	}
 
 	return p.IsConnected()
-}
-
-// addExtraBridgesSeeded adds additional bridges beyond the spanning tree for complexity.
-func addExtraBridgesSeeded(p *Puzzle, rng *rand.Rand) {
-	addExtraBridgesWithPairsSeeded(p, connectableIslandPairs(p), rng)
 }
 
 func addExtraBridgesWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.Rand) {

@@ -5,9 +5,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/theme"
 )
 
-// MenuAccent returns the primary accent color from the active theme.
-func MenuAccent() lipgloss.Style { return lipgloss.NewStyle().Foreground(theme.Current().Accent) }
-
 // DebugStyle returns the style for the debug overlay border.
 func DebugStyle() lipgloss.Style {
 	return lipgloss.NewStyle().
