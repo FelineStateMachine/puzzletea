@@ -6,22 +6,26 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	generationHardTimeout        = 10 * time.Second
-	uniquenessMinRemainingBudget = 250 * time.Millisecond
-	frontierBiasSampleCount      = 7
+	generationHardTimeout   = 10 * time.Second
+	frontierBiasSampleCount = 7
+	// maxClueRepairs bounds the clue-moving rounds makeUnique spends on one
+	// layout. Most layouts that can be repaired are fixed within a few
+	// rounds, and the rest are cheaper to skip than to keep probing.
+	maxClueRepairs = 6
 )
 
 type generationBudget struct {
-	attempts             int
-	solvabilityNodes     int
-	uniquenessNodes      int
-	uniquenessProbeLimit int
+	attempts         int
+	solvabilityNodes int
+	uniquenessNodes  int
 }
 
 type islandProfile struct {
@@ -49,6 +53,11 @@ type candidateState struct {
 	sizeHistogram map[int]int
 	singletons    int
 	largestIsland int
+
+	// Reused by relabelSplit so carving does not allocate per split.
+	visited  [][]int
+	visitGen int
+	cells    []point
 }
 
 type candidateStats struct {
@@ -70,29 +79,7 @@ type candidateResult struct {
 	stats     candidateStats
 	score     float64
 	clueKey   string
-}
-
-type attemptSeed struct {
-	attemptID int
-	seedA     uint64
-	seedB     uint64
-}
-
-type attemptOutcome struct {
-	attemptID int
-	candidate *candidateResult
-	err       error
-}
-
-type uniquenessJob struct {
-	clueKey string
-	puzzle  Puzzle
-}
-
-type uniquenessOutcome struct {
-	clueKey string
-	count   int
-	err     error
+	solution  []cellState
 }
 
 func Generate(mode NurikabeMode) (Puzzle, error) {
@@ -109,6 +96,9 @@ func GenerateSeeded(mode NurikabeMode, rng *rand.Rand) (Puzzle, error) {
 	return GenerateSeededWithContext(context.Background(), mode, rng)
 }
 
+// GenerateSeededWithContext carves candidate layouts, ranks them, and returns
+// the best-ranked puzzle proven to have exactly one solution. It never returns
+// a puzzle whose uniqueness was not proven; on timeout it returns an error.
 func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand.Rand) (Puzzle, error) {
 	if rng == nil {
 		return Puzzle{}, fmt.Errorf("nil RNG")
@@ -125,183 +115,45 @@ func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand
 
 	timeboxedCtx, cancel := context.WithTimeout(ctx, generationHardTimeout)
 	defer cancel()
-	deadline, _ := timeboxedCtx.Deadline()
 
 	area := mode.Width * mode.Height
 	clueTarget := int(math.Round(float64(area) * mode.ClueDensity))
 	clueTarget = min(max(clueTarget, 2), area-2)
 
-	profile := modeIslandProfile(mode)
 	budget := modeGenerationBudget(mode)
-	workerCount := candidateWorkerCount(mode)
-	uniquenessWorkers := uniquenessWorkerCount(mode)
-
+	workers := max(1, min(runtime.GOMAXPROCS(0), 8))
 	masterA := rng.Uint64()
 	masterB := rng.Uint64()
 
-	attemptCh := make(chan attemptSeed)
-	candidateCh := make(chan attemptOutcome, workerCount*2)
-	uniqueCh := make(chan uniquenessJob, budget.uniquenessProbeLimit)
-	uniqueResultCh := make(chan uniquenessOutcome, budget.uniquenessProbeLimit)
+	candidates := buildRankedCandidates(timeboxedCtx, mode, clueTarget, budget.attempts, workers, masterA, masterB)
 
-	var candidateWG sync.WaitGroup
-	for range workerCount {
-		candidateWG.Add(1)
-		go func() {
-			defer candidateWG.Done()
-			candidateWorker(timeboxedCtx, mode, clueTarget, profile, attemptCh, candidateCh)
-		}()
-	}
-
-	var uniqueWG sync.WaitGroup
-	for range uniquenessWorkers {
-		uniqueWG.Add(1)
-		go func() {
-			defer uniqueWG.Done()
-			uniquenessWorker(timeboxedCtx, budget, uniqueCh, uniqueResultCh)
-		}()
-	}
-	go func() {
-		uniqueWG.Wait()
-		close(uniqueResultCh)
-	}()
-
-	bestSolvable := candidateResult{}
-	haveBestSolvable := false
-	bestUnique := candidateResult{}
-	haveBestUnique := false
-
-	pendingUniqueByKey := map[string]candidateResult{}
-	knownUniqueByKey := map[string]uniquenessOutcome{}
-	uniquenessScheduled := 0
-
-	handleUniqueResult := func(result uniquenessOutcome) {
-		knownUniqueByKey[result.clueKey] = result
-		candidate, ok := pendingUniqueByKey[result.clueKey]
-		delete(pendingUniqueByKey, result.clueKey)
-		if !ok {
-			return
-		}
-		if result.err != nil {
-			if errors.Is(result.err, context.Canceled) ||
-				errors.Is(result.err, context.DeadlineExceeded) {
-				return
-			}
-			return
-		}
-		if result.count == 1 && (!haveBestUnique || betterCandidate(candidate, bestUnique)) {
-			bestUnique = candidate
-			haveBestUnique = true
-		}
-	}
-
-	drainUnique := func() {
-		for {
-			select {
-			case result, ok := <-uniqueResultCh:
-				if !ok {
-					return
-				}
-				handleUniqueResult(result)
-			default:
-				return
-			}
-		}
-	}
-
-	attemptID := 0
-outer:
-	for attemptID < budget.attempts {
-		if err := timeboxedCtx.Err(); err != nil {
+	// Probe in ranked batches. Waiting for each whole batch keeps the result
+	// independent of goroutine scheduling.
+	for start := 0; start < len(candidates); start += workers {
+		if timeboxedCtx.Err() != nil {
 			break
 		}
-		drainUnique()
-
-		roundSize := min(workerCount, budget.attempts-attemptID)
-		dispatched := 0
-		for i := range roundSize {
-			seedA, seedB := deriveAttemptSeeds(masterA, masterB, attemptID+i)
-			job := attemptSeed{attemptID: attemptID + i, seedA: seedA, seedB: seedB}
-			select {
-			case attemptCh <- job:
-				dispatched++
-			case <-timeboxedCtx.Done():
-				break outer
+		batch := candidates[start:min(start+workers, len(candidates))]
+		results := make([]Puzzle, len(batch))
+		unique := make([]bool, len(batch))
+		var wg sync.WaitGroup
+		for i := range batch {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				c := batch[i]
+				seedA, seedB := deriveAttemptSeeds(masterB, masterA, c.attemptID)
+				repairRNG := rand.New(rand.NewPCG(seedA, seedB))
+				p, ok, err := makeUnique(timeboxedCtx, c.puzzle, c.solution, budget.uniquenessNodes, maxClueRepairs, repairRNG)
+				results[i], unique[i] = p, ok && err == nil
+			}()
+		}
+		wg.Wait()
+		for i := range batch {
+			if unique[i] {
+				return results[i], nil
 			}
 		}
-
-		outcomes := make([]attemptOutcome, 0, dispatched)
-		for len(outcomes) < dispatched {
-			select {
-			case out := <-candidateCh:
-				outcomes = append(outcomes, out)
-			case <-timeboxedCtx.Done():
-				break outer
-			}
-		}
-
-		sort.Slice(outcomes, func(i, j int) bool {
-			return outcomes[i].attemptID < outcomes[j].attemptID
-		})
-
-		for _, out := range outcomes {
-			if out.candidate == nil {
-				continue
-			}
-			candidate := *out.candidate
-			if !haveBestSolvable || betterCandidate(candidate, bestSolvable) {
-				bestSolvable = candidate
-				haveBestSolvable = true
-			}
-
-			if knownResult, ok := knownUniqueByKey[candidate.clueKey]; ok {
-				if knownResult.err == nil &&
-					knownResult.count == 1 &&
-					(!haveBestUnique || betterCandidate(candidate, bestUnique)) {
-					bestUnique = candidate
-					haveBestUnique = true
-				}
-				continue
-			}
-
-			if pendingCandidate, ok := pendingUniqueByKey[candidate.clueKey]; ok {
-				if betterCandidate(candidate, pendingCandidate) {
-					pendingUniqueByKey[candidate.clueKey] = candidate
-				}
-				continue
-			}
-
-			if shouldProbeUniqueness(candidate, haveBestSolvable, bestSolvable, uniquenessScheduled, budget, deadline) {
-				job := uniquenessJob{
-					clueKey: candidate.clueKey,
-					puzzle:  candidate.puzzle,
-				}
-				pendingUniqueByKey[candidate.clueKey] = candidate
-				select {
-				case uniqueCh <- job:
-					uniquenessScheduled++
-				case <-timeboxedCtx.Done():
-					break outer
-				}
-			}
-		}
-
-		drainUnique()
-		attemptID += dispatched
-	}
-
-	close(attemptCh)
-	candidateWG.Wait()
-	close(uniqueCh)
-	for result := range uniqueResultCh {
-		handleUniqueResult(result)
-	}
-
-	if haveBestUnique {
-		return bestUnique.puzzle, nil
-	}
-	if haveBestSolvable {
-		return bestSolvable.puzzle, nil
 	}
 
 	if err := timeboxedCtx.Err(); err != nil {
@@ -310,68 +162,52 @@ outer:
 		}
 		return Puzzle{}, fmt.Errorf("nurikabe generation timed out: %w", err)
 	}
-
-	return Puzzle{}, fmt.Errorf("unable to generate solvable nurikabe puzzle for mode %q within constraints", mode.Title())
+	return Puzzle{}, fmt.Errorf("unable to generate unique nurikabe puzzle for mode %q within constraints", mode.Title())
 }
 
-func candidateWorker(
+// buildRankedCandidates carves every attempt in parallel and returns the
+// distinct candidates, best first. Each attempt uses its own derived seed, so
+// the set does not depend on scheduling.
+func buildRankedCandidates(
 	ctx context.Context,
 	mode NurikabeMode,
-	clueTarget int,
-	profile islandProfile,
-	attemptCh <-chan attemptSeed,
-	candidateCh chan<- attemptOutcome,
-) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case attempt, ok := <-attemptCh:
-			if !ok {
-				return
+	clueTarget, attempts, workers int,
+	masterA, masterB uint64,
+) []candidateResult {
+	profile := modeIslandProfile(mode)
+	built := make([]*candidateResult, attempts)
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				id := int(next.Add(1) - 1)
+				if id >= attempts || ctx.Err() != nil {
+					return
+				}
+				seedA, seedB := deriveAttemptSeeds(masterA, masterB, id)
+				rng := rand.New(rand.NewPCG(seedA, seedB))
+				if c, err := buildCandidateByCarving(mode, clueTarget, profile, rng, id); err == nil {
+					built[id] = &c
+				}
 			}
-
-			rng := rand.New(rand.NewPCG(attempt.seedA, attempt.seedB))
-			candidate, err := buildCandidateByCarving(mode, clueTarget, profile, rng, attempt.attemptID)
-			out := attemptOutcome{attemptID: attempt.attemptID, err: err}
-			if err == nil {
-				candidateCopy := candidate
-				out.candidate = &candidateCopy
-			}
-
-			select {
-			case candidateCh <- out:
-			case <-ctx.Done():
-				return
-			}
-		}
+		}()
 	}
-}
+	wg.Wait()
 
-func uniquenessWorker(
-	ctx context.Context,
-	budget generationBudget,
-	uniqueCh <-chan uniquenessJob,
-	uniqueResultCh chan<- uniquenessOutcome,
-) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case job, ok := <-uniqueCh:
-			if !ok {
-				return
-			}
-
-			count, _, err := CountSolutionsContext(ctx, job.puzzle, 2, budget.uniquenessNodes)
-			result := uniquenessOutcome{clueKey: job.clueKey, count: count, err: err}
-			select {
-			case uniqueResultCh <- result:
-			case <-ctx.Done():
-				return
-			}
+	seen := make(map[string]bool, attempts)
+	ranked := make([]candidateResult, 0, attempts)
+	for _, c := range built {
+		if c == nil || seen[c.clueKey] {
+			continue
 		}
+		seen[c.clueKey] = true
+		ranked = append(ranked, *c)
 	}
+	sort.Slice(ranked, func(i, j int) bool { return betterCandidate(ranked[i], ranked[j]) })
+	return ranked
 }
 
 func buildCandidateByCarving(
@@ -435,6 +271,7 @@ func buildCandidateByCarving(
 		stats:     stats,
 		score:     scoreCandidate(mode, stats),
 		clueKey:   serializeClues(clues),
+		solution:  flattenGrid(completed),
 	}
 
 	return candidate, nil
@@ -565,14 +402,19 @@ func (s *candidateState) landNeighborsWithLabel(p point, label int) []point {
 }
 
 func (s *candidateState) relabelSplit(oldLabel int, seeds []point) {
-	visited := make([][]bool, s.height)
-	for y := range s.height {
-		visited[y] = make([]bool, s.width)
+	if s.visited == nil {
+		s.visited = make([][]int, s.height)
+		for y := range s.height {
+			s.visited[y] = make([]int, s.width)
+		}
 	}
+	s.visitGen++
+	gen := s.visitGen
+	visited := s.visited
 
 	componentIndex := 0
 	for _, seed := range seeds {
-		if visited[seed.y][seed.x] || s.labels[seed.y][seed.x] != oldLabel {
+		if visited[seed.y][seed.x] == gen || s.labels[seed.y][seed.x] != oldLabel {
 			continue
 		}
 
@@ -582,23 +424,20 @@ func (s *candidateState) relabelSplit(oldLabel int, seeds []point) {
 			s.nextLabel++
 		}
 
-		queue := []point{seed}
-		visited[seed.y][seed.x] = true
-		cells := make([]point, 0, 16)
-		for len(queue) > 0 {
-			cell := queue[0]
-			queue = queue[1:]
-			cells = append(cells, cell)
-
+		cells := append(s.cells[:0], seed)
+		visited[seed.y][seed.x] = gen
+		for head := 0; head < len(cells); head++ {
+			cell := cells[head]
 			for _, d := range dirs {
 				n := point{x: cell.x + d.x, y: cell.y + d.y}
-				if !s.inBounds(n) || visited[n.y][n.x] || s.labels[n.y][n.x] != oldLabel {
+				if !s.inBounds(n) || visited[n.y][n.x] == gen || s.labels[n.y][n.x] != oldLabel {
 					continue
 				}
-				visited[n.y][n.x] = true
-				queue = append(queue, n)
+				visited[n.y][n.x] = gen
+				cells = append(cells, n)
 			}
 		}
+		s.cells = cells
 
 		if newLabel != oldLabel {
 			for _, cell := range cells {
@@ -702,7 +541,13 @@ func (s *candidateState) frontierPriorityScore(p point) int {
 
 	label := s.labels[p.y][p.x]
 	componentSize := s.componentSize[label]
-	sameLabelNeighbors := len(s.landNeighborsWithLabel(p, label))
+	sameLabelNeighbors := 0
+	for _, d := range dirs {
+		n := point{x: p.x + d.x, y: p.y + d.y}
+		if s.inBounds(n) && s.labels[n.y][n.x] == label {
+			sameLabelNeighbors++
+		}
+	}
 
 	// Favor carving from larger components; local degree nudges toward useful splits.
 	return componentSize*16 + sameLabelNeighbors*3
@@ -945,29 +790,6 @@ func betterCandidate(a, b candidateResult) bool {
 	return a.clueKey < b.clueKey
 }
 
-func shouldProbeUniqueness(
-	candidate candidateResult,
-	haveBestSolvable bool,
-	bestSolvable candidateResult,
-	scheduled int,
-	budget generationBudget,
-	deadline time.Time,
-) bool {
-	if scheduled >= budget.uniquenessProbeLimit {
-		return false
-	}
-	if time.Until(deadline) < uniquenessMinRemainingBudget {
-		return false
-	}
-	if scheduled < 3 {
-		return true
-	}
-	if !haveBestSolvable {
-		return true
-	}
-	return candidate.score >= bestSolvable.score-0.8
-}
-
 func chooseTargetSeaCells(mode NurikabeMode, profile islandProfile, rng *rand.Rand) int {
 	area := mode.Width * mode.Height
 	targetSea := int(math.Round(float64(area) * profile.baseSeaCoverage))
@@ -1000,40 +822,6 @@ func splitmix64(x uint64) uint64 {
 	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
 	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
 	return x ^ (x >> 31)
-}
-
-func candidateWorkerCount(mode NurikabeMode) int {
-	switch mode.Title() {
-	case "Mini":
-		return 1
-	case "Easy":
-		return 2
-	case "Medium":
-		return 2
-	case "Hard":
-		return 4
-	case "Expert":
-		return 4
-	default:
-		return 2
-	}
-}
-
-func uniquenessWorkerCount(mode NurikabeMode) int {
-	switch mode.Title() {
-	case "Mini":
-		return 1
-	case "Easy":
-		return 1
-	case "Medium":
-		return 2
-	case "Hard":
-		return 4
-	case "Expert":
-		return 5
-	default:
-		return 2
-	}
 }
 
 func modeIslandProfile(mode NurikabeMode) islandProfile {
@@ -1110,16 +898,16 @@ func modeIslandProfile(mode NurikabeMode) islandProfile {
 func modeGenerationBudget(mode NurikabeMode) generationBudget {
 	switch mode.Title() {
 	case "Mini":
-		return generationBudget{attempts: 320, solvabilityNodes: 25000, uniquenessNodes: 60000, uniquenessProbeLimit: 6}
+		return generationBudget{attempts: 320, solvabilityNodes: 25000, uniquenessNodes: 20000}
 	case "Easy":
-		return generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 100000, uniquenessProbeLimit: 8}
+		return generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000}
 	case "Medium":
-		return generationBudget{attempts: 500, solvabilityNodes: 70000, uniquenessNodes: 140000, uniquenessProbeLimit: 10}
+		return generationBudget{attempts: 500, solvabilityNodes: 70000, uniquenessNodes: 20000}
 	case "Hard":
-		return generationBudget{attempts: 420, solvabilityNodes: 70000, uniquenessNodes: 120000, uniquenessProbeLimit: 8}
+		return generationBudget{attempts: 420, solvabilityNodes: 70000, uniquenessNodes: 20000}
 	case "Expert":
-		return generationBudget{attempts: 320, solvabilityNodes: 70000, uniquenessNodes: 100000, uniquenessProbeLimit: 6}
+		return generationBudget{attempts: 320, solvabilityNodes: 70000, uniquenessNodes: 20000}
 	default:
-		return generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 100000, uniquenessProbeLimit: 8}
+		return generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000}
 	}
 }
