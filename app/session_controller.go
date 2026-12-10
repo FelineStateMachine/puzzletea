@@ -42,15 +42,6 @@ func (c sessionController) cancelActiveSpawn() {
 	c.model.session.spawn = nil
 }
 
-func (c sessionController) startSpawn(spawner game.Spawner, request spawnRequest) tea.Cmd {
-	ctx, jobID := c.beginSpawnContext()
-	c.model.session.spawn = &request
-	c.model.state = generatingView
-	*c.model = c.model.clearNotice()
-	*c.model = c.model.initScreen(generatingView)
-	return tea.Batch(c.model.spinner.Tick, spawnCmd(spawner, ctx, jobID))
-}
-
 func (c sessionController) startEloSpawn(spawner game.EloSpawner, seed string, elo difficulty.Elo, request spawnRequest) tea.Cmd {
 	ctx, jobID := c.beginSpawnContext()
 	c.model.session.spawn = &request

@@ -38,25 +38,6 @@ func spawnEloCmd(spawner game.EloSpawner, seed string, elo difficulty.Elo, ctx c
 	}
 }
 
-// spawnCmd returns a tea.Cmd that runs Spawn() off the main goroutine.
-func spawnCmd(spawner game.Spawner, ctx context.Context, jobID int64) tea.Cmd {
-	return func() tea.Msg {
-		var (
-			g   game.Gamer
-			err error
-		)
-		if cancellable, ok := spawner.(game.CancellableSpawner); ok {
-			g, err = cancellable.SpawnContext(ctx)
-		} else {
-			g, err = spawner.Spawn()
-		}
-		return spawnCompleteMsg{
-			jobID:  jobID,
-			result: game.SpawnCompleteMsg{Game: g, Err: err},
-		}
-	}
-}
-
 // spawnSeededCmd returns a tea.Cmd that runs SpawnSeeded() off the main goroutine.
 // The caller must not use rng after this call — *rand.Rand is not goroutine-safe
 // and ownership is transferred to the spawned goroutine.
