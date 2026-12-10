@@ -150,6 +150,33 @@ func countSolutions(givens grid, maxValue, limit int) int {
 	return c.search(working, maxValue, limit)
 }
 
+// removalKeepsUnique reports whether clearing cell, which holds value in the
+// puzzle's unique solution, leaves the puzzle uniquely solvable. Any second
+// solution after the removal must hold another value at cell, since with
+// value there it would already solve the puzzle before the removal. So the
+// check searches only for a solution with each other value at cell, which
+// skips finding the intended solution again. A search that runs past budget
+// nodes counts as ambiguous and keeps the clue.
+func removalKeepsUnique(givens grid, maxValue int, cell point, value, budget int) bool {
+	working := cloneGrid(givens)
+	working[cell.y][cell.x] = 0
+	c := newLocalChecker(working)
+	c.budget = budget
+	for other := 1; other <= maxValue; other++ {
+		if other == value {
+			continue
+		}
+		working[cell.y][cell.x] = other
+		if !c.placementValid(working, cell) {
+			continue
+		}
+		if c.search(working, maxValue, 1) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // localChecker prunes the solution search. After a value is written at a
 // cell it re-checks only the component holding that cell and the components
 // next to it, which are the ones the write changes most. Every prune is sound
@@ -161,6 +188,13 @@ type localChecker struct {
 	epoch  int
 	fepoch int
 	queue  []point
+
+	// nodes counts search calls. When budget is positive and nodes passes
+	// it, search gives up and reports limit solutions, so callers treat an
+	// unfinished search as ambiguous.
+	nodes    int
+	budget   int
+	exceeded bool
 }
 
 func newLocalChecker(g grid) *localChecker {
@@ -174,6 +208,11 @@ func newLocalChecker(g grid) *localChecker {
 }
 
 func (c *localChecker) search(g grid, maxValue, limit int) int {
+	c.nodes++
+	if c.budget > 0 && c.nodes > c.budget {
+		c.exceeded = true
+		return limit
+	}
 	cell, candidates, ok := c.chooseNextCell(g, maxValue)
 	if !ok {
 		if validateGridState(g).solved {
