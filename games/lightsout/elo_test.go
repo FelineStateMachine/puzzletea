@@ -120,3 +120,17 @@ func TestSpawnEloPreservesSelectedDimensions(t *testing.T) {
 		}
 	}
 }
+
+func TestSpawnEloLandsNearTarget(t *testing.T) {
+	for elo := difficulty.Elo(0); elo <= difficulty.SoftCapElo; elo += 250 {
+		for _, seed := range []string{"a", "b", "c"} {
+			_, report, err := spawnElo(context.Background(), seed, elo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := eloDistance(report.ActualElo, elo); d > 150 {
+				t.Fatalf("target %d seed %s: actual %d", elo, seed, report.ActualElo)
+			}
+		}
+	}
+}
