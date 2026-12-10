@@ -73,33 +73,36 @@ func generateComplete(size int) grid {
 	return generateCompleteSeeded(size, rng)
 }
 
+// fillNodeBudgetPerCell scales the per-attempt search budget for complete-grid
+// generation. Randomized backtracking on Takuzu has a heavy-tailed runtime:
+// most attempts finish in well under a millisecond, but an unlucky early
+// choice can trap the search for tens of seconds on 12x12 and 14x14 grids.
+// Restarting with a fresh random path once the budget is spent removes that
+// tail. Attempts that finish within budget consume the RNG exactly as before.
+const fillNodeBudgetPerCell = 16
+
 func generateCompleteSeeded(size int, rng *rand.Rand) grid {
+	if size <= 0 || size%2 != 0 || size > maxSolverSize {
+		panic("takuzu: grid size must be even and at most 16")
+	}
 	g := newGrid(createEmptyState(size))
 
-	const maxRetries = 10
-	for range maxRetries {
+	budget := fillNodeBudgetPerCell * size * size
+	for {
 		for y := range size {
 			for x := range size {
 				g[y][x] = emptyCell
 			}
 		}
 
-		if fillGridSeeded(g, size, rng) {
+		stats := newLineStats(g, size)
+		nodes := budget
+		if fillGridBudgeted(g, size, rng, stats, &nodes) {
 			return g
 		}
+		// Grow the budget so pathological sizes still terminate.
+		budget *= 2
 	}
-
-	// Last attempt - use more exhaustive search
-	for y := range size {
-		for x := range size {
-			g[y][x] = emptyCell
-		}
-	}
-	if fillGridSeeded(g, size, rng) {
-		return g
-	}
-
-	panic("failed to generate complete grid")
 }
 
 func fillGrid(g grid, size int) bool {
@@ -113,6 +116,20 @@ func fillGridSeeded(g grid, size int, rng *rand.Rand) bool {
 }
 
 func fillGridSeededWithStats(g grid, size int, rng *rand.Rand, stats *lineStats) bool {
+	nodes := -1
+	return fillGridBudgeted(g, size, rng, stats, &nodes)
+}
+
+// fillGridBudgeted fills g by randomized MRV backtracking. A negative *nodes
+// means unlimited; otherwise the search gives up once *nodes reaches zero.
+func fillGridBudgeted(g grid, size int, rng *rand.Rand, stats *lineStats, nodes *int) bool {
+	if *nodes == 0 {
+		return false
+	}
+	if *nodes > 0 {
+		*nodes--
+	}
+
 	choice := selectMRVCell(g, size, stats, rng)
 	if choice.x < 0 {
 		return true
@@ -129,11 +146,14 @@ func fillGridSeededWithStats(g grid, size int, rng *rand.Rand, stats *lineStats)
 		v := choice.vals[i]
 		g[choice.y][choice.x] = v
 		stats.apply(choice.x, choice.y, v, 1)
-		if fillGridSeededWithStats(g, size, rng, stats) {
+		if fillGridBudgeted(g, size, rng, stats, nodes) {
 			return true
 		}
 		stats.apply(choice.x, choice.y, v, -1)
 		g[choice.y][choice.x] = emptyCell
+		if *nodes == 0 {
+			return false
+		}
 	}
 
 	return false
@@ -227,7 +247,7 @@ func generatePuzzleSeeded(complete grid, size int, prefilled float64, rng *rand.
 		candidates[i], candidates[j] = candidates[j], candidates[i]
 	})
 
-	stats := newLineStats(puzzle, size)
+	solver := newLineSolver(size)
 	filled := size * size
 	for len(candidates) > 0 && filled > target {
 		bestIdx := pickRemovalCandidate(candidates, puzzle, rowProvided, colProvided, rng)
@@ -241,20 +261,34 @@ func generatePuzzleSeeded(complete grid, size int, prefilled float64, rng *rand.
 		}
 
 		saved := puzzle[p.y][p.x]
-		puzzle[p.y][p.x] = emptyCell
-		stats.apply(p.x, p.y, saved, -1)
-		if countSolutionsWithStats(puzzle, size, 2, stats) != 1 {
-			puzzle[p.y][p.x] = saved
-			stats.apply(p.x, p.y, saved, 1)
-		} else {
-			provided[p.y][p.x] = false
-			filled--
-			rowProvided[p.y]--
-			colProvided[p.x]--
+		if removalBreaksUniqueness(solver, puzzle, p, saved) {
+			continue
 		}
+		puzzle[p.y][p.x] = emptyCell
+		provided[p.y][p.x] = false
+		filled--
+		rowProvided[p.y]--
+		colProvided[p.x]--
 	}
 
 	return puzzle, provided
+}
+
+// removalBreaksUniqueness reports whether clearing p (which holds saved)
+// would give the puzzle a second solution. The puzzle before removal has
+// exactly one solution, the complete grid, so after removal any extra
+// solution must have the opposite value at p. Searching for that is
+// equivalent to counting solutions of the cleared puzzle but fails fast,
+// because the flipped value usually contradicts nearby clues at once.
+func removalBreaksUniqueness(solver *lineSolver, puzzle grid, p cellPos, saved rune) bool {
+	flipped := zeroCell
+	if saved == zeroCell {
+		flipped = oneCell
+	}
+	puzzle[p.y][p.x] = flipped
+	found := solver.countGrid(puzzle, 1) > 0
+	puzzle[p.y][p.x] = saved
+	return found
 }
 
 func pickRemovalCandidate(candidates []cellPos, puzzle grid, rowProvided, colProvided []int, rng *rand.Rand) int {
@@ -292,38 +326,9 @@ func clueRemovalScore(p cellPos, puzzle grid, rowProvided, colProvided []int) in
 	return score
 }
 
-// countSolutions counts solutions of the grid up to limit using backtracking.
+// countSolutions counts solutions of the grid up to limit.
 func countSolutions(g grid, size, limit int) int {
-	stats := newLineStats(g, size)
-	return countSolutionsWithStats(g, size, limit, stats)
-}
-
-func countSolutionsWithStats(g grid, size, limit int, stats *lineStats) int {
-	choice := selectMRVCell(g, size, stats, nil)
-	if choice.x < 0 {
-		if hasUniqueLines(g, size) {
-			return 1
-		}
-		return 0
-	}
-	if choice.count == 0 {
-		return 0
-	}
-
-	total := 0
-	for i := range choice.count {
-		v := choice.vals[i]
-		g[choice.y][choice.x] = v
-		stats.apply(choice.x, choice.y, v, 1)
-		total += countSolutionsWithStats(g, size, limit-total, stats)
-		stats.apply(choice.x, choice.y, v, -1)
-		g[choice.y][choice.x] = emptyCell
-		if total >= limit {
-			return total
-		}
-	}
-
-	return total
+	return newLineSolver(size).countGrid(g, limit)
 }
 
 // checkConstraints verifies no-triples and equal-count rules for every row and column.
