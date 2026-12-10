@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"sort"
 )
 
@@ -363,163 +364,182 @@ func countPuzzleSolutions(puzzle grid, size, limit int) int {
 }
 
 func countPuzzleSolutionsContext(ctx context.Context, puzzle grid, size, limit int) int {
-	st := make([][]solverState, size)
-	for y := range size {
-		st[y] = make([]solverState, size)
-	}
-	order := rowMajorOrder(size)
-	return solveBTContext(ctx, puzzle, st, order, 0, limit)
+	s := newHitoriSolver(ctx, puzzle, size)
+	return s.count(make([]solverState, size*size), limit)
 }
 
-func solveBTContext(
-	ctx context.Context,
-	puzzle grid,
-	st [][]solverState,
-	order []cellPos,
-	pos, limit int,
-) int {
-	if ctx.Err() != nil {
-		return -1
-	}
-	size := len(st)
-	if pos == len(order) {
-		marks := stateToMarks(st, size)
-		if allWhiteConnected(marks, size) {
-			return 1
-		}
-		return 0
-	}
-
-	nextIdx := pickNextOrderIndex(puzzle, st, order, pos, size)
-	order[pos], order[nextIdx] = order[nextIdx], order[pos]
-
-	x, y := order[pos].x, order[pos].y
-	whiteOK := canBeWhite(puzzle, st, size, x, y)
-	blackOK := canBeBlack(st, size, x, y)
-	count := 0
-
-	if !whiteOK && !blackOK {
-		order[pos], order[nextIdx] = order[nextIdx], order[pos]
-		return 0
-	}
-
-	if whiteOK {
-		st[y][x] = white
-		n := solveBTContext(ctx, puzzle, st, order, pos+1, limit-count)
-		st[y][x] = unknown
-		if n < 0 {
-			order[pos], order[nextIdx] = order[nextIdx], order[pos]
-			return n
-		}
-		count += n
-		if count >= limit {
-			order[pos], order[nextIdx] = order[nextIdx], order[pos]
-			return count
-		}
-	}
-
-	if blackOK {
-		st[y][x] = black
-		n := solveBTContext(ctx, puzzle, st, order, pos+1, limit-count)
-		st[y][x] = unknown
-		if n < 0 {
-			order[pos], order[nextIdx] = order[nextIdx], order[pos]
-			return n
-		}
-		count += n
-		if count >= limit {
-			order[pos], order[nextIdx] = order[nextIdx], order[pos]
-			return count
-		}
-	}
-
-	order[pos], order[nextIdx] = order[nextIdx], order[pos]
-	return count
+// hitoriSolver counts solutions by propagation plus branching. Each
+// assignment is pushed through the two local rules (a white cell shades every
+// same-number cell in its row and column; a shaded cell whitens its
+// neighbors) and every state is pruned as soon as the unshaded cells can no
+// longer stay connected.
+type hitoriSolver struct {
+	ctx    context.Context
+	puzzle grid
+	size   int
+	steps  int
+	queue  []int
+	vals   []solverState
+	seen   []bool
+	stack  []int
+	shaded bool // set by assign when it shades a cell
 }
 
-func rowMajorOrder(size int) []cellPos {
-	order := make([]cellPos, 0, size*size)
-	for y := range size {
-		for x := range size {
-			order = append(order, cellPos{x, y})
-		}
+func newHitoriSolver(ctx context.Context, puzzle grid, size int) *hitoriSolver {
+	return &hitoriSolver{
+		ctx:    ctx,
+		puzzle: puzzle,
+		size:   size,
+		queue:  make([]int, 0, size*size),
+		vals:   make([]solverState, 0, size*size),
+		seen:   make([]bool, size*size),
+		stack:  make([]int, 0, size*size),
 	}
-	return order
 }
 
-func pickNextOrderIndex(
-	puzzle grid,
-	st [][]solverState,
-	order []cellPos,
-	pos, size int,
-) int {
-	const lookaheadWindow = 2
-
-	end := pos + lookaheadWindow
-	end = min(end, len(order))
-
-	for i := pos; i < end; i++ {
-		x, y := order[i].x, order[i].y
-		whiteOK := canBeWhite(puzzle, st, size, x, y)
-		blackOK := canBeBlack(st, size, x, y)
-
-		options := 0
-		if whiteOK {
-			options++
+// assign sets cell c and propagates; it reports false on contradiction.
+func (s *hitoriSolver) assign(st []solverState, c int, v solverState) bool {
+	n := s.size
+	s.shaded = false
+	queue, vals := append(s.queue[:0], c), append(s.vals[:0], v)
+	for head := 0; head < len(queue); head++ {
+		c, v := queue[head], vals[head]
+		if st[c] == v {
+			continue
 		}
-		if blackOK {
-			options++
-		}
-		if options <= 1 {
-			return i
-		}
-	}
-
-	return pos
-}
-
-func canBeWhite(puzzle grid, st [][]solverState, size, x, y int) bool {
-	num := puzzle[y][x]
-	for i := range size {
-		if i != x && st[y][i] == white && puzzle[y][i] == num {
+		if st[c] != unknown {
+			s.queue, s.vals = queue, vals
 			return false
 		}
-	}
-	for i := range size {
-		if i != y && st[i][x] == white && puzzle[i][x] == num {
-			return false
+		st[c] = v
+		s.shaded = s.shaded || v == black
+		x, y := c%n, c/n
+		if v == white {
+			num := s.puzzle[y][x]
+			for i := range n {
+				if i != x && s.puzzle[y][i] == num {
+					queue, vals = append(queue, y*n+i), append(vals, black)
+				}
+				if i != y && s.puzzle[i][x] == num {
+					queue, vals = append(queue, i*n+x), append(vals, black)
+				}
+			}
+			continue
+		}
+		if x > 0 {
+			queue, vals = append(queue, c-1), append(vals, white)
+		}
+		if x < n-1 {
+			queue, vals = append(queue, c+1), append(vals, white)
+		}
+		if y > 0 {
+			queue, vals = append(queue, c-n), append(vals, white)
+		}
+		if y < n-1 {
+			queue, vals = append(queue, c+n), append(vals, white)
 		}
 	}
+	s.queue, s.vals = queue, vals
 	return true
 }
 
-func canBeBlack(st [][]solverState, size, x, y int) bool {
-	if x > 0 && st[y][x-1] == black {
-		return false
-	}
-	if x < size-1 && st[y][x+1] == black {
-		return false
-	}
-	if y > 0 && st[y-1][x] == black {
-		return false
-	}
-	if y < size-1 && st[y+1][x] == black {
-		return false
-	}
-	return true
-}
-
-func stateToMarks(st [][]solverState, size int) [][]cellMark {
-	marks := make([][]cellMark, size)
-	for y := range size {
-		marks[y] = make([]cellMark, size)
-		for x := range size {
-			if st[y][x] == black {
-				marks[y][x] = shaded
+// connected reports whether all unshaded (white or unknown) cells form one
+// orthogonally connected region.
+func (s *hitoriSolver) connected(st []solverState) bool {
+	n := s.size
+	start := -1
+	open := 0
+	for c, v := range st {
+		if v != black {
+			open++
+			if start < 0 {
+				start = c
 			}
 		}
 	}
-	return marks
+	if start < 0 {
+		return false
+	}
+	seen := s.seen
+	clear(seen)
+	stack := append(s.stack[:0], start)
+	seen[start] = true
+	reached := 0
+	for len(stack) > 0 {
+		c := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		reached++
+		x, y := c%n, c/n
+		for _, d := range [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+			nx, ny := x+d[0], y+d[1]
+			if nx < 0 || ny < 0 || nx >= n || ny >= n {
+				continue
+			}
+			nc := ny*n + nx
+			if !seen[nc] && st[nc] != black {
+				seen[nc] = true
+				stack = append(stack, nc)
+			}
+		}
+	}
+	return reached == open
+}
+
+// branchCell picks the unknown cell whose number repeats most often in its
+// row and column, or -1 when every cell is decided.
+func (s *hitoriSolver) branchCell(st []solverState) int {
+	n := s.size
+	best, bestScore := -1, -1
+	for c, v := range st {
+		if v != unknown {
+			continue
+		}
+		x, y := c%n, c/n
+		num := s.puzzle[y][x]
+		score := 0
+		for i := range n {
+			if i != x && s.puzzle[y][i] == num && st[y*n+i] != black {
+				score++
+			}
+			if i != y && s.puzzle[i][x] == num && st[i*n+x] != black {
+				score++
+			}
+		}
+		if score > bestScore {
+			best, bestScore = c, score
+		}
+	}
+	return best
+}
+
+func (s *hitoriSolver) count(st []solverState, limit int) int {
+	if limit <= 0 {
+		return 0
+	}
+	s.steps++
+	if s.steps&1023 == 0 && s.ctx.Err() != nil {
+		return -1
+	}
+	c := s.branchCell(st)
+	if c < 0 {
+		return 1
+	}
+	total := 0
+	for _, v := range [2]solverState{black, white} {
+		next := slices.Clone(st)
+		if !s.assign(next, c, v) || (s.shaded && !s.connected(next)) {
+			continue
+		}
+		got := s.count(next, limit-total)
+		if got < 0 {
+			return got
+		}
+		total += got
+		if total >= limit {
+			return total
+		}
+	}
+	return total
 }
 
 // Generate creates a Hitori puzzle of the given size. Returns the puzzle

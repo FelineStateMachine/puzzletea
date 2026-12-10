@@ -27,27 +27,21 @@ func (h HitoriMode) SpawnEloContext(ctx context.Context, seed string, elo diffic
 	}
 
 	mode := hitoriModeForElo(h, elo)
-	var puzzle grid
-	var err error
-	if elo >= 2400 {
-		puzzle = generateFastHitoriEloPuzzle(mode, hitoriEloRNG(seed+"\x00fallback", elo))
-	} else {
-		puzzle, err = GenerateSeededContext(ctx, mode.Size, mode.BlackRatio, hitoriEloRNG(seed, elo))
-		if err != nil {
-			if ctx.Err() == nil {
-				return nil, difficulty.Report{}, err
-			}
-			puzzle = generateFastHitoriEloPuzzle(mode, hitoriEloRNG(seed+"\x00fallback", elo))
+	puzzle, err := GenerateSeededContext(ctx, mode.Size, mode.BlackRatio, hitoriEloRNG(seed, elo))
+	counted := err == nil
+	if err != nil {
+		if ctx.Err() == nil {
+			return nil, difficulty.Report{}, err
 		}
+		puzzle = generateFastHitoriEloPuzzle(mode, hitoriEloRNG(seed+"\x00fallback", elo))
 	}
 
 	gamer, err := New(mode, puzzle)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	if elo >= 2400 {
-		report := hitoriDifficultyReportWithoutCounting(elo, mode, puzzle)
-		return gamer, report, nil
+	if !counted {
+		return gamer, hitoriDifficultyReportWithoutCounting(elo, mode, puzzle), nil
 	}
 	report := hitoriDifficultyReport(ctx, elo, mode, puzzle)
 	return gamer, report, nil

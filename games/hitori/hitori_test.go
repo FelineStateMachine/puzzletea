@@ -1393,3 +1393,39 @@ func TestRegistration(t *testing.T) {
 		t.Fatal("definition import returned nil")
 	}
 }
+
+// Brute-force reference rules for the tests: they check each cell against
+// already-decided cells only, with no propagation.
+
+func canBeWhite(puzzle grid, st [][]solverState, size, x, y int) bool {
+	num := puzzle[y][x]
+	for i := range size {
+		if i != x && st[y][i] == white && puzzle[y][i] == num {
+			return false
+		}
+		if i != y && st[i][x] == white && puzzle[i][x] == num {
+			return false
+		}
+	}
+	return true
+}
+
+func canBeBlack(st [][]solverState, size, x, y int) bool {
+	return (x == 0 || st[y][x-1] != black) &&
+		(x == size-1 || st[y][x+1] != black) &&
+		(y == 0 || st[y-1][x] != black) &&
+		(y == size-1 || st[y+1][x] != black)
+}
+
+func stateToMarks(st [][]solverState, size int) [][]cellMark {
+	marks := make([][]cellMark, size)
+	for y := range size {
+		marks[y] = make([]cellMark, size)
+		for x := range size {
+			if st[y][x] == black {
+				marks[y][x] = shaded
+			}
+		}
+	}
+	return marks
+}
