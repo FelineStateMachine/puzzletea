@@ -130,7 +130,9 @@ func hashiActualElo(metrics difficulty.Metrics) difficulty.Elo {
 		0.20*normalizeHashi(metrics["island_density"], 0.14, 0.42) +
 		0.17*normalizeHashi(metrics["total_required"]/metrics["cells"], 0.16, 0.58) +
 		0.15*normalizeHashi(metrics["avg_required"], 1.6, 5.0) +
-		0.13*normalizeHashi(metrics["pair_density"], 1.0, 3.5) +
+		// Generated puzzles have 1.0 to 1.7 connectable pairs per island; the
+		// old 3.5 ceiling was never reached and capped top ratings near 2500.
+		0.13*normalizeHashi(metrics["pair_density"], 1.0, 1.7) +
 		0.11*normalizeHashi(metrics["high_required"], 0, metrics["islands"]*0.45)
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
