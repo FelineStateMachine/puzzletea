@@ -42,7 +42,7 @@ func TestGeneratingEscapeCancelsActiveSpawn(t *testing.T) {
 				called = true
 			},
 			spawn: &spawnRequest{
-				source:      spawnSourceSeed,
+				source:      spawnSourceDaily,
 				returnState: playMenuView,
 			},
 		},
@@ -58,7 +58,7 @@ func TestGeneratingEscapeCancelsActiveSpawn(t *testing.T) {
 		t.Fatal("expected generating to be false after escape")
 	}
 	if got.state != playMenuView {
-		t.Fatalf("expected playMenuView after seeded generation escape, got %d", got.state)
+		t.Fatalf("expected playMenuView after generation escape, got %d", got.state)
 	}
 	if got.session.spawnCancel != nil {
 		t.Fatal("expected spawnCancel to be cleared")

@@ -79,31 +79,3 @@ func TestStatsViewportSizeReservesBannerHeight(t *testing.T) {
 		t.Fatalf("stats height = %d, want %d", statsHeight, helpHeight-5)
 	}
 }
-
-func TestGameSelectViewContentSizeIsStableAcrossCategories(t *testing.T) {
-	l := ui.InitCategoryList(GameCategories, "Select Category")
-	m := model{
-		state:  gameSelectView,
-		width:  120,
-		height: 40,
-		nav: navigationState{
-			gameSelectList: l,
-		},
-	}
-	m = m.updateCategoryDetailViewport()
-
-	wantWidth := lipgloss.Width(gameSelectViewContent(m.width, m.height, m.nav.gameSelectList, m.nav.categoryDetail, m.notice))
-	wantHeight := lipgloss.Height(gameSelectViewContent(m.width, m.height, m.nav.gameSelectList, m.nav.categoryDetail, m.notice))
-
-	for i := range m.nav.gameSelectList.Items() {
-		m.nav.gameSelectList.Select(i)
-		m = m.updateCategoryDetailViewport()
-
-		if got := lipgloss.Width(gameSelectViewContent(m.width, m.height, m.nav.gameSelectList, m.nav.categoryDetail, m.notice)); got != wantWidth {
-			t.Fatalf("selection %d width = %d, want %d", i, got, wantWidth)
-		}
-		if got := lipgloss.Height(gameSelectViewContent(m.width, m.height, m.nav.gameSelectList, m.nav.categoryDetail, m.notice)); got != wantHeight {
-			t.Fatalf("selection %d height = %d, want %d", i, got, wantHeight)
-		}
-	}
-}

@@ -19,17 +19,13 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/table"
-	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/glamour"
 )
 
-var (
-	gameCategoryItems = buildCategoryItems()
-	GameCategories    = gameCategoryItems
-)
+var gameCategoryItems = buildCategoryItems()
 
 type viewState int
 
@@ -66,10 +62,7 @@ const (
 	mainMenuView viewState = iota
 	playMenuView
 	optionsMenuView
-	seedInputView
 	createView
-	gameSelectView
-	modeSelectView
 	exportView
 	generatingView
 	exportRunningView
@@ -83,14 +76,9 @@ const (
 )
 
 type navigationState struct {
-	mainMenu          ui.MainMenu
-	playMenu          ui.MainMenu
-	optionsMenu       ui.MainMenu
-	gameSelectList    list.Model
-	categoryDetail    viewport.Model
-	modeSelectList    list.Model
-	selectedCategory  registry.Entry
-	selectedModeTitle string
+	mainMenu    ui.MainMenu
+	playMenu    ui.MainMenu
+	optionsMenu ui.MainMenu
 }
 
 type continueState struct {
@@ -102,14 +90,6 @@ type weeklyState struct {
 	table  table.Model
 	rows   []weeklyRow
 	cursor time.Time
-}
-
-type seedState struct {
-	input       textinput.Model
-	modeOptions []seedModeOption
-	modeIndex   int
-	focus       seedInputFocus
-	lastModeKey string
 }
 
 type sessionState struct {
@@ -156,7 +136,6 @@ type spawnSource string
 const (
 	spawnSourceNormal spawnSource = "normal"
 	spawnSourceDaily  spawnSource = "daily"
-	spawnSourceSeed   spawnSource = "seed"
 	spawnSourceWeekly spawnSource = "weekly"
 )
 
@@ -171,19 +150,6 @@ type spawnRequest struct {
 	weeklyInfo  *weekly.Info
 }
 
-type seedInputFocus int
-
-const (
-	seedFocusText seedInputFocus = iota
-	seedFocusMode
-)
-
-type seedModeOption struct {
-	key      string
-	label    string
-	gameType string
-}
-
 type model struct {
 	state   viewState
 	screens map[viewState]screenModel // persistent screen instances
@@ -191,7 +157,6 @@ type model struct {
 	nav     navigationState
 	cont    continueState
 	session sessionState
-	seed    seedState
 	create  createState
 	weekly  weeklyState
 	help    helpState
@@ -225,13 +190,12 @@ func newSpinner() spinner.Model {
 // InitialModel creates the root TUI model for the main menu.
 func InitialModel(s *store.Store, cfg *config.Config, configPath string) model {
 	r := initDebugRenderer()
-	l := ui.InitCategoryList(gameCategoryItems, "Select Category")
 	mm := ui.NewMainMenu(mainMenuItems)
 	m := model{
 		state:      mainMenuView,
 		screens:    make(map[viewState]screenModel),
 		debug:      debugState{renderer: r},
-		nav:        navigationState{gameSelectList: l, mainMenu: mm},
+		nav:        navigationState{mainMenu: mm},
 		spinner:    newSpinner(),
 		store:      s,
 		cfg:        cfg,
@@ -244,13 +208,12 @@ func InitialModel(s *store.Store, cfg *config.Config, configPath string) model {
 // bypassing the menu. Used by CLI flags (--new, --continue).
 func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string, g game.Gamer, activeGameID int64, completionSaved bool) model {
 	r := initDebugRenderer()
-	l := ui.InitCategoryList(gameCategoryItems, "Select Category")
 	mm := ui.NewMainMenu(mainMenuItems)
 	m := model{
 		state:      gameView,
 		screens:    make(map[viewState]screenModel),
 		debug:      debugState{renderer: r},
-		nav:        navigationState{gameSelectList: l, mainMenu: mm},
+		nav:        navigationState{mainMenu: mm},
 		spinner:    newSpinner(),
 		store:      s,
 		cfg:        cfg,
