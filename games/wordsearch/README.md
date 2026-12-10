@@ -47,11 +47,3 @@ puzzletea new word-search
 puzzletea new word-search --difficulty 600
 puzzletea new word-search --difficulty 2400 --with-seed sample-seed
 ```
-
-## Word list
-
-Puzzle words come from `words_dict.go`. At startup the game drops any word,
-or plural of a word, found in `blocklist_ldnoobw_en.txt` (the English
-[LDNOOBW](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words)
-list, CC BY 4.0) or `blocklist_extra.txt` (project additions). Add new
-terms to the extras file.
