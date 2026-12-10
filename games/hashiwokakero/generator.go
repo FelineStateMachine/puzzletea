@@ -3,6 +3,7 @@ package hashiwokakero
 import (
 	"errors"
 	"math/rand/v2"
+	"slices"
 )
 
 const maxGenerateAttempts = 200
@@ -21,11 +22,21 @@ func GeneratePuzzle(mode HashiMode) (Puzzle, error) {
 func GeneratePuzzleSeeded(mode HashiMode, rng *rand.Rand) (Puzzle, error) {
 	islandCount := mode.MinIslands + rng.IntN(mode.MaxIslands-mode.MinIslands+1)
 
+	// tryGenerateSeeded repairs most ambiguity; resample the rare layout it
+	// cannot fix, and fall back to the last valid one if none is unique.
+	var fallback *Puzzle
 	for range maxGenerateAttempts {
 		p := tryGenerateSeeded(mode.Width, mode.Height, islandCount, rng)
-		if p != nil {
+		if p == nil {
+			continue
+		}
+		if countHashiSolutions(*p, 2) == 1 {
 			return *p, nil
 		}
+		fallback = p
+	}
+	if fallback != nil {
+		return *fallback, nil
 	}
 	return Puzzle{}, errors.New("failed to generate puzzle after maximum attempts")
 }
@@ -58,6 +69,8 @@ func tryGenerateSeeded(width, height, islandCount int, rng *rand.Rand) *Puzzle {
 			return nil
 		}
 	}
+
+	repairAmbiguity(p, pairs, rng)
 
 	p.Bridges = nil
 	p.invalidateCache()
@@ -312,4 +325,68 @@ func abs(x int) int {
 		return -x
 	}
 	return x
+}
+
+// maxRepairSteps bounds how many bridge edits repairAmbiguity may make.
+const maxRepairSteps = 40
+
+// repairAmbiguity edits the intended solution in p.Bridges until the island
+// numbers it implies have exactly one solution, or the step budget runs out.
+// Each step finds a second solution and changes the intended bridge count on
+// an edge where the two disagree; the new island numbers rule out that second
+// solution because its sums at the edited edge's endpoints no longer match.
+func repairAmbiguity(p *Puzzle, pairs []islandPair, rng *rand.Rand) {
+	for range maxRepairSteps {
+		s := newHashiSolver(*p)
+		intended := make([]int8, len(s.edges))
+		for e, edge := range s.edges {
+			if b := p.GetBridge(p.Islands[edge.a].ID, p.Islands[edge.b].ID); b != nil {
+				intended[e] = int8(b.Count)
+			}
+		}
+		var other []int8
+		for _, sol := range s.solutions(2) {
+			if !slices.Equal(sol, intended) {
+				other = sol
+				break
+			}
+		}
+		if other == nil {
+			return
+		}
+		if !applyRepair(p, s, intended, other, rng) {
+			return
+		}
+	}
+}
+
+func applyRepair(p *Puzzle, s *hashiSolver, intended, other []int8, rng *rand.Rand) bool {
+	var diff []int
+	for e := range intended {
+		if intended[e] != other[e] {
+			diff = append(diff, e)
+		}
+	}
+	rng.Shuffle(len(diff), func(i, j int) { diff[i], diff[j] = diff[j], diff[i] })
+	for _, e := range diff {
+		a, b := p.Islands[s.edges[e].a], p.Islands[s.edges[e].b]
+		for v := range 3 {
+			if v == int(intended[e]) || v == int(other[e]) {
+				continue
+			}
+			old := int(intended[e])
+			if old == 0 && p.WouldCross(a.ID, b.ID) {
+				continue
+			}
+			p.SetBridge(a.ID, b.ID, v)
+			if p.IsConnected() && p.BridgeCount(a.ID) > 0 && p.BridgeCount(b.ID) > 0 {
+				for i := range p.Islands {
+					p.Islands[i].Required = p.BridgeCount(p.Islands[i].ID)
+				}
+				return true
+			}
+			p.SetBridge(a.ID, b.ID, old)
+		}
+	}
+	return false
 }
