@@ -76,10 +76,10 @@ func TestFormatStatus(t *testing.T) {
 }
 
 func TestInitWeeklyTableKeepsFixedHeight(t *testing.T) {
-	short := InitWeeklyTable([]table.Row{{"#01", "Sudoku", "Easy", "+0", "New"}}, 40)
+	short := InitWeeklyTable([]table.Row{{"#01", "Sudoku", "+0", "New"}}, 40)
 	longRows := make([]table.Row, MaxTableRows)
 	for i := range longRows {
-		longRows[i] = table.Row{"#01", "Sudoku", "Easy", "+0", "New"}
+		longRows[i] = table.Row{"#01", "Sudoku", "+0", "New"}
 	}
 	long := InitWeeklyTable(longRows, 40)
 

@@ -19,7 +19,6 @@ type weeklyRow struct {
 	Index    int
 	Name     string
 	GameType string
-	Mode     string
 	BonusXP  int
 	Status   store.GameStatus
 	Record   *store.GameRecord
@@ -31,7 +30,6 @@ func (r weeklyRow) tableRow() table.Row {
 	return table.Row{
 		formatWeeklyIndex(r.Index),
 		r.GameType,
-		r.Mode,
 		formatWeeklyBonus(r.BonusXP),
 		ui.FormatStatus(r.Status),
 	}
@@ -231,19 +229,17 @@ func buildCurrentWeeklyRows(year, weekNumber int, games []store.GameRecord) []we
 				Index:    nextIndex,
 				Name:     rec.Name,
 				GameType: rec.GameType,
-				Mode:     rec.Mode,
 				BonusXP:  weekly.BonusXP(nextIndex),
 				Status:   rec.Status,
 				Record:   &recCopy,
 				Playable: true,
 			})
 		} else {
-			_, gameType, modeTitle := weekly.Mode(year, weekNumber, nextIndex)
+			_, gameType, _ := weekly.Mode(year, weekNumber, nextIndex)
 			rows = append(rows, weeklyRow{
 				Index:    nextIndex,
 				Name:     weekly.Name(year, weekNumber, nextIndex),
 				GameType: gameType,
-				Mode:     modeTitle,
 				BonusXP:  weekly.BonusXP(nextIndex),
 				Status:   store.StatusNew,
 				Playable: true,
@@ -258,7 +254,6 @@ func buildCurrentWeeklyRows(year, weekNumber int, games []store.GameRecord) []we
 			Index:    index,
 			Name:     rec.Name,
 			GameType: rec.GameType,
-			Mode:     rec.Mode,
 			BonusXP:  weekly.BonusXP(index),
 			Status:   rec.Status,
 			Record:   &recCopy,
@@ -282,7 +277,6 @@ func buildReviewWeeklyRows(games []store.GameRecord) []weeklyRow {
 			Index:    info.Index,
 			Name:     rec.Name,
 			GameType: rec.GameType,
-			Mode:     rec.Mode,
 			BonusXP:  weekly.BonusXP(info.Index),
 			Status:   rec.Status,
 			Record:   &recCopy,

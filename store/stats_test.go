@@ -62,9 +62,6 @@ func TestGetCategoryStats(t *testing.T) {
 		if sudoku.TotalAbandoned != 1 {
 			t.Errorf("Sudoku TotalAbandoned = %d, want 1", sudoku.TotalAbandoned)
 		}
-		if sudoku.PreferredMode != "Easy" {
-			t.Errorf("Sudoku PreferredMode = %q, want %q", sudoku.PreferredMode, "Easy")
-		}
 
 		nonogram := byType["Nonogram"]
 		if nonogram.TotalAttempts != 1 {
@@ -72,9 +69,6 @@ func TestGetCategoryStats(t *testing.T) {
 		}
 		if nonogram.TotalVictories != 0 {
 			t.Errorf("Nonogram TotalVictories = %d, want 0", nonogram.TotalVictories)
-		}
-		if nonogram.PreferredMode != "" {
-			t.Errorf("Nonogram PreferredMode = %q, want empty", nonogram.PreferredMode)
 		}
 	})
 
