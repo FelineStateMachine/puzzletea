@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"sync"
 
 	"github.com/FelineStateMachine/puzzletea/games/takuzu"
 )
@@ -177,9 +178,40 @@ func removalBreaksUniqueness(puzzle grid, size int, rels relations, cell cellPos
 		flipped = oneCell
 	}
 	puzzle[cell.y][cell.x] = flipped
-	found := countSolutions(puzzle, size, 1, rels) > 0
+	solver := pairSolverFor(size, rels)
+	found := solver.Count(puzzle, 1) > 0
+	pairSolvers[size].Put(solver)
 	puzzle[cell.y][cell.x] = saved
 	return found
+}
+
+// pairSolvers keeps one line-pattern solver per board size so its line
+// cache survives across the many uniqueness checks of one generation.
+var pairSolvers = func() map[int]*sync.Pool {
+	pools := make(map[int]*sync.Pool)
+	for size := 2; size <= 16; size += 2 {
+		pools[size] = &sync.Pool{New: func() any { return takuzu.NewPairSolver(size) }}
+	}
+	return pools
+}()
+
+// pairSolverFor takes a solver for size from the pool and loads rels into
+// it. Return it with pairSolvers[size].Put.
+func pairSolverFor(size int, rels relations) *takuzu.PairSolver {
+	solver := pairSolvers[size].Get().(*takuzu.PairSolver)
+	for y := range size {
+		for x := range size - 1 {
+			rel := rels.horizontal[y][x]
+			solver.SetPair(true, x, y, rel == relationSame, rel == relationDiff)
+		}
+	}
+	for y := range size - 1 {
+		for x := range size {
+			rel := rels.vertical[y][x]
+			solver.SetPair(false, x, y, rel == relationSame, rel == relationDiff)
+		}
+	}
+	return solver
 }
 
 func tryRelationRemoval(
