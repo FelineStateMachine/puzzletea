@@ -705,3 +705,22 @@ func TestRemovalBreaksUniquenessMatchesCount(t *testing.T) {
 		}
 	}
 }
+
+func TestPairSolverMatchesCountSolutions(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 10))
+	for trial := range 40 {
+		size := []int{4, 6, 8}[trial%3]
+		complete := generateCompleteSeeded(size, rng)
+		puzzle, _, rels := generatePuzzleSeeded(complete, size, 0.3, modeProfiles[trial%len(modeProfiles)], rng)
+		// Blank a few more cells so some puzzles have several solutions.
+		for range size {
+			puzzle[rng.IntN(size)][rng.IntN(size)] = emptyCell
+		}
+		solver := pairSolverFor(size, rels)
+		got := solver.Count(puzzle, 3)
+		pairSolvers[size].Put(solver)
+		if want := countSolutions(puzzle.clone(), size, 3, rels); got != want {
+			t.Fatalf("trial %d size %d: pair solver = %d, countSolutions = %d", trial, size, got, want)
+		}
+	}
+}
