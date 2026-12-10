@@ -9,10 +9,10 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.5)
+	mode := NewMode(5, 5, 0.5)
 
 	for _, elo := range []difficulty.Elo{difficulty.MinElo - 1, difficulty.SoftCapElo + 1} {
-		gamer, report, err := mode.SpawnElo("seed", elo)
+		gamer, report, err := mode.generateElo(context.Background(), "seed", elo)
 		if err == nil {
 			t.Fatalf("SpawnElo(%d) error = nil, want invalid Elo error", elo)
 		}
@@ -26,11 +26,11 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloContextCanceled(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.5)
+	mode := NewMode(5, 5, 0.5)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	gamer, report, err := mode.SpawnEloContext(ctx, "seed", 1200)
+	gamer, report, err := mode.generateElo(ctx, "seed", 1200)
 	if err == nil {
 		t.Fatal("SpawnEloContext returned nil error for canceled context")
 	}
@@ -43,14 +43,14 @@ func TestSpawnEloContextCanceled(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.5)
+	mode := NewMode(5, 5, 0.5)
 	const target = difficulty.Elo(1200)
 
-	gameA, reportA, err := mode.SpawnElo("same-seed", target)
+	gameA, reportA, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gameB, reportB, err := mode.SpawnElo("same-seed", target)
+	gameB, reportB, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -73,10 +73,10 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.5)
+	mode := NewMode(5, 5, 0.5)
 	const target = difficulty.Elo(1800)
 
-	gamer, report, err := mode.SpawnElo("report-fields", target)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -119,8 +119,8 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 }
 
 func TestSpawnEloPreservesSelectedDimensions(t *testing.T) {
-	mode := NewMode("Mini", "5x5 grid, ~65% filled. Quick puzzle, straightforward hints.", 5, 5, 0.65)
-	_, report, err := mode.SpawnElo("fixed-size", 2600)
+	mode := NewMode(5, 5, 0.65)
+	_, report, err := mode.generateElo(context.Background(), "fixed-size", 2600)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}

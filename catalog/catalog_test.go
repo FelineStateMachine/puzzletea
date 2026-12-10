@@ -55,16 +55,3 @@ func TestDefinitionsAndNamesPreserveRegistryOrder(t *testing.T) {
 		}
 	}
 }
-
-func TestDailyEntriesHaveMetadata(t *testing.T) {
-	idx := catalog.MustBuild(registry.Definitions())
-	entries := idx.DailyEntries()
-	if len(entries) == 0 {
-		t.Fatal("DailyEntries returned no entries")
-	}
-	for i, entry := range entries {
-		if entry.GameID == "" || entry.GameName == "" || entry.ModeID == "" || entry.Mode == "" {
-			t.Fatalf("DailyEntries()[%d] missing metadata", i)
-		}
-	}
-}

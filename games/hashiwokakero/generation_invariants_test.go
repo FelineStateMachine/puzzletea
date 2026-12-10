@@ -1,6 +1,7 @@
 package hashiwokakero
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -29,7 +30,7 @@ func testBridgeLayoutByMode(t *testing.T, mode HashiMode) Puzzle {
 		return p
 	}
 
-	t.Fatalf("failed to build bridge layout for %s", mode.Title())
+	t.Fatalf("failed to build bridge layout for %s", fmt.Sprintf("%dx%d/%d-%d", mode.Width, mode.Height, mode.MinIslands, mode.MaxIslands))
 	return Puzzle{}
 }
 
@@ -92,7 +93,7 @@ func assertNoBridgeCrossings(t *testing.T, p *Puzzle) {
 
 func TestGeneratePuzzleRequiredCountsByBoardSize(t *testing.T) {
 	for modeIndex, mode := range benchmarkHashiModesByBoardSize() {
-		t.Run(mode.Title(), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%dx%d/%d-%d", mode.Width, mode.Height, mode.MinIslands, mode.MaxIslands), func(t *testing.T) {
 			puzzle, err := GeneratePuzzleSeeded(mode, rand.New(rand.NewPCG(uint64(modeIndex+900), uint64(modeIndex+901))))
 			if err != nil {
 				t.Fatalf("GeneratePuzzleSeeded failed: %v", err)
@@ -114,7 +115,7 @@ func TestGeneratePuzzleRequiredCountsByBoardSize(t *testing.T) {
 
 func TestBridgeLayoutConstraintInvariantsByBoardSize(t *testing.T) {
 	for _, mode := range benchmarkHashiModesByBoardSize() {
-		t.Run(mode.Title(), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%dx%d/%d-%d", mode.Width, mode.Height, mode.MinIslands, mode.MaxIslands), func(t *testing.T) {
 			p := testBridgeLayoutByMode(t, mode)
 
 			if !p.IsConnected() {

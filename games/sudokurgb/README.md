@@ -31,26 +31,29 @@ three copies of a value.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty
 
-| Mode | Clues | Description |
-|------|-------|-------------|
-| Beginner | 60 | Gentle intro to RGB quota logic |
-| Easy | 54 | Early rows and boxes resolve quickly |
-| Medium | 48 | Mixed row, column, and box pressure |
-| Hard | 42 | More ambiguous houses and cross-checking |
-| Expert | 36 | Sparse givens require deeper scanning |
-| Diabolical | 30 | Tightest clue budget in the launch set |
+Givens fall from 60 at Elo 0 to 24 at Elo 3000.
+
+| Elo | Givens |
+|---|---|
+| 0 | 60 |
+| 600 | 53 |
+| 1200 | 46 |
+| 1800 | 38 |
+| 2400 | 31 |
+| 3000 | 24 |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+sets the clue count shown above.
+The default is 1800.
 
 ## Quick Start
 
 ```bash
-puzzletea new "sudoku rgb" beginner
-puzzletea new ripeto medium
-puzzletea new "rgb sudoku" diabolical
+puzzletea new "sudoku rgb"
+puzzletea new "sudoku rgb" --difficulty 600
+puzzletea new "sudoku rgb" --difficulty 2400 --with-seed sample-seed
 ```

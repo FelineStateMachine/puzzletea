@@ -38,7 +38,6 @@ func New(mode TakuzuMode, puzzle grid, provided [][]bool) (game.Gamer, error) {
 		provided:    provided,
 		cursor:      game.Cursor{X: 0, Y: 0},
 		keys:        DefaultKeyMap,
-		modeTitle:   mode.Title(),
 	}
 	m.solved = m.checkSolved()
 	return m, nil

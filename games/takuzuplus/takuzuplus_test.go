@@ -82,7 +82,7 @@ func TestCountSolutionsWithRelations(t *testing.T) {
 func TestGeneratePuzzle(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	complete := generateCompleteSeeded(6, rng)
-	mode := Modes[1].(TakuzuPlusMode)
+	mode := eloBands[1]
 	puzzle, provided, rels := generatePuzzleSeeded(complete, 6, 0.40, mode.profile, rng)
 
 	if got := countSolutions(puzzle.clone(), 6, 2, rels); got != 1 {
@@ -215,9 +215,8 @@ func TestRelationChoiceScoreRespectsSpacingPenalty(t *testing.T) {
 }
 
 func TestGeneratePuzzleSeeded_ModeRelationBands(t *testing.T) {
-	for i, item := range Modes {
-		mode := item.(TakuzuPlusMode)
-		t.Run(mode.Title(), func(t *testing.T) {
+	for i, mode := range eloBands {
+		t.Run(fmt.Sprintf("%dx%d/%.2f", mode.Size, mode.Size, mode.Prefilled), func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(uint64(101+i), uint64(701+i)))
 			complete := generateCompleteSeeded(mode.Size, rng)
 			_, _, rels := generatePuzzleSeeded(complete, mode.Size, mode.Prefilled, mode.profile, rng)
@@ -235,14 +234,13 @@ func TestSampledModeDistributionStaysNearProfile(t *testing.T) {
 	}
 
 	sampleCounts := []int{4, 4, 4, 3, 2, 1, 0}
-	for i, item := range Modes {
-		mode := item.(TakuzuPlusMode)
+	for i, mode := range eloBands {
 		samples := sampleCounts[i]
 		if samples == 0 {
 			continue
 		}
 
-		t.Run(fmt.Sprintf("%s-%d", mode.Title(), samples), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s-%d", fmt.Sprintf("%dx%d/%.2f", mode.Size, mode.Size, mode.Prefilled), samples), func(t *testing.T) {
 			totalRelations := 0
 			totalHorizontal := 0
 			totalSame := 0
@@ -302,7 +300,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		provided:    provided,
 		relations:   rels,
 		keys:        DefaultKeyMap,
-		modeTitle:   "Medium",
+		modeTitle:   "Saved Game",
 	}
 
 	data, err := model.GetSave()

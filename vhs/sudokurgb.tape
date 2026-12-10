@@ -20,7 +20,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "GitHub Dark" new "sudoku rgb" medium --with-seed "vhs-sudokurgb-medium"'
+Type './puzzletea --theme "GitHub Dark" new "sudoku rgb" --difficulty 1200 --with-seed "vhs-sudokurgb-medium"'
 Sleep 500ms
 Enter
 Sleep 2s

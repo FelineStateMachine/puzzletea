@@ -26,17 +26,8 @@ type relationChoice struct {
 	score         int
 }
 
-func generateComplete(size int) grid {
-	return grid(takuzu.GenerateCompleteGrid(size))
-}
-
 func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 	return grid(takuzu.GenerateCompleteGridSeeded(size, rng))
-}
-
-func generatePuzzle(complete grid, size int, prefilled float64, profile relationProfile) (grid, [][]bool, relations) {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return generatePuzzleSeeded(complete, size, prefilled, profile, rng)
 }
 
 func generatePuzzleSeeded(complete grid, size int, prefilled float64, profile relationProfile, rng *rand.Rand) (grid, [][]bool, relations) {

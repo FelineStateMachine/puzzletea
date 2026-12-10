@@ -7,7 +7,6 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
@@ -19,106 +18,25 @@ func Normalize(s string) string {
 	return puzzle.NormalizeName(s)
 }
 
-func ModeEntry(entry registry.Entry, name string) (registry.ModeEntry, error) {
-	if len(entry.Modes) == 0 {
-		return registry.ModeEntry{}, fmt.Errorf("game %q has no available modes", entry.Definition.Name)
-	}
-
-	if name == "" {
-		mode := entry.Modes[0]
-		return mode, nil
-	}
-
-	norm := Normalize(name)
-	for _, mode := range entry.Modes {
-		if Normalize(mode.Definition.Title) == norm {
-			return mode, nil
-		}
-	}
-
-	return registry.ModeEntry{}, fmt.Errorf("unknown mode %q for %s\n\nAvailable modes:\n  %s",
-		name, entry.Definition.Name, strings.Join(ModeNames(entry), "\n  "))
-}
-
-type VariantSelection struct {
-	Variant      registry.VariantEntry
-	ExplicitElo  *difficulty.Elo
-	LegacyAlias  *puzzle.LegacyModeAlias
-	DisplayTitle string
-}
-
-func VariantEntry(entry registry.Entry, name string) (VariantSelection, error) {
+// VariantEntry finds a variant of entry by title or ID. An empty name selects
+// the default variant.
+func VariantEntry(entry registry.Entry, name string) (registry.VariantEntry, error) {
 	if len(entry.Variants) == 0 {
-		return VariantSelection{}, fmt.Errorf("game %q has no available variants", entry.Definition.Name)
+		return registry.VariantEntry{}, fmt.Errorf("game %q has no available variants", entry.Definition.Name)
 	}
-
 	if name == "" {
-		variant := entry.Variants[0]
-		return VariantSelection{
-			Variant:      variant,
-			DisplayTitle: variant.Definition.Title,
-		}, nil
+		return entry.Variants[0], nil
 	}
 
 	norm := Normalize(name)
 	for _, variant := range entry.Variants {
 		if Normalize(variant.Definition.Title) == norm || Normalize(string(variant.Definition.ID)) == norm {
-			return VariantSelection{
-				Variant:      variant,
-				DisplayTitle: variant.Definition.Title,
-			}, nil
+			return variant, nil
 		}
 	}
 
-	for _, alias := range entry.LegacyModes {
-		if legacyAliasMatches(alias, norm) {
-			variant, ok := variantByID(entry, alias.TargetVariantID)
-			if !ok {
-				return VariantSelection{}, fmt.Errorf("legacy mode %q targets missing variant %q", alias.Title, alias.TargetVariantID)
-			}
-			elo := alias.PresetElo
-			aliasCopy := alias
-			return VariantSelection{
-				Variant:      variant,
-				ExplicitElo:  &elo,
-				LegacyAlias:  &aliasCopy,
-				DisplayTitle: variant.Definition.Title,
-			}, nil
-		}
-	}
-
-	return VariantSelection{}, fmt.Errorf("unknown variant or legacy mode %q for %s\n\nAvailable variants:\n  %s",
+	return registry.VariantEntry{}, fmt.Errorf("unknown variant %q for %s; set difficulty with --difficulty 0..3000\n\nAvailable variants:\n  %s",
 		name, entry.Definition.Name, strings.Join(VariantNames(entry), "\n  "))
-}
-
-func legacyAliasMatches(alias puzzle.LegacyModeAlias, norm string) bool {
-	if Normalize(alias.Title) == norm || Normalize(string(alias.ID)) == norm {
-		return true
-	}
-	for _, cliAlias := range alias.CLIAliases {
-		if Normalize(cliAlias) == norm {
-			return true
-		}
-	}
-	return false
-}
-
-func variantByID(entry registry.Entry, id puzzle.VariantID) (registry.VariantEntry, bool) {
-	for _, variant := range entry.Variants {
-		if variant.Definition.ID == id {
-			return variant, true
-		}
-	}
-	return registry.VariantEntry{}, false
-}
-
-// ModeNames returns the display names of all modes in an entry.
-func ModeNames(entry registry.Entry) []string {
-	names := make([]string, 0, len(entry.Modes))
-	for _, mode := range entry.Modes {
-		names = append(names, mode.Definition.Title)
-	}
-	return names
 }
 
 func VariantNames(entry registry.Entry) []string {
@@ -129,8 +47,6 @@ func VariantNames(entry registry.Entry) []string {
 	return names
 }
 
-// RNGFromString creates a deterministic RNG seeded from an arbitrary string.
-// The string is hashed with FNV-64a to produce a uint64 seed.
 func RNGFromString(seed string) *rand.Rand {
 	h := fnv.New64a()
 	h.Write([]byte(seed))

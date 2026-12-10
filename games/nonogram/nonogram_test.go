@@ -2,6 +2,7 @@ package nonogram
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"strings"
@@ -454,7 +455,7 @@ func TestIsValidPuzzle(t *testing.T) {
 // --- GenerateRandomTomography (P2) ---
 
 func TestGenerateRandomTomography(t *testing.T) {
-	mode := NewMode("Test", "test mode", 5, 5, 0.5)
+	mode := NewMode(5, 5, 0.5)
 
 	t.Run("produces valid puzzle", func(t *testing.T) {
 		hints := GenerateRandomTomography(mode)
@@ -843,16 +844,16 @@ func TestGenerateRandomTomography_AllModes_Unique(t *testing.T) {
 		density float64
 		runs    int
 	}{
-		{"Easy 5x5", 5, 5, 0.65, 5},
-		{"Medium 5x5", 5, 5, 0.50, 5},
-		{"Hard 5x5", 5, 5, 0.35, 5},
-		{"Easy 10x10", 10, 10, 0.65, 3},
-		{"Medium 10x10", 10, 10, 0.50, 3},
-		{"Hard 10x10", 10, 10, 0.35, 3},
-		{"Easy 15x15", 15, 15, 0.65, 1},
-		{"Medium 15x15", 15, 15, 0.50, 1},
-		{"Easy 20x20", 20, 20, 0.65, 1},
-		{"Medium 20x20", 20, 20, 0.50, 1},
+		{"5x5/0.65", 5, 5, 0.65, 5},
+		{"5x5/0.50", 5, 5, 0.50, 5},
+		{"5x5/0.35", 5, 5, 0.35, 5},
+		{"10x10/0.65", 10, 10, 0.65, 3},
+		{"10x10/0.50", 10, 10, 0.50, 3},
+		{"10x10/0.35", 10, 10, 0.35, 3},
+		{"15x15/0.65", 15, 15, 0.65, 1},
+		{"15x15/0.50", 15, 15, 0.50, 1},
+		{"20x20/0.65", 20, 20, 0.65, 1},
+		{"20x20/0.50", 20, 20, 0.50, 1},
 	}
 
 	for _, m := range modes {
@@ -861,7 +862,7 @@ func TestGenerateRandomTomography_AllModes_Unique(t *testing.T) {
 				t.Skip("skipping large grids in short mode")
 			}
 
-			mode := NewMode(m.name, "test mode", m.width, m.height, m.density)
+			mode := NewMode(m.width, m.height, m.density)
 
 			for range m.runs {
 				hints := GenerateRandomTomography(mode)
@@ -880,7 +881,7 @@ func TestGenerateRandomTomography_AllModes_Unique(t *testing.T) {
 }
 
 func TestGenerateRandomTomography_5x5_VerifyUnique(t *testing.T) {
-	mode := NewMode("Test 5x5", "test mode", 5, 5, 0.5)
+	mode := NewMode(5, 5, 0.5)
 
 	hints := GenerateRandomTomography(mode)
 	if len(hints.rows) == 0 {
@@ -896,9 +897,9 @@ func TestGenerateRandomTomography_5x5_VerifyUnique(t *testing.T) {
 	}
 }
 
-func TestGenerateRandomTomography_LargeModes_Unique(t *testing.T) {
+func TestGenerateRandomTomography_LargeGrids_Unique(t *testing.T) {
 	if testing.Short() {
-		t.Skip("skipping large-mode uniqueness regression in short mode")
+		t.Skip("skipping large-grid uniqueness regression in short mode")
 	}
 
 	cases := []struct {
@@ -907,8 +908,8 @@ func TestGenerateRandomTomography_LargeModes_Unique(t *testing.T) {
 		seedA uint64
 		seedB uint64
 	}{
-		{name: "Epic", mode: NewMode("Epic", "test", 20, 20, 0.71), seedA: 3101, seedB: 8101},
-		{name: "Massive", mode: NewMode("Massive", "test", 20, 20, 0.56), seedA: 4703, seedB: 9109},
+		{name: "20x20 dense", mode: NewMode(20, 20, 0.71), seedA: 3101, seedB: 8101},
+		{name: "20x20 sparse", mode: NewMode(20, 20, 0.56), seedA: 4703, seedB: 9109},
 	}
 
 	for _, tc := range cases {
@@ -935,9 +936,9 @@ func TestGenerateRandomTomography_LargeModes_Unique(t *testing.T) {
 	}
 }
 
-func TestGenerateRandomTomography_LargeModes_PerfBudget(t *testing.T) {
+func TestGenerateRandomTomography_LargeGrids_PerfBudget(t *testing.T) {
 	if testing.Short() {
-		t.Skip("skipping large-mode perf regression in short mode")
+		t.Skip("skipping large-grid perf regression in short mode")
 	}
 
 	const maxDuration = 30 * time.Second
@@ -947,8 +948,8 @@ func TestGenerateRandomTomography_LargeModes_PerfBudget(t *testing.T) {
 		seedA uint64
 		seedB uint64
 	}{
-		{name: "Epic", mode: NewMode("Epic", "test", 20, 20, 0.71), seedA: 5209, seedB: 8219},
-		{name: "Massive", mode: NewMode("Massive", "test", 20, 20, 0.56), seedA: 5303, seedB: 12203},
+		{name: "20x20 dense", mode: NewMode(20, 20, 0.71), seedA: 5209, seedB: 8219},
+		{name: "20x20 sparse", mode: NewMode(20, 20, 0.56), seedA: 5303, seedB: 12203},
 	}
 
 	for _, tc := range cases {
@@ -978,42 +979,20 @@ func TestSpawnPerformance(t *testing.T) {
 	}
 	const numRuns = 20
 
-	modeConfigs := []struct {
-		name string
-		mode NonogramMode
-	}{
-		{"Mini", NewMode("Mini", "test", 5, 5, 0.65)},
-		{"Pocket", NewMode("Pocket", "test", 5, 5, 0.50)},
-		{"Teaser", NewMode("Teaser", "test", 5, 5, 0.35)},
-		{"Standard", NewMode("Standard", "test", 10, 10, 0.67)},
-		{"Classic", NewMode("Classic", "test", 10, 10, 0.52)},
-		{"Tricky", NewMode("Tricky", "test", 10, 10, 0.37)},
-		{"Large", NewMode("Large", "test", 15, 15, 0.69)},
-		{"Grand", NewMode("Grand", "test", 15, 15, 0.54)},
-		{"Epic", NewMode("Epic", "test", 20, 20, 0.71)},
-		{"Massive", NewMode("Massive", "test", 20, 20, 0.56)},
-	}
-
-	t.Run("average spawn time across all modes", func(t *testing.T) {
-		for _, cfg := range modeConfigs {
-			t.Run(cfg.name, func(t *testing.T) {
-				if cfg.mode.Width >= 15 && testing.Short() {
-					t.Skip("skipping large grids in short mode")
-				}
-
+	t.Run("average generation time per Elo band", func(t *testing.T) {
+		for _, mode := range eloBands {
+			name := fmt.Sprintf("%dx%d/%.2f", mode.Width, mode.Height, mode.Density)
+			t.Run(name, func(t *testing.T) {
 				var totalDuration time.Duration
 				for range numRuns {
 					start := time.Now()
-					_, err := cfg.mode.Spawn()
-					if err != nil {
-						t.Fatalf("Spawn failed: %v", err)
-					}
+					GenerateRandomTomography(mode)
 					totalDuration += time.Since(start)
 				}
 
 				avgNs := totalDuration.Nanoseconds() / numRuns
 				avgµs := float64(avgNs) / 1000
-				t.Logf("Average spawn time for %s: %.2fµs", cfg.name, avgµs)
+				t.Logf("Average generation time for %s: %.2fµs", name, avgµs)
 			})
 		}
 	})
@@ -1059,9 +1038,8 @@ func buildMouseTestModel(t *testing.T, width, height int) Model {
 	t.Helper()
 
 	mode := NonogramMode{
-		BaseMode: game.NewBaseMode("Test", "grid"),
-		Width:    width,
-		Height:   height,
+		Width:  width,
+		Height: height,
 	}
 	hints := Hints{
 		rows: repeatedHints(height, []int{1}),
@@ -1315,9 +1293,8 @@ func TestResetClearsAxisLockState(t *testing.T) {
 func TestScreenToGrid(t *testing.T) {
 	buildModel := func(width, height int) Model {
 		mode := NonogramMode{
-			BaseMode: game.NewBaseMode("Test", "grid"),
-			Width:    width,
-			Height:   height,
+			Width:  width,
+			Height: height,
 		}
 		hints := Hints{
 			rows: repeatedHints(height, []int{1}),
@@ -1406,9 +1383,8 @@ func TestScreenToGrid(t *testing.T) {
 
 func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	mode := NonogramMode{
-		BaseMode: game.NewBaseMode("Test", "5x5"),
-		Width:    5,
-		Height:   5,
+		Width:  5,
+		Height: 5,
 	}
 	hints := Hints{
 		rows: TomographyDefinition{{1}, {1}, {1}, {1}, {1}},
@@ -1451,11 +1427,11 @@ func BenchmarkGenerateRandomTomographyModes(b *testing.B) {
 		mode  NonogramMode
 		seedA uint64
 	}{
-		{name: "5x5-Mini", mode: NewMode("Mini", "bench", 5, 5, 0.65), seedA: 100000},
-		{name: "10x10-Classic", mode: NewMode("Classic", "bench", 10, 10, 0.52), seedA: 200000},
-		{name: "15x15-Grand", mode: NewMode("Grand", "bench", 15, 15, 0.54), seedA: 300000},
-		{name: "20x20-Epic", mode: NewMode("Epic", "bench", 20, 20, 0.71), seedA: 350000},
-		{name: "20x20-Massive", mode: NewMode("Massive", "bench", 20, 20, 0.56), seedA: 400000},
+		{name: "5x5-Mini", mode: NewMode(5, 5, 0.65), seedA: 100000},
+		{name: "10x10-Classic", mode: NewMode(10, 10, 0.52), seedA: 200000},
+		{name: "15x15-Grand", mode: NewMode(15, 15, 0.54), seedA: 300000},
+		{name: "20x20-Epic", mode: NewMode(20, 20, 0.71), seedA: 350000},
+		{name: "20x20-Massive", mode: NewMode(20, 20, 0.56), seedA: 400000},
 	}
 
 	for _, cfg := range modeConfigs {
@@ -1489,8 +1465,8 @@ func BenchmarkCountSolutionsLarge(b *testing.B) {
 		seedA uint64
 		seedB uint64
 	}{
-		{name: "15x15-Grand", mode: NewMode("Grand", "bench", 15, 15, 0.54), seedA: 7301, seedB: 8101},
-		{name: "20x20-Massive", mode: NewMode("Massive", "bench", 20, 20, 0.56), seedA: 9103, seedB: 10429},
+		{name: "15x15-Grand", mode: NewMode(15, 15, 0.54), seedA: 7301, seedB: 8101},
+		{name: "20x20-Massive", mode: NewMode(20, 20, 0.56), seedA: 9103, seedB: 10429},
 	}
 
 	for _, tc := range cases {

@@ -1,3 +1,5 @@
+// Package puzzle holds the static metadata that describes each game: its
+// identity, aliases, and the variants a player can generate at any Elo.
 package puzzle
 
 import (
@@ -8,18 +10,15 @@ import (
 
 type GameID string
 
+// ModeID is the canonical form of the mode string stored with each saved game.
+// New records store the variant title there; older records may hold the name
+// of a difficulty preset that no longer exists.
 type ModeID string
-
-type ModeDef struct {
-	ID          ModeID
-	Title       string
-	Description string
-	Seeded      bool
-	PresetElo   *difficulty.Elo
-}
 
 type VariantID string
 
+// VariantDef describes one rule set of a game. Difficulty within a variant is
+// chosen by Elo, starting from DefaultElo.
 type VariantDef struct {
 	ID          VariantID
 	Title       string
@@ -27,108 +26,20 @@ type VariantDef struct {
 	DefaultElo  difficulty.Elo
 }
 
-type VariantSpec struct {
-	ID          VariantID
-	Title       string
-	Description string
-	DefaultElo  difficulty.Elo
-}
-
-type LegacyModeAlias struct {
-	ID              ModeID
-	Title           string
-	Description     string
-	TargetVariantID VariantID
-	PresetElo       difficulty.Elo
-	XPWeight        int
-	CLIAliases      []string
-}
-
-type LegacyModeAliasSpec struct {
-	ID              ModeID
-	Title           string
-	Description     string
-	TargetVariantID VariantID
-	PresetElo       difficulty.Elo
-	XPWeight        int
-	CLIAliases      []string
-}
-
-type ModeSpec struct {
-	ID          ModeID
-	Title       string
-	Description string
-	Seeded      bool
-	PresetElo   *difficulty.Elo
-}
-
 type Definition struct {
-	ID           GameID
-	Name         string
-	Description  string
-	Aliases      []string
-	Variants     []VariantDef
-	LegacyModes  []LegacyModeAlias
-	Modes        []ModeDef
-	DailyModeIDs []ModeID
+	ID          GameID
+	Name        string
+	Description string
+	Aliases     []string
+	Variants    []VariantDef
 }
 
 type DefinitionSpec struct {
-	ID           GameID
-	Name         string
-	Description  string
-	Aliases      []string
-	Variants     []VariantDef
-	LegacyModes  []LegacyModeAlias
-	Modes        []ModeDef
-	DailyModeIDs []ModeID
-}
-
-func NewModeDef(spec ModeSpec) ModeDef {
-	id := spec.ID
-	if id == "" {
-		id = CanonicalModeID(spec.Title)
-	}
-	return ModeDef{
-		ID:          id,
-		Title:       spec.Title,
-		Description: spec.Description,
-		Seeded:      spec.Seeded,
-		PresetElo:   cloneElo(spec.PresetElo),
-	}
-}
-
-func NewVariantDef(spec VariantSpec) VariantDef {
-	id := spec.ID
-	if id == "" {
-		id = CanonicalVariantID(spec.Title)
-	}
-	return VariantDef{
-		ID:          id,
-		Title:       spec.Title,
-		Description: spec.Description,
-		DefaultElo:  spec.DefaultElo,
-	}
-}
-
-func NewLegacyModeAlias(spec LegacyModeAliasSpec) LegacyModeAlias {
-	id := spec.ID
-	if id == "" {
-		id = CanonicalModeID(spec.Title)
-	}
-	xpWeight := spec.XPWeight
-	if xpWeight < 1 {
-		xpWeight = 1
-	}
-	return LegacyModeAlias{
-		ID:              id,
-		Title:           spec.Title,
-		Description:     spec.Description,
-		TargetVariantID: spec.TargetVariantID,
-		PresetElo:       spec.PresetElo,
-		XPWeight:        xpWeight,
-		CLIAliases:      append([]string(nil), spec.CLIAliases...),
-	}
+	ID          GameID
+	Name        string
+	Description string
+	Aliases     []string
+	Variants    []VariantDef
 }
 
 func NewDefinition(spec DefinitionSpec) Definition {
@@ -136,35 +47,19 @@ func NewDefinition(spec DefinitionSpec) Definition {
 	if id == "" {
 		id = CanonicalGameID(spec.Name)
 	}
-	return Definition{
-		ID:           id,
-		Name:         spec.Name,
-		Description:  spec.Description,
-		Aliases:      append([]string(nil), spec.Aliases...),
-		Variants:     append([]VariantDef(nil), spec.Variants...),
-		LegacyModes:  append([]LegacyModeAlias(nil), spec.LegacyModes...),
-		Modes:        append([]ModeDef(nil), spec.Modes...),
-		DailyModeIDs: append([]ModeID(nil), spec.DailyModeIDs...),
-	}
-}
-
-func cloneElo(elo *difficulty.Elo) *difficulty.Elo {
-	if elo == nil {
-		return nil
-	}
-	v := *elo
-	return &v
-}
-
-func SelectModeIDsByIndex(modes []ModeDef, indexes ...int) []ModeID {
-	selected := make([]ModeID, 0, len(indexes))
-	for _, idx := range indexes {
-		if idx < 0 || idx >= len(modes) {
-			continue
+	variants := append([]VariantDef(nil), spec.Variants...)
+	for i := range variants {
+		if variants[i].ID == "" {
+			variants[i].ID = CanonicalVariantID(variants[i].Title)
 		}
-		selected = append(selected, modes[idx].ID)
 	}
-	return selected
+	return Definition{
+		ID:          id,
+		Name:        spec.Name,
+		Description: spec.Description,
+		Aliases:     append([]string(nil), spec.Aliases...),
+		Variants:    variants,
+	}
 }
 
 func NormalizeName(s string) string {
@@ -184,22 +79,4 @@ func CanonicalModeID(title string) ModeID {
 
 func CanonicalVariantID(title string) VariantID {
 	return VariantID(NormalizeName(title))
-}
-
-func (d Definition) HasMode(id ModeID) bool {
-	for _, mode := range d.Modes {
-		if mode.ID == id {
-			return true
-		}
-	}
-	return false
-}
-
-func (d Definition) HasVariant(id VariantID) bool {
-	for _, variant := range d.Variants {
-		if variant.ID == id {
-			return true
-		}
-	}
-	return false
 }

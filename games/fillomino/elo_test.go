@@ -1,6 +1,7 @@
 package fillomino
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -8,8 +9,8 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 6, 6, 0.6)
-	gamer, report, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1)
+	mode := NewMode(6, 6, 0.6)
+	gamer, report, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error")
 	}
@@ -22,12 +23,12 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 6, 6, 0.6)
-	gameA, reportA, err := mode.SpawnElo("same-seed", 1300)
+	mode := NewMode(6, 6, 0.6)
+	gameA, reportA, err := mode.generateElo(context.Background(), "same-seed", 1300)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gameB, reportB, err := mode.SpawnElo("same-seed", 1300)
+	gameB, reportB, err := mode.generateElo(context.Background(), "same-seed", 1300)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +49,8 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloReportPopulated(t *testing.T) {
-	mode := NewMode("Elo", "test", 6, 6, 0.6)
-	_, report, err := mode.SpawnElo("report-seed", 1800)
+	mode := NewMode(6, 6, 0.6)
+	_, report, err := mode.generateElo(context.Background(), "report-seed", 1800)
 	if err != nil {
 		t.Fatal(err)
 	}

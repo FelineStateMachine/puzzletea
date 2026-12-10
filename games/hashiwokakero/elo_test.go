@@ -1,6 +1,7 @@
 package hashiwokakero
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -8,10 +9,10 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 7, 7, 8, 10)
+	mode := NewMode(7, 7, 8, 10)
 
 	for _, elo := range []difficulty.Elo{difficulty.MinElo - 1, difficulty.SoftCapElo + 1} {
-		gamer, report, err := mode.SpawnElo("seed", elo)
+		gamer, report, err := mode.generateElo(context.Background(), "seed", elo)
 		if err == nil {
 			t.Fatalf("SpawnElo(%d) error = nil, want invalid Elo error", elo)
 		}
@@ -25,14 +26,14 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 7, 7, 8, 10)
+	mode := NewMode(7, 7, 8, 10)
 	const target = difficulty.Elo(1700)
 
-	gameA, reportA, err := mode.SpawnElo("same-seed", target)
+	gameA, reportA, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gameB, reportB, err := mode.SpawnElo("same-seed", target)
+	gameB, reportB, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -55,10 +56,10 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode("Elo", "test", 7, 7, 8, 10)
+	mode := NewMode(7, 7, 8, 10)
 	const target = difficulty.Elo(2100)
 
-	gamer, report, err := mode.SpawnElo("report-fields", target)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -105,8 +106,8 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 }
 
 func TestSpawnEloPreservesSelectedDimensions(t *testing.T) {
-	mode := NewMode("Easy 7x7", "7x7 grid with 8-10 islands.", 7, 7, 8, 10)
-	_, report, err := mode.SpawnElo("fixed-size", 2800)
+	mode := NewMode(7, 7, 8, 10)
+	_, report, err := mode.generateElo(context.Background(), "fixed-size", 2800)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -115,19 +116,5 @@ func TestSpawnEloPreservesSelectedDimensions(t *testing.T) {
 	}
 	if got, want := report.Metrics["height"], 7.0; got != want {
 		t.Fatalf("height metric = %.0f, want %.0f", got, want)
-	}
-}
-
-func TestModeDefinitionsIncludePresetElo(t *testing.T) {
-	if len(ModeDefinitions) != len(Modes) {
-		t.Fatalf("ModeDefinitions length = %d, want %d", len(ModeDefinitions), len(Modes))
-	}
-	for i, def := range ModeDefinitions {
-		if def.PresetElo == nil {
-			t.Fatalf("ModeDefinitions[%d].PresetElo is nil", i)
-		}
-		if err := difficulty.ValidateElo(*def.PresetElo); err != nil {
-			t.Fatalf("ModeDefinitions[%d].PresetElo = %d is invalid: %v", i, *def.PresetElo, err)
-		}
 	}
 }

@@ -38,25 +38,26 @@ clue and the clue's value equals the rectangle's area.
 | `Enter` / `Space` | Confirm placement (green preview only) |
 | `Backspace` | Cancel, discard preview |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Max Rect | Description |
-|------|------|----------|-------------|
-| Mini 5x5 | 5x5 | 5 | Gentle introduction |
-| Easy 7x7 | 7x7 | 8 | Straightforward puzzles |
-| Medium 8x8 | 8x8 | 12 | Moderate challenge |
-| Hard 10x10 | 10x10 | 15 | Requires careful planning |
-| Expert 12x12 | 12x12 | 20 | Maximum challenge |
+| Elo | Grid | Max Rect |
+|---|---|---|
+| 0–600 | 5x5 | 5 |
+| 601–1200 | 7x7 | 8 |
+| 1201–1800 | 8x8 | 12 |
+| 1801–2400 | 10x10 | 15 |
+| 2401–3000 | 12x12 | 20 |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1400.
 
 ## Quick Start
 
 ```bash
-puzzletea new shikaku mini-5x5
-puzzletea new shikaku easy-7x7
-puzzletea new shikaku hard-10x10
+puzzletea new shikaku
+puzzletea new shikaku --difficulty 600
+puzzletea new shikaku --difficulty 2400 --with-seed sample-seed
 ```

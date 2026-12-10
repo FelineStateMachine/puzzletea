@@ -26,23 +26,24 @@ The puzzle is solved when all words are found.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Words | Directions | Description |
-|------|------|-------|------------|-------------|
-| Easy | 10x10 | 6 | 3 | Right, Down, DownRight |
-| Medium | 15x15 | 10 | 6 | + DownLeft, Left, Up |
-| Hard | 20x20 | 15 | 8 | All 8 directions |
+| Elo | Grid | Words | Directions |
+|---|---|---|---|
+| 0–1000 | 10x10 | 6 | 3 |
+| 1001–2000 | 15x15 | 10 | 6 |
+| 2001–3000 | 20x20 | 15 | 8 |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1500.
 
 ## Quick Start
 
 ```bash
-puzzletea new word-search easy-10x10
-puzzletea new word-search medium-15x15
-puzzletea new word-search hard-20x20
+puzzletea new word-search
+puzzletea new word-search --difficulty 600
+puzzletea new word-search --difficulty 2400 --with-seed sample-seed
 ```

@@ -13,16 +13,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-var (
-	_ game.EloSpawner            = NurikabeMode{}
-	_ game.CancellableEloSpawner = NurikabeMode{}
-)
-
-func (n NurikabeMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return n.SpawnEloContext(context.Background(), seed, elo)
-}
-
-func (n NurikabeMode) SpawnEloContext(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -170,4 +161,8 @@ func normalizeNurikabeMetric(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

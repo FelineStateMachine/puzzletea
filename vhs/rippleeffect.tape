@@ -19,7 +19,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "catppuccin-mocha" new ripple-effect "Medium 7x7" --with-seed "vhs-ripple-medium"'
+Type './puzzletea --theme "catppuccin-mocha" new ripple-effect --difficulty 1500 --with-seed "vhs-ripple-medium"'
 Sleep 500ms
 Enter
 Sleep 2s

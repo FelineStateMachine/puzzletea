@@ -329,11 +329,10 @@ func TestNew(t *testing.T) {
 	})
 }
 
-// --- Mode.Spawn (P1) ---
+// --- spawnElo (P1) ---
 
-func TestModeSpawn(t *testing.T) {
-	mode := NewMode("Easy", "3x3 grid", 3, 3)
-	g, err := mode.Spawn()
+func TestSpawnElo(t *testing.T) {
+	g, _, err := spawnElo(t.Context(), "spawn", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +349,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		width:     3,
 		height:    2,
 		cursor:    game.Cursor{X: 2, Y: 1},
-		modeTitle: "Medium",
+		modeTitle: "Saved Game",
 		keys:      DefaultKeyMap,
 	}
 
@@ -390,8 +389,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 
 	// ModeTitle.
-	if got.modeTitle != "Medium" {
-		t.Errorf("modeTitle = %q, want %q", got.modeTitle, "Medium")
+	if got.modeTitle != "Saved Game" {
+		t.Errorf("modeTitle = %q, want %q", got.modeTitle, "Saved Game")
 	}
 }
 

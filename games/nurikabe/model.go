@@ -61,7 +61,6 @@ func New(mode NurikabeMode, puzzle Puzzle) (game.Gamer, error) {
 		initialMarks: marks.clone(),
 		cursor:       game.Cursor{X: 0, Y: 0},
 		keys:         DefaultKeyMap,
-		modeTitle:    mode.Title(),
 		dragTarget:   unknownCell,
 	}
 	m.recomputeDerivedState()

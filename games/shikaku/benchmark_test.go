@@ -1,6 +1,7 @@
 package shikaku
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -14,11 +15,11 @@ func skipBenchmarkInShortMode(b *testing.B) {
 
 func benchmarkShikakuModes() []ShikakuMode {
 	return []ShikakuMode{
-		NewMode("Mini 5x5", "benchmark", 5, 5, 5),
-		NewMode("Easy 7x7", "benchmark", 7, 7, 8),
-		NewMode("Medium 8x8", "benchmark", 8, 8, 12),
-		NewMode("Hard 10x10", "benchmark", 10, 10, 15),
-		NewMode("Expert 12x12", "benchmark", 12, 12, 20),
+		NewMode(5, 5, 5),
+		NewMode(7, 7, 8),
+		NewMode(8, 8, 12),
+		NewMode(10, 10, 15),
+		NewMode(12, 12, 20),
 	}
 }
 
@@ -37,7 +38,7 @@ func BenchmarkGeneratePuzzleBySize(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
 	for modeIndex, mode := range benchmarkShikakuModes() {
-		b.Run(mode.Title(), func(b *testing.B) {
+		b.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				var (
@@ -66,7 +67,7 @@ func BenchmarkPartitionGrid(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
 	for modeIndex, mode := range benchmarkShikakuModes() {
-		b.Run(mode.Title(), func(b *testing.B) {
+		b.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				rng := rand.New(rand.NewPCG(uint64(i+1), uint64(modeIndex+100)))

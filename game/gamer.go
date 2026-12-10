@@ -26,16 +26,7 @@ type Gamer interface {
 	Update(msg tea.Msg) (Gamer, tea.Cmd)
 }
 
-// Mode describes a game mode for menu display.
-type Mode interface {
-	Title() string
-	Description() string
-	FilterValue() string
-}
-
-// Spawner creates a new game instance. Implemented by concrete mode types
-// but kept separate from Mode so that Category (which also satisfies Mode)
-// does not need a Spawn method.
+// Spawner creates a new game instance.
 type Spawner interface {
 	Spawn() (Gamer, error)
 }
@@ -45,12 +36,6 @@ type Spawner interface {
 type SeededSpawner interface {
 	Spawner
 	SpawnSeeded(rng *rand.Rand) (Gamer, error)
-}
-
-// CancellableSpawner optionally supports context-aware generation so callers
-// can cancel long-running spawn work.
-type CancellableSpawner interface {
-	SpawnContext(ctx context.Context) (Gamer, error)
 }
 
 // CancellableSeededSpawner optionally supports context-aware deterministic
@@ -71,21 +56,16 @@ type CancellableEloSpawner interface {
 	SpawnEloContext(ctx context.Context, seed string, elo difficulty.Elo) (Gamer, difficulty.Report, error)
 }
 
-// BaseMode provides the common title/description fields and the three
-// Mode-interface methods so that concrete mode structs can embed it
-// instead of duplicating boilerplate.
-type BaseMode struct {
-	title       string
-	description string
+// EloFunc adapts a context-aware generator function to CancellableEloSpawner.
+type EloFunc func(ctx context.Context, seed string, elo difficulty.Elo) (Gamer, difficulty.Report, error)
+
+func (f EloFunc) SpawnElo(seed string, elo difficulty.Elo) (Gamer, difficulty.Report, error) {
+	return f(context.Background(), seed, elo)
 }
 
-func NewBaseMode(title, description string) BaseMode {
-	return BaseMode{title: title, description: description}
+func (f EloFunc) SpawnEloContext(ctx context.Context, seed string, elo difficulty.Elo) (Gamer, difficulty.Report, error) {
+	return f(ctx, seed, elo)
 }
-
-func (b BaseMode) Title() string       { return b.title }
-func (b BaseMode) Description() string { return b.description }
-func (b BaseMode) FilterValue() string { return b.title + " " + b.description }
 
 func AdaptImport[T Gamer](fn func([]byte) (T, error)) func([]byte) (Gamer, error) {
 	return func(data []byte) (Gamer, error) {

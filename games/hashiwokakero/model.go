@@ -34,7 +34,6 @@ func New(mode HashiMode, puzzle Puzzle) game.Gamer {
 		puzzle:       puzzle,
 		cursorIsland: cursorID,
 		keys:         DefaultKeyMap,
-		modeTitle:    mode.Title(),
 	}
 }
 

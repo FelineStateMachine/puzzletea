@@ -53,3 +53,25 @@ func TestScore01(t *testing.T) {
 		}
 	}
 }
+
+func TestBandSplitsRangeEvenly(t *testing.T) {
+	tests := []struct {
+		elo  Elo
+		n    int
+		want int
+	}{
+		{0, 1, 0},
+		{3000, 1, 0},
+		{0, 5, 0},
+		{600, 5, 0},
+		{601, 5, 1},
+		{3000, 5, 4},
+		{-10, 5, 0},
+		{9000, 5, 4},
+	}
+	for _, tt := range tests {
+		if got := Band(tt.elo, tt.n); got != tt.want {
+			t.Fatalf("Band(%d, %d) = %d, want %d", tt.elo, tt.n, got, tt.want)
+		}
+	}
+}

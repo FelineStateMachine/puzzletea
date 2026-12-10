@@ -35,26 +35,27 @@ island for completion.
 | Left drag | Paint sea from the current cell |
 | Right click / drag | Set island cells |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Description |
-|------|------|-------------|
-| Mini | 5x5 | Gentle introduction |
-| Easy | 7x7 | Balanced logic |
-| Medium | 9x9 | Moderate deduction |
-| Hard | 11x11 | Lower clue density |
-| Expert | 12x12 | Sparse clues and longer chains |
+| Elo | Grid |
+|---|---|
+| 0–600 | 5x5 |
+| 601–1200 | 7x7 |
+| 1201–1800 | 9x9 |
+| 1801–2400 | 11x11 |
+| 2401–3000 | 12x12 |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1400.
 
 ## Quick Start
 
 ```bash
-puzzletea new nurikabe mini
-puzzletea new nurikabe medium
-puzzletea new nurikabe expert
-puzzletea new islands easy       # alias
+puzzletea new nurikabe
+puzzletea new nurikabe --difficulty 600
+puzzletea new nurikabe --difficulty 2400 --with-seed sample-seed
+puzzletea new islands --difficulty 1200   # alias
 ```

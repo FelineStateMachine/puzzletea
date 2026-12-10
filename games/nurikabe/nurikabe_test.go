@@ -3,6 +3,7 @@ package nurikabe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -236,7 +237,7 @@ func TestCountSolutions(t *testing.T) {
 // --- Save/load round-trip (P1) ---
 
 func TestSaveLoadRoundTrip(t *testing.T) {
-	mode := NewMode("Mini", "test", 5, 5, 0.25, 5)
+	mode := newBandMode(0, 5, 5, 0.25, 5)
 	p := uniquePuzzleFixture()
 	g, err := New(mode, p)
 	if err != nil {
@@ -294,7 +295,7 @@ func sameColor(left, right color.Color) bool {
 // --- Model input behavior (P1) ---
 
 func TestModelKeyboardUpdate(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -327,7 +328,7 @@ func TestModelKeyboardUpdate(t *testing.T) {
 }
 
 func TestModelMouseDragPaint(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -365,7 +366,7 @@ func TestModelMouseDragPaint(t *testing.T) {
 }
 
 func TestModelMouseClickMovesCursorWithoutPainting(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -397,7 +398,7 @@ func TestModelMouseClickMovesCursorWithoutPainting(t *testing.T) {
 }
 
 func TestModelMouseClickMirrorsKeyboard(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -450,7 +451,7 @@ func TestModelMouseClickMirrorsKeyboard(t *testing.T) {
 }
 
 func TestModelMouseRightClickTogglesIsland(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -482,7 +483,7 @@ func TestModelMouseRightClickTogglesIsland(t *testing.T) {
 }
 
 func TestModelMouseRightDragPaintIsland(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -515,7 +516,7 @@ func TestModelMouseRightDragPaintIsland(t *testing.T) {
 }
 
 func TestModelMouseRightDragClearsIsland(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -552,7 +553,7 @@ func TestModelMouseRightDragClearsIsland(t *testing.T) {
 }
 
 func TestModelMouseLeftDragPaintSeaFromSea(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -587,7 +588,7 @@ func TestModelMouseLeftDragPaintSeaFromSea(t *testing.T) {
 }
 
 func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -614,7 +615,7 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 }
 
 func TestWindowSizeInvalidatesOriginCache(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -638,7 +639,7 @@ func TestWindowSizeInvalidatesOriginCache(t *testing.T) {
 }
 
 func TestResetInvalidatesOriginCache(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -658,7 +659,7 @@ func TestResetInvalidatesOriginCache(t *testing.T) {
 }
 
 func TestSolvedStateTransitionInvalidatesOriginCache(t *testing.T) {
-	mode := NewMode("Mini", "test", 5, 5, 0.3, 5)
+	mode := newBandMode(0, 5, 5, 0.3, 5)
 	p := uniquePuzzleFixture()
 	g, err := New(mode, p)
 	if err != nil {
@@ -679,7 +680,7 @@ func TestSolvedStateTransitionInvalidatesOriginCache(t *testing.T) {
 }
 
 func TestScreenToGridRejectsSeparatorClicks(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -702,7 +703,7 @@ func TestScreenToGridRejectsSeparatorClicks(t *testing.T) {
 }
 
 func TestScreenToGridDragSnapsAcrossSeparator(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 3, 0.3, 5)
+	mode := newBandMode(0, 3, 3, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
 		[]int{2, 0, 0},
 		[]int{0, 0, 0},
@@ -729,7 +730,7 @@ func TestScreenToGridDragSnapsAcrossSeparator(t *testing.T) {
 }
 
 func TestBuildRenderGridStateAssignsIslandZonesAndColors(t *testing.T) {
-	mode := NewMode("Mini", "test", 4, 2, 0.3, 5)
+	mode := newBandMode(0, 4, 2, 0.3, 5)
 	p := Puzzle{Width: 4, Height: 2, Clues: makeClues(
 		[]int{2, 0, 1, 0},
 		[]int{0, 0, 0, 0},
@@ -778,7 +779,7 @@ func TestBuildRenderGridStateAssignsIslandZonesAndColors(t *testing.T) {
 }
 
 func TestGridViewUsesIslandZonesForInteriorBoundaries(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 1, 0.3, 5)
+	mode := newBandMode(0, 3, 1, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 1, Clues: makeClues(
 		[]int{2, 0, 0},
 	)}
@@ -805,7 +806,7 @@ func TestGridViewUsesIslandZonesForInteriorBoundaries(t *testing.T) {
 }
 
 func TestBridgeFillBlendsMixedTerrainBackgrounds(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 1, 0.3, 5)
+	mode := newBandMode(0, 3, 1, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 1, Clues: makeClues(
 		[]int{1, 0, 0},
 	)}
@@ -848,7 +849,7 @@ func TestBridgeFillBlendsMixedTerrainBackgrounds(t *testing.T) {
 }
 
 func TestBridgeFillDefersToZoneFillForUniformIslandBridge(t *testing.T) {
-	mode := NewMode("Mini", "test", 2, 1, 0.3, 5)
+	mode := newBandMode(0, 2, 1, 0.3, 5)
 	p := Puzzle{Width: 2, Height: 1, Clues: makeClues(
 		[]int{2, 0},
 	)}
@@ -880,7 +881,7 @@ func TestBridgeFillDefersToZoneFillForUniformIslandBridge(t *testing.T) {
 }
 
 func TestBridgeFillDoesNotExpandCursorBackground(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 1, 0.3, 5)
+	mode := newBandMode(0, 3, 1, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 1, Clues: makeClues(
 		[]int{1, 0, 0},
 	)}
@@ -909,7 +910,7 @@ func TestBridgeFillDoesNotExpandCursorBackground(t *testing.T) {
 }
 
 func TestResolveCellVisualShowsImplicitIslandWhenSolved(t *testing.T) {
-	mode := NewMode("Mini", "test", 4, 2, 0.3, 5)
+	mode := newBandMode(0, 4, 2, 0.3, 5)
 	p := Puzzle{Width: 4, Height: 2, Clues: makeClues(
 		[]int{2, 0, 1, 0},
 		[]int{0, 0, 0, 0},
@@ -941,7 +942,7 @@ func TestResolveCellVisualShowsImplicitIslandWhenSolved(t *testing.T) {
 }
 
 func TestResolveCellVisualUsesIslandZoneColor(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 2, 0.3, 5)
+	mode := newBandMode(0, 3, 2, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 2, Clues: makeClues(
 		[]int{2, 0, 1},
 		[]int{0, 0, 0},
@@ -969,7 +970,7 @@ func TestResolveCellVisualUsesIslandZoneColor(t *testing.T) {
 
 func TestResolveCellVisualZoneOverrides(t *testing.T) {
 	t.Run("cursor stays cell-local", func(t *testing.T) {
-		mode := NewMode("Mini", "test", 2, 1, 0.3, 5)
+		mode := newBandMode(0, 2, 1, 0.3, 5)
 		p := Puzzle{Width: 2, Height: 1, Clues: makeClues(
 			[]int{2, 0},
 		)}
@@ -993,7 +994,7 @@ func TestResolveCellVisualZoneOverrides(t *testing.T) {
 	})
 
 	t.Run("conflict beats zone color", func(t *testing.T) {
-		mode := NewMode("Mini", "test", 2, 1, 0.3, 5)
+		mode := newBandMode(0, 2, 1, 0.3, 5)
 		p := Puzzle{Width: 2, Height: 1, Clues: makeClues(
 			[]int{1, 0},
 		)}
@@ -1013,7 +1014,7 @@ func TestResolveCellVisualZoneOverrides(t *testing.T) {
 	})
 
 	t.Run("solved beats zone color", func(t *testing.T) {
-		mode := NewMode("Mini", "test", 2, 1, 0.3, 5)
+		mode := newBandMode(0, 2, 1, 0.3, 5)
 		p := Puzzle{Width: 2, Height: 1, Clues: makeClues(
 			[]int{1, 0},
 		)}
@@ -1037,7 +1038,7 @@ func TestResolveCellVisualZoneOverrides(t *testing.T) {
 }
 
 func TestResolveCellVisualCursorUsesCursorMarkers(t *testing.T) {
-	mode := NewMode("Mini", "test", 3, 2, 0.3, 5)
+	mode := newBandMode(0, 3, 2, 0.3, 5)
 	p := Puzzle{Width: 3, Height: 2, Clues: makeClues(
 		[]int{1, 0, 0},
 		[]int{0, 0, 0},
@@ -1068,7 +1069,7 @@ func TestResolveCellVisualCursorUsesCursorMarkers(t *testing.T) {
 }
 
 func TestResolveCellVisualTwoDigitClueKeepsFullLabel(t *testing.T) {
-	mode := NewMode("Mini", "test", 1, 1, 0.3, 12)
+	mode := newBandMode(0, 1, 1, 0.3, 12)
 	p := Puzzle{Width: 1, Height: 1, Clues: makeClues(
 		[]int{12},
 	)}
@@ -1087,7 +1088,7 @@ func TestResolveCellVisualTwoDigitClueKeepsFullLabel(t *testing.T) {
 // --- Seeded generation determinism (P1) ---
 
 func TestGenerateSeededDeterministicConcurrent(t *testing.T) {
-	mode := Modes[0].(NurikabeMode)
+	mode := eloBands[0]
 	rng1 := rand.New(rand.NewPCG(11, 29))
 	rng2 := rand.New(rand.NewPCG(11, 29))
 	rng3 := rand.New(rand.NewPCG(11, 29))
@@ -1120,9 +1121,8 @@ func TestGenerateReturnsWithin10SecondsAllModes(t *testing.T) {
 		t.Skip("skipping slow generator budget test in short mode")
 	}
 
-	for i, item := range Modes {
-		mode := item.(NurikabeMode)
-		t.Run(mode.Title(), func(t *testing.T) {
+	for i, mode := range eloBands {
+		t.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(t *testing.T) {
 			start := time.Now()
 			rng := rand.New(rand.NewPCG(uint64(100+i), uint64(999+i)))
 			_, err := GenerateSeeded(mode, rng)
@@ -1130,14 +1130,14 @@ func TestGenerateReturnsWithin10SecondsAllModes(t *testing.T) {
 				t.Fatalf("GenerateSeeded error: %v", err)
 			}
 			if elapsed := time.Since(start); elapsed > generationHardTimeout+500*time.Millisecond {
-				t.Fatalf("generation exceeded budget for %s: %s", mode.Title(), elapsed)
+				t.Fatalf("generation exceeded budget for %s: %s", fmt.Sprintf("%dx%d", mode.Width, mode.Height), elapsed)
 			}
 		})
 	}
 }
 
 func TestConstructedCandidateValidCompletedBoard(t *testing.T) {
-	mode := Modes[2].(NurikabeMode) // Medium
+	mode := eloBands[2] // 9x9
 	profile := modeIslandProfile(mode)
 	clueTarget := int(float64(mode.Width*mode.Height) * mode.ClueDensity)
 	clueTarget = max(clueTarget, 2)
@@ -1179,9 +1179,8 @@ func TestGenerateSeededReturnsSolvable(t *testing.T) {
 		t.Skip("skipping slow generator solvability test in short mode")
 	}
 
-	for i, item := range Modes {
-		mode := item.(NurikabeMode)
-		t.Run(mode.Title(), func(t *testing.T) {
+	for i, mode := range eloBands {
+		t.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(uint64(500+i), uint64(1200+i)))
 			p, err := GenerateSeeded(mode, rng)
 			if err != nil {
@@ -1195,7 +1194,7 @@ func TestGenerateSeededReturnsSolvable(t *testing.T) {
 			count, _, err := CountSolutionsContext(context.Background(), p, 1, nodeLimit)
 			if err != nil {
 				if errors.Is(err, errNodeLimit) {
-					t.Skipf("solver node cap reached at %d for %s; generation remains solvable-by-construction", nodeLimit, mode.Title())
+					t.Skipf("solver node cap reached at %d for %s; generation remains solvable-by-construction", nodeLimit, fmt.Sprintf("%dx%d", mode.Width, mode.Height))
 				}
 				t.Fatalf("CountSolutionsContext error: %v", err)
 			}
@@ -1211,9 +1210,8 @@ func TestGenerateSeededAvoidsSingletonFlood(t *testing.T) {
 		t.Skip("skipping slow singleton distribution test in short mode")
 	}
 
-	for i, item := range Modes {
-		mode := item.(NurikabeMode)
-		t.Run(mode.Title(), func(t *testing.T) {
+	for i, mode := range eloBands {
+		t.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(uint64(700+i), uint64(1700+i)))
 			p, err := GenerateSeeded(mode, rng)
 			if err != nil {
@@ -1243,7 +1241,7 @@ func TestGenerateSeededAvoidsSingletonFlood(t *testing.T) {
 			if ratio > profile.maxSingletonRatio+0.12 {
 				t.Fatalf(
 					"singleton ratio too high for %s: got %.2f (%d/%d), target <= %.2f",
-					mode.Title(),
+					fmt.Sprintf("%dx%d", mode.Width, mode.Height),
 					ratio,
 					singletons,
 					clueCount,
@@ -1255,13 +1253,12 @@ func TestGenerateSeededAvoidsSingletonFlood(t *testing.T) {
 }
 
 func TestGenerateSeededReturnsUniquePuzzle(t *testing.T) {
-	modes := Modes[:2] // Mini and Easy stay fast in short mode.
+	modes := eloBands[:2] // The two smallest bands stay fast in short mode.
 	if !testing.Short() {
-		modes = Modes
+		modes = eloBands
 	}
-	for i, item := range modes {
-		mode := item.(NurikabeMode)
-		t.Run(mode.Title(), func(t *testing.T) {
+	for i, mode := range modes {
+		t.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(t *testing.T) {
 			for seed := range 3 {
 				rng := rand.New(rand.NewPCG(uint64(2026+i), uint64(219+seed)))
 				p, err := GenerateSeeded(mode, rng)
@@ -1281,7 +1278,7 @@ func TestGenerateSeededReturnsUniquePuzzle(t *testing.T) {
 }
 
 func TestMakeUniqueRepairsAmbiguousCandidate(t *testing.T) {
-	mode := Modes[2].(NurikabeMode) // Medium layouts are usually ambiguous as carved.
+	mode := eloBands[2] // 9x9 layouts are usually ambiguous as carved.
 	clueTarget := int(math.Round(float64(mode.Width*mode.Height) * mode.ClueDensity))
 	candidates := buildRankedCandidates(context.Background(), mode, clueTarget, 120, 2, 3, 5)
 
@@ -1316,7 +1313,7 @@ func TestMakeUniqueRepairsAmbiguousCandidate(t *testing.T) {
 }
 
 func TestGenerateSeededCancellationFast(t *testing.T) {
-	mode := Modes[4].(NurikabeMode) // Expert gives enough work to exercise cancel path.
+	mode := eloBands[4] // 12x12 gives enough work to exercise cancel path.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -1335,7 +1332,7 @@ func TestGenerateSeededCancellationFast(t *testing.T) {
 }
 
 func TestGenerateSeededDeadlineExceededFast(t *testing.T) {
-	mode := Modes[4].(NurikabeMode) // Expert keeps deadline path realistic.
+	mode := eloBands[4] // 12x12 keeps deadline path realistic.
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Nanosecond)
 	defer cancel()
 	time.Sleep(1 * time.Millisecond)
@@ -1355,7 +1352,7 @@ func TestGenerateSeededDeadlineExceededFast(t *testing.T) {
 }
 
 func TestNoGoroutineLeakOnCancel(t *testing.T) {
-	mode := Modes[4].(NurikabeMode)
+	mode := eloBands[4]
 	before := runtime.NumGoroutine()
 
 	for i := range 8 {
@@ -1373,7 +1370,7 @@ func TestNoGoroutineLeakOnCancel(t *testing.T) {
 }
 
 func TestNoGoroutineLeakOnDeadlineTimeout(t *testing.T) {
-	mode := Modes[4].(NurikabeMode)
+	mode := eloBands[4]
 	before := runtime.NumGoroutine()
 
 	for i := range 8 {
@@ -1402,10 +1399,9 @@ func skipBenchmarkInShortMode(b *testing.B) {
 func BenchmarkGenerateSeededModes(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	for i, item := range Modes {
-		mode := item.(NurikabeMode)
+	for i, mode := range eloBands {
 		modeIdx := i
-		b.Run(mode.Title(), func(b *testing.B) {
+		b.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(b *testing.B) {
 			b.ReportAllocs()
 			for n := 0; n < b.N; n++ {
 				seedA := uint64(100 + modeIdx)
@@ -1422,7 +1418,7 @@ func BenchmarkGenerateSeededModes(b *testing.B) {
 func BenchmarkCountSolutions(b *testing.B) {
 	skipBenchmarkInShortMode(b)
 
-	easyMode := Modes[1].(NurikabeMode)
+	easyMode := eloBands[1]
 	easyRNG := rand.New(rand.NewPCG(7001, 9001))
 	easyPuzzle, err := GenerateSeeded(easyMode, easyRNG)
 	if err != nil {

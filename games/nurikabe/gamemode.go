@@ -1,12 +1,8 @@
 package nurikabe
 
 import (
-	"context"
 	_ "embed"
-	"fmt"
-	"math/rand/v2"
 
-	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
 	"github.com/FelineStateMachine/puzzletea/gameentry"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
@@ -16,97 +12,54 @@ import (
 var HelpContent string
 
 type NurikabeMode struct {
-	game.BaseMode
 	Width         int
 	Height        int
 	ClueDensity   float64
 	MaxIslandSize int
+
+	islands islandProfile
+	budget  generationBudget
 }
 
-var (
-	_ game.Mode                     = NurikabeMode{}
-	_ game.Spawner                  = NurikabeMode{}
-	_ game.SeededSpawner            = NurikabeMode{}
-	_ game.CancellableSpawner       = NurikabeMode{}
-	_ game.CancellableSeededSpawner = NurikabeMode{}
-	_ game.EloSpawner               = NurikabeMode{}
-)
-
-func NewMode(title, desc string, width, height int, clueDensity float64, maxIslandSize int) NurikabeMode {
+func NewMode(width, height int, clueDensity float64, maxIslandSize int) NurikabeMode {
 	return NurikabeMode{
-		BaseMode:      game.NewBaseMode(title, desc),
 		Width:         width,
 		Height:        height,
 		ClueDensity:   clueDensity,
 		MaxIslandSize: maxIslandSize,
+		islands:       defaultIslandProfile,
+		budget:        defaultGenerationBudget,
 	}
 }
 
-func (n NurikabeMode) Spawn() (game.Gamer, error) {
-	return n.SpawnContext(context.Background())
+func newBandMode(band, width, height int, clueDensity float64, maxIslandSize int) NurikabeMode {
+	mode := NewMode(width, height, clueDensity, maxIslandSize)
+	mode.islands = bandIslandProfiles[band]
+	mode.budget = bandGenerationBudgets[band]
+	return mode
 }
 
-func (n NurikabeMode) SpawnContext(ctx context.Context) (game.Gamer, error) {
-	p, err := GenerateWithContext(ctx, n)
-	if err != nil {
-		return nil, err
-	}
-	return New(n, p)
-}
-
-func (n NurikabeMode) SpawnSeeded(rng *rand.Rand) (game.Gamer, error) {
-	return n.SpawnSeededContext(context.Background(), rng)
-}
-
-func (n NurikabeMode) SpawnSeededContext(ctx context.Context, rng *rand.Rand) (game.Gamer, error) {
-	if rng == nil {
-		return nil, fmt.Errorf("nil RNG")
-	}
-	p, err := GenerateSeededWithContext(ctx, n, rng)
-	if err != nil {
-		return nil, err
-	}
-	return New(n, p)
-}
-
-var Modes = []game.Mode{
-	NewMode("Mini", "5x5 grid, gentle introduction.", 5, 5, 0.28, 5),
-	NewMode("Easy", "7x7 grid, balanced logic.", 7, 7, 0.24, 7),
-	NewMode("Medium", "9x9 grid, moderate deduction.", 9, 9, 0.20, 9),
-	NewMode("Hard", "11x11 grid, lower clue density.", 11, 11, 0.16, 11),
-	NewMode("Expert", "12x12 grid, sparse clues and long chains.", 12, 12, 0.14, 12),
-}
-
-var ModeDefinitions = nurikabeModeDefinitions(Modes)
-
-func nurikabeModeDefinitions(modes []game.Mode) []puzzle.ModeDef {
-	defs := gameentry.BuildModeDefs(modes)
-	presets := []difficulty.Elo{300, 800, 1400, 2100, 2700}
-	for i, mode := range modes {
-		if i >= len(defs) || i >= len(presets) {
-			break
-		}
-		if _, ok := mode.(game.EloSpawner); !ok {
-			continue
-		}
-		elo := presets[i]
-		defs[i].PresetElo = &elo
-	}
-	return defs
+// eloBands holds generator parameters for equal-width Elo bands, easiest
+// first. spawnElo picks the band for the target Elo, then tunes it.
+var eloBands = []NurikabeMode{
+	newBandMode(0, 5, 5, 0.28, 5),
+	newBandMode(1, 7, 7, 0.24, 7),
+	newBandMode(2, 9, 9, 0.20, 9),
+	newBandMode(3, 11, 11, 0.16, 11),
+	newBandMode(4, 12, 12, 0.14, 12),
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{
-	Name:         "Nurikabe",
-	Description:  "Split the land while keeping one connected sea.",
-	Aliases:      []string{"islands", "sea"},
-	Modes:        ModeDefinitions,
-	DailyModeIDs: puzzle.SelectModeIDsByIndex(ModeDefinitions, 1, 2),
+	Name:        "Nurikabe",
+	Description: "Split the land while keeping one connected sea.",
+	Aliases:     []string{"islands", "sea"},
 })
 
 var Entry = gameentry.NewEntry(gameentry.EntrySpec{
 	Definition: Definition,
 	Help:       HelpContent,
 	Import:     game.AdaptImport(ImportModel),
-	Modes:      Modes,
+	DefaultElo: 1400,
+	Elo:        game.EloFunc(spawnElo),
 	Print:      PDFPrintAdapter,
 })

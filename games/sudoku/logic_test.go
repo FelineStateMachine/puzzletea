@@ -56,9 +56,9 @@ func TestLogicSolverIsSound(t *testing.T) {
 	}
 	used := [techCount]int{}
 	for _, elo := range []difficulty.Elo{1800, 2400, 3000} {
-		mode := sudokuModeForElo(NewMode("Elo", "test", 32), elo)
+		givens := providedCountForElo(elo)
 		for i := range seeds {
-			provided := GenerateProvidedCellsSeeded(mode, sudokuEloRNG(fmt.Sprint("sound", i), elo))
+			provided := GenerateProvidedCellsSeeded(givens, sudokuEloRNG(fmt.Sprint("sound", i), elo))
 			g := newGrid(provided)
 			grade, state := solveLogic(&g, techCount-1)
 			if !grade.Solved {
@@ -87,19 +87,18 @@ func TestGeneratorRespectsTechniqueCeiling(t *testing.T) {
 	if testing.Short() {
 		seeds = 2
 	}
-	for _, m := range Modes {
-		mode := m.(SudokuMode)
-		ceiling := techniqueCeiling(mode.ProvidedCount)
+	for _, givens := range benchmarkGivens() {
+		ceiling := techniqueCeiling(givens)
 		if ceiling >= techCount {
 			continue
 		}
 		for i := range seeds {
-			provided := GenerateProvidedCellsSeeded(mode, sudokuEloRNG(fmt.Sprint("ceiling", i), 0))
+			provided := GenerateProvidedCellsSeeded(givens, sudokuEloRNG(fmt.Sprint("ceiling", i), 0))
 			g := newGrid(provided)
 			grade := gradeLogic(&g)
 			if !grade.Solved || grade.Hardest > ceiling {
-				t.Fatalf("%s seed %d: solved=%v hardest=%d, want solved within %s",
-					mode.Title(), i, grade.Solved, grade.Hardest, techniqueNames[ceiling])
+				t.Fatalf("%d givens seed %d: solved=%v hardest=%d, want solved within %s",
+					givens, i, grade.Solved, grade.Hardest, techniqueNames[ceiling])
 			}
 		}
 	}

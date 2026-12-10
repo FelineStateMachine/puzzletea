@@ -1,6 +1,7 @@
 package sudokurgb
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -50,13 +51,12 @@ func TestCountSolutionsRejectsOverQuotaState(t *testing.T) {
 	}
 }
 
-func TestGenerateProvidedCellsSeededMatchesModeTargets(t *testing.T) {
-	for i, item := range Modes {
-		mode := item.(SudokuRGBMode)
-		t.Run(mode.Title(), func(t *testing.T) {
+func TestGenerateProvidedCellsSeededMatchesTargets(t *testing.T) {
+	for i, givens := range []int{60, 54, 48, 42, 36} {
+		t.Run(fmt.Sprintf("%d givens", givens), func(t *testing.T) {
 			rng := rand.New(rand.NewPCG(uint64(i+1), uint64(i+101)))
-			cells := GenerateProvidedCellsSeeded(mode, rng)
-			if got, want := len(cells), mode.ProvidedCount; got != want {
+			cells := GenerateProvidedCellsSeeded(givens, rng)
+			if got, want := len(cells), givens; got != want {
 				t.Fatalf("provided count = %d, want %d", got, want)
 			}
 
@@ -162,7 +162,7 @@ func TestSaveRoundTrip(t *testing.T) {
 		providedGrid: buildProvidedGrid([]cell{{x: 0, y: 0, v: 1}}),
 		analysis:     analyzeGrid(g),
 		keys:         DefaultKeyMap,
-		modeTitle:    "Easy",
+		modeTitle:    "Saved Game",
 	}
 
 	save, err := saveModel.GetSave()
@@ -177,7 +177,7 @@ func TestSaveRoundTrip(t *testing.T) {
 	if loaded.grid[0][0].v != 1 || loaded.grid[1][1].v != 3 {
 		t.Fatalf("loaded grid values = (%d,%d), want (1,3)", loaded.grid[0][0].v, loaded.grid[1][1].v)
 	}
-	if loaded.modeTitle != "Easy" {
+	if loaded.modeTitle != "Saved Game" {
 		t.Fatalf("mode title = %q, want Easy", loaded.modeTitle)
 	}
 }

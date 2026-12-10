@@ -19,7 +19,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "Monokai Pro" new nonogram epic --with-seed "vhs-nonogram-epic"'
+Type './puzzletea --theme "Monokai Pro" new nonogram --difficulty 2600 --with-seed "vhs-nonogram-epic"'
 Sleep 500ms
 Enter
 Sleep 2s

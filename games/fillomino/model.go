@@ -44,7 +44,6 @@ func New(mode Mode, puzzle Puzzle) (game.Gamer, error) {
 		provided:     newProvidedMask(puzzle.Givens),
 		cursor:       game.Cursor{},
 		keys:         DefaultKeyMap,
-		modeTitle:    mode.Title(),
 		maxCellValue: mode.MaxRegion,
 	}
 	m.recompute()

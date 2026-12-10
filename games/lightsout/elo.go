@@ -1,6 +1,7 @@
 package lightsout
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"math"
@@ -11,14 +12,12 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-var _ game.EloSpawner = Mode{}
-
 type eloSpec struct {
 	width  int
 	height int
 }
 
-func (m Mode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -179,4 +178,8 @@ func eloDistance(a, b difficulty.Elo) difficulty.Elo {
 		return a - b
 	}
 	return b - a
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

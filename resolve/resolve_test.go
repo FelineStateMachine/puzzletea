@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/FelineStateMachine/puzzletea/game"
-	"github.com/FelineStateMachine/puzzletea/games/lightsout"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
 )
@@ -33,90 +31,30 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
-func TestModeEntry(t *testing.T) {
-	sudokuEntry, ok := registry.Resolve("Sudoku")
-	if !ok {
-		t.Fatal("missing sudoku entry")
-	}
-
-	t.Run("empty name returns default (first) mode", func(t *testing.T) {
-		mode, err := ModeEntry(sudokuEntry, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if mode.Spawner == nil || mode.Definition.Title != "Beginner" {
-			t.Fatalf("default mode = (%v, %q), want Beginner", mode.Spawner != nil, mode.Definition.Title)
-		}
-	})
-
-	t.Run("case insensitive match", func(t *testing.T) {
-		mode, err := ModeEntry(sudokuEntry, "easy")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if mode.Definition.Title != "Easy" {
-			t.Fatalf("title = %q, want Easy", mode.Definition.Title)
-		}
-	})
-
-	t.Run("unknown mode", func(t *testing.T) {
-		_, err := ModeEntry(sudokuEntry, "impossible")
-		if err == nil || !strings.Contains(err.Error(), "unknown mode") {
-			t.Fatalf("error = %v, want unknown mode", err)
-		}
-	})
-
-	t.Run("empty modes list", func(t *testing.T) {
-		emptyEntry := registry.Entry{
-			Definition: puzzle.Definition{Name: "Empty"},
-		}
-		_, err := ModeEntry(emptyEntry, "any")
-		if err == nil || !strings.Contains(err.Error(), "no available modes") {
-			t.Fatalf("error = %v, want no available modes", err)
-		}
-	})
-}
-
-func TestModeNames(t *testing.T) {
-	entry, ok := registry.Resolve("Lights Out")
-	if !ok {
-		t.Fatal("missing lights out entry")
-	}
-	names := ModeNames(entry)
-	expected := []string{"Easy", "Medium", "Hard", "Extreme"}
-	if len(names) != len(expected) {
-		t.Fatalf("len(ModeNames) = %d, want %d", len(names), len(expected))
-	}
-	for i, want := range expected {
-		if names[i] != want {
-			t.Fatalf("mode[%d] = %q, want %q", i, names[i], want)
-		}
-	}
-}
-
-func TestVariantEntryResolvesVariantsAndLegacyAliases(t *testing.T) {
+func TestVariantEntry(t *testing.T) {
 	entry, ok := registry.Resolve("Sudoku")
 	if !ok {
 		t.Fatal("missing sudoku entry")
 	}
 
-	variant, err := VariantEntry(entry, "sudoku")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if variant.Variant.Definition.Title != "Sudoku" || variant.ExplicitElo != nil {
-		t.Fatalf("variant selection = %#v, want Sudoku without explicit Elo", variant)
+	for _, name := range []string{"", "sudoku", "SUDOKU"} {
+		variant, err := VariantEntry(entry, name)
+		if err != nil {
+			t.Fatalf("VariantEntry(%q) error: %v", name, err)
+		}
+		if variant.Definition.Title != "Sudoku" {
+			t.Fatalf("VariantEntry(%q) = %q, want Sudoku", name, variant.Definition.Title)
+		}
 	}
 
-	legacy, err := VariantEntry(entry, "easy")
-	if err != nil {
-		t.Fatal(err)
+	_, err := VariantEntry(entry, "easy")
+	if err == nil || !strings.Contains(err.Error(), "--difficulty") {
+		t.Fatalf("VariantEntry(easy) error = %v, want hint about --difficulty", err)
 	}
-	if legacy.Variant.Definition.Title != "Sudoku" {
-		t.Fatalf("legacy variant = %q, want Sudoku", legacy.Variant.Definition.Title)
-	}
-	if legacy.ExplicitElo == nil || *legacy.ExplicitElo != 600 {
-		t.Fatalf("legacy explicit Elo = %v, want 600", legacy.ExplicitElo)
+
+	_, err = VariantEntry(registry.Entry{Definition: puzzle.Definition{Name: "Empty"}}, "")
+	if err == nil || !strings.Contains(err.Error(), "no available variants") {
+		t.Fatalf("error = %v, want no available variants", err)
 	}
 }
 
@@ -178,7 +116,7 @@ func TestSeededModeStableOnEntryChange(t *testing.T) {
 		},
 		Variants: []registry.VariantEntry{{
 			Definition: puzzle.VariantDef{ID: puzzle.CanonicalVariantID("Synthetic"), Title: "Synthetic"},
-			Seeded:     lightsout.Modes[0].(game.SeededSpawner),
+			Seeded:     testEntries[0].Variants[0].Seeded,
 		}},
 	})
 

@@ -1,13 +1,14 @@
 package shikaku
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
 
 func TestPartitionGridCoverageBySize(t *testing.T) {
 	for modeIndex, mode := range benchmarkShikakuModes() {
-		t.Run(mode.Title(), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(t *testing.T) {
 			grid := makeUncoveredGenerationGrid(mode.Width, mode.Height)
 			partitions := make([]genRect, 0, mode.Width*mode.Height/2)
 
@@ -75,7 +76,7 @@ func TestPartitionGridCoverageBySize(t *testing.T) {
 
 func TestGeneratePuzzleClueInvariantsBySize(t *testing.T) {
 	for modeIndex, mode := range benchmarkShikakuModes() {
-		t.Run(mode.Title(), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%dx%d", mode.Width, mode.Height), func(t *testing.T) {
 			puzzle, err := GeneratePuzzleSeeded(
 				mode.Width,
 				mode.Height,
@@ -141,7 +142,7 @@ func TestGeneratedPuzzlesHaveUniqueSolution(t *testing.T) {
 				t.Fatal(err)
 			}
 			if n, _ := countShikakuSolutionsWithEloStats(p, 2); n != 1 {
-				t.Fatalf("%s seed %d: %d solutions, want 1", mode.Title(), seed, n)
+				t.Fatalf("%s seed %d: %d solutions, want 1", fmt.Sprintf("%dx%d", mode.Width, mode.Height), seed, n)
 			}
 		}
 	}

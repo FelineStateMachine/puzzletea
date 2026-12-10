@@ -489,7 +489,7 @@ func splitLines(s string) []string {
 // --- GenerateProvidedCells (P2) ---
 
 func TestGenerateProvidedCells(t *testing.T) {
-	mode := NewMode("Test", "test", 30)
+	mode := 30
 
 	t.Run("produces solvable puzzle", func(t *testing.T) {
 		cells := GenerateProvidedCells(mode)
@@ -503,8 +503,8 @@ func TestGenerateProvidedCells(t *testing.T) {
 	t.Run("approximate count", func(t *testing.T) {
 		cells := GenerateProvidedCells(mode)
 		// May be slightly higher than target if removal would break uniqueness.
-		if len(cells) < mode.ProvidedCount {
-			t.Errorf("len(cells) = %d, want >= %d", len(cells), mode.ProvidedCount)
+		if len(cells) < mode {
+			t.Errorf("len(cells) = %d, want >= %d", len(cells), mode)
 		}
 	})
 
@@ -551,7 +551,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 			providedGrid: buildProvidedGrid(provided),
 			keys:         DefaultKeyMap,
 			cursor:       game.Cursor{X: 2, Y: 3},
-			modeTitle:    "Hard",
+			modeTitle:    "Saved Game",
 		}
 
 		data, err := m.GetSave()

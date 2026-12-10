@@ -2,6 +2,7 @@ package spellpuzzle
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -112,14 +113,14 @@ func TestSpellPuzzleJSONLHydratesPrintPayload(t *testing.T) {
 			Generated:     "2026-03-10T10:00:00Z",
 			Version:       "v-test",
 			Category:      "Spell Puzzle",
-			ModeSelection: "Beginner",
+			ModeSelection: "Spell Puzzle",
 			Count:         1,
 		},
 		Puzzle: pdfexport.JSONLPuzzle{
 			Index: 1,
 			Name:  "print-bank",
 			Game:  "Spell Puzzle",
-			Mode:  "Beginner",
+			Mode:  "Spell Puzzle",
 			Save: json.RawMessage(`{
 				"mode_title":"print-bank",
 				"bank":"PATACN",
@@ -156,16 +157,15 @@ func TestSpellPuzzleJSONLHydratesPrintPayload(t *testing.T) {
 func TestSpellPuzzlePDFRenderSmokeForAllModes(t *testing.T) {
 	pdfexport.RegisterPrintAdapter(PDFPrintAdapter)
 
-	puzzles := make([]pdfexport.Puzzle, 0, len(Modes))
-	for i, item := range Modes {
-		mode := item.(SpellPuzzleMode)
+	puzzles := make([]pdfexport.Puzzle, 0, len(eloBands))
+	for i, mode := range eloBands {
 		generated, err := GeneratePuzzleSeeded(mode, newTestRNG(uint64(100+i)))
 		if err != nil {
-			t.Fatalf("%s: %v", mode.Title(), err)
+			t.Fatalf("%s: %v", fmt.Sprintf("%d letters", mode.BankSize), err)
 		}
 
 		saveData, err := json.Marshal(Save{
-			ModeTitle:  mode.Title(),
+			ModeTitle:  fmt.Sprintf("%d letters", mode.BankSize),
 			Bank:       generated.Bank,
 			Placements: generated.Placements,
 		})
@@ -175,13 +175,13 @@ func TestSpellPuzzlePDFRenderSmokeForAllModes(t *testing.T) {
 
 		payload, err := printAdapter{}.BuildPDFPayload(saveData)
 		if err != nil {
-			t.Fatalf("%s payload: %v", mode.Title(), err)
+			t.Fatalf("%s payload: %v", fmt.Sprintf("%d letters", mode.BankSize), err)
 		}
 		puzzles = append(puzzles, pdfexport.Puzzle{
 			Category:        "Spell Puzzle",
-			Name:            mode.Title(),
+			Name:            fmt.Sprintf("%d letters", mode.BankSize),
 			Index:           i + 1,
-			ModeSelection:   mode.Title(),
+			ModeSelection:   fmt.Sprintf("%d letters", mode.BankSize),
 			PrintPayload:    payload,
 			DifficultyScore: 0.5,
 		})

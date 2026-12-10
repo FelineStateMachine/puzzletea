@@ -1,7 +1,9 @@
 package spellpuzzle
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -42,7 +44,7 @@ func TestNewPuzzleStartsWithoutBankCursor(t *testing.T) {
 }
 
 func TestGeneratePuzzleSeededDeterministic(t *testing.T) {
-	mode := NewMode("Easy", "", 7, 6, 4)
+	mode := NewMode(7, 6, 4)
 	rngA := newTestRNG(12)
 	rngB := newTestRNG(12)
 
@@ -69,21 +71,21 @@ func TestGeneratePuzzleSeededDeterministic(t *testing.T) {
 }
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Easy", "", 7, 6, 4)
+	mode := NewMode(7, 6, 4)
 
-	if _, _, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1); err == nil {
+	if _, _, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1); err == nil {
 		t.Fatal("SpawnElo returned nil error for invalid Elo")
 	}
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Easy", "", 7, 6, 4)
+	mode := NewMode(7, 6, 4)
 
-	gameA, reportA, err := mode.SpawnElo("same-seed", 1200)
+	gameA, reportA, err := mode.generateElo(context.Background(), "same-seed", 1200)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gameB, reportB, err := mode.SpawnElo("same-seed", 1200)
+	gameB, reportB, err := mode.generateElo(context.Background(), "same-seed", 1200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +108,8 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloReportPopulated(t *testing.T) {
-	mode := NewMode("Easy", "", 7, 6, 4)
-	_, report, err := mode.SpawnElo("report-seed", 1800)
+	mode := NewMode(7, 6, 4)
+	_, report, err := mode.generateElo(context.Background(), "report-seed", 1800)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,41 +146,41 @@ func TestSpawnEloReportPopulated(t *testing.T) {
 
 func TestGeneratedWordsRespectBankAndBonusMinimum(t *testing.T) {
 	modes := []SpellPuzzleMode{
-		NewMode("Beginner", "", 6, 4, 3),
-		NewMode("Easy", "", 7, 6, 4),
-		NewMode("Medium", "", 8, 8, 6),
-		NewMode("Hard", "", 9, 9, 8),
+		NewMode(6, 4, 3),
+		NewMode(7, 6, 4),
+		NewMode(8, 8, 6),
+		NewMode(9, 9, 8),
 	}
 
 	for _, mode := range modes {
 		rng := newTestRNG(uint64(mode.BankSize * 11))
 		puzzle, err := GeneratePuzzleSeeded(mode, rng)
 		if err != nil {
-			t.Fatalf("%s: %v", mode.Title(), err)
+			t.Fatalf("%s: %v", fmt.Sprintf("%d letters", mode.BankSize), err)
 		}
 		if len(puzzle.Placements) != mode.BoardWordCount {
-			t.Fatalf("%s placement count = %d, want %d", mode.Title(), len(puzzle.Placements), mode.BoardWordCount)
+			t.Fatalf("%s placement count = %d, want %d", fmt.Sprintf("%d letters", mode.BankSize), len(puzzle.Placements), mode.BoardWordCount)
 		}
 		seenPlacements := make(map[WordPlacement]struct{}, len(puzzle.Placements))
 		for _, placement := range puzzle.Placements {
 			if _, ok := seenPlacements[placement]; ok {
-				t.Fatalf("%s contains duplicate placement %+v", mode.Title(), placement)
+				t.Fatalf("%s contains duplicate placement %+v", fmt.Sprintf("%d letters", mode.BankSize), placement)
 			}
 			seenPlacements[placement] = struct{}{}
 		}
 		if len(puzzle.BonusWords) < mode.MinBonusWords {
-			t.Fatalf("%s bonus count = %d, want at least %d", mode.Title(), len(puzzle.BonusWords), mode.MinBonusWords)
+			t.Fatalf("%s bonus count = %d, want at least %d", fmt.Sprintf("%d letters", mode.BankSize), len(puzzle.BonusWords), mode.MinBonusWords)
 		}
 		for _, placement := range puzzle.Placements {
 			if !canSpellWord(placement.Text, countLetters(puzzle.Bank)) {
-				t.Fatalf("%s placement %q cannot be spelled from bank %q", mode.Title(), placement.Text, puzzle.Bank)
+				t.Fatalf("%s placement %q cannot be spelled from bank %q", fmt.Sprintf("%d letters", mode.BankSize), placement.Text, puzzle.Bank)
 			}
 		}
 	}
 }
 
 func TestGeneratedBankIsScrambledAwayFromPlacedWords(t *testing.T) {
-	mode := NewMode("Easy", "", 7, 6, 4)
+	mode := NewMode(7, 6, 4)
 	puzzle, err := GeneratePuzzleSeeded(mode, newTestRNG(21))
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +197,7 @@ func TestGeneratedBankIsScrambledAwayFromPlacedWords(t *testing.T) {
 }
 
 func TestGeneratedCrosswordIsConnectedAndIntersecting(t *testing.T) {
-	mode := NewMode("Medium", "", 8, 8, 6)
+	mode := NewMode(8, 8, 6)
 	puzzle, err := GeneratePuzzleSeeded(mode, newTestRNG(99))
 	if err != nil {
 		t.Fatal(err)
