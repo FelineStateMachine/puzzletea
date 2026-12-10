@@ -24,10 +24,11 @@ func NewMode(size int, prefilled float64) TakuzuMode {
 }
 
 // eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
+// first. spawnElo picks the band for the target Elo, then thins clues from
+// the band's Prefilled density as the target rises through the band.
 var eloBands = []TakuzuMode{
 	NewMode(6, 0.50),
-	NewMode(6, 0.40),
+	NewMode(8, 0.44),
 	NewMode(8, 0.40),
 	NewMode(10, 0.38),
 	NewMode(10, 0.32),

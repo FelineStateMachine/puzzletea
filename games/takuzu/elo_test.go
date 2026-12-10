@@ -102,16 +102,16 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	}
 
 	requiredMetrics := map[string]float64{
-		"size":             1,
-		"cells":            1,
-		"clue_count":       1,
-		"empty_count":      1,
-		"clue_density":     0,
-		"target_prefilled": 0,
-		"solution_count":   1,
-		"solver_nodes":     1,
-		"branches":         0,
-		"max_depth":        0,
+		"size":              1,
+		"cells":             1,
+		"clue_count":        1,
+		"empty_count":       1,
+		"clue_density":      0,
+		"target_prefilled":  0,
+		"solution_count":    1,
+		"logic_solved":      0,
+		"hardest_technique": -1,
+		"logic_effort":      0,
 	}
 	for key, min := range requiredMetrics {
 		got, ok := report.Metrics[key]
