@@ -19,7 +19,14 @@ type lineSolver struct {
 	size     int
 	full     uint16
 	patterns []uint16
-	cache    map[uint32]lineInfo
+	cache    map[uint64]lineInfo
+
+	// Optional pair constraints between neighbors in a line. Bit i of
+	// rowSame[y] requires cells i and i+1 of row y to be equal; rowDiff
+	// requires them to differ. colSame and colDiff do the same down a
+	// column. Plain Takuzu leaves them zero.
+	rowSame, rowDiff [maxSolverSize]uint16
+	colSame, colDiff [maxSolverSize]uint16
 }
 
 // lineInfo summarizes the valid patterns compatible with a partial line.
@@ -44,7 +51,7 @@ func newLineSolver(size int) *lineSolver {
 		size:     size,
 		full:     uint16(1<<size - 1),
 		patterns: validLinePatterns(size),
-		cache:    make(map[uint32]lineInfo),
+		cache:    make(map[uint64]lineInfo),
 	}
 }
 
@@ -91,8 +98,8 @@ func (s *lineSolver) stateFromGrid(g grid) (solverState, bool) {
 	return st, true
 }
 
-func (s *lineSolver) info(one, zero uint16) lineInfo {
-	key := uint32(one)<<16 | uint32(zero)
+func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
+	key := uint64(one)<<48 | uint64(zero)<<32 | uint64(same)<<16 | uint64(diff)
 	if info, ok := s.cache[key]; ok {
 		return info
 	}
@@ -101,6 +108,11 @@ func (s *lineSolver) info(one, zero uint16) lineInfo {
 	count := 0
 	for _, p := range s.patterns {
 		if p&one != one || p&zero != 0 {
+			continue
+		}
+		// Bit i of changes is set when cells i and i+1 differ.
+		changes := p ^ p>>1
+		if changes&same != 0 || ^changes&diff != 0 {
 			continue
 		}
 		and &= p
@@ -118,6 +130,14 @@ func (s *lineSolver) info(one, zero uint16) lineInfo {
 	return info
 }
 
+func (s *lineSolver) rowInfo(st *solverState, y int) lineInfo {
+	return s.info(st.rowOne[y], st.rowZero[y], s.rowSame[y], s.rowDiff[y])
+}
+
+func (s *lineSolver) colInfo(st *solverState, x int) lineInfo {
+	return s.info(st.colOne[x], st.colZero[x], s.colSame[x], s.colDiff[x])
+}
+
 // propagate applies forced cells until a fixpoint. It returns false on a
 // contradiction: a line with no compatible pattern, or two equal complete
 // rows or columns.
@@ -125,7 +145,7 @@ func (s *lineSolver) propagate(st *solverState) bool {
 	for changed := true; changed; {
 		changed = false
 		for y := range s.size {
-			info := s.info(st.rowOne[y], st.rowZero[y])
+			info := s.rowInfo(st, y)
 			if info.count == 0 {
 				return false
 			}
@@ -143,7 +163,7 @@ func (s *lineSolver) propagate(st *solverState) bool {
 			}
 		}
 		for x := range s.size {
-			info := s.info(st.colOne[x], st.colZero[x])
+			info := s.colInfo(st, x)
 			if info.count == 0 {
 				return false
 			}
@@ -192,7 +212,7 @@ func (s *lineSolver) count(st solverState, limit int) int {
 		if st.rowOne[y]|st.rowZero[y] == s.full {
 			continue
 		}
-		info := s.info(st.rowOne[y], st.rowZero[y])
+		info := s.rowInfo(&st, y)
 		if bestLine < 0 || info.count < bestCount {
 			bestLine, bestCount, bestIsRow = y, info.count, true
 		}
@@ -201,7 +221,7 @@ func (s *lineSolver) count(st solverState, limit int) int {
 		if st.colOne[x]|st.colZero[x] == s.full {
 			continue
 		}
-		info := s.info(st.colOne[x], st.colZero[x])
+		info := s.colInfo(&st, x)
 		if bestLine < 0 || info.count < bestCount {
 			bestLine, bestCount, bestIsRow = x, info.count, false
 		}
@@ -247,4 +267,45 @@ func (s *lineSolver) countGrid(g grid, limit int) int {
 		return 0
 	}
 	return s.count(st, limit)
+}
+
+// PairSolver counts Takuzu solutions with extra equal and different
+// constraints between neighboring cells, using the line-pattern solver.
+// Reuse one solver for many counts on grids of the same size: it caches
+// line results. It is not safe for concurrent use.
+type PairSolver struct {
+	s *lineSolver
+}
+
+func NewPairSolver(size int) *PairSolver {
+	return &PairSolver{s: newLineSolver(size)}
+}
+
+// SetPair sets the constraint between (x, y) and its right neighbor when
+// horizontal, or its lower neighbor otherwise: equal, different, or none
+// when both are false.
+func (p *PairSolver) SetPair(horizontal bool, x, y int, equal, different bool) {
+	s := p.s
+	if horizontal {
+		bit := uint16(1) << x
+		s.rowSame[y] = s.rowSame[y]&^bit | boolMask(equal, bit)
+		s.rowDiff[y] = s.rowDiff[y]&^bit | boolMask(different, bit)
+		return
+	}
+	bit := uint16(1) << y
+	s.colSame[x] = s.colSame[x]&^bit | boolMask(equal, bit)
+	s.colDiff[x] = s.colDiff[x]&^bit | boolMask(different, bit)
+}
+
+// Count returns the number of solutions of g, up to limit, that satisfy the
+// Takuzu rules and every pair constraint. g is not modified.
+func (p *PairSolver) Count(g [][]rune, limit int) int {
+	return p.s.countGrid(grid(g), limit)
+}
+
+func boolMask(on bool, bit uint16) uint16 {
+	if on {
+		return bit
+	}
+	return 0
 }
