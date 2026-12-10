@@ -80,12 +80,15 @@ func TestParseStream(t *testing.T) {
 	stream := `{"type":"system","subtype":"init"}
 {"type":"assistant","message":{"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Bash","input":{"command":"just fmt"}}]}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"x"}}]}}
-{"type":"result","result":"export/builtinprint","num_turns":3,"total_cost_usd":0.12,"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":5}}
+{"type":"result","result":"export/builtinprint","permission_denials":[{"tool_name":"Write"}],"num_turns":3,"total_cost_usd":0.12,"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":5}}
 `
 	var r Result
 	parseStream([]byte(stream), &r)
 	if len(r.Commands) != 1 || r.Commands[0] != "just fmt" {
 		t.Fatalf("commands = %v", r.Commands)
+	}
+	if r.Denials != 1 {
+		t.Fatalf("denials = %d, want 1", r.Denials)
 	}
 	if r.Answer != "export/builtinprint" || r.Turns != 3 || r.CostUSD != 0.12 || r.InTokens != 100 || r.OutTokens != 5 {
 		t.Fatalf("result = %+v", r)
@@ -139,12 +142,13 @@ func TestGraders(t *testing.T) {
 		"locate": nil,
 		"refactor": func(dir string) error {
 			// gofmt -r rewrites plain calls IsSolved(x) but not method calls m.IsSolved().
-			cmd := exec.Command("sh", "-c", `gofmt -w -r 'IsSolved(a) -> allLightsOff(a)' . && sed -i 's/^func IsSolved(/func allLightsOff(/' generator.go`)
-			cmd.Dir = filepath.Join(dir, "games/lightsout")
+			pkg := filepath.Join(dir, "games/lightsout")
+			cmd := exec.Command("gofmt", "-w", "-r", "IsSolved(a) -> allLightsOff(a)", ".")
+			cmd.Dir = pkg
 			if out, err := cmd.CombinedOutput(); err != nil {
 				return fmt.Errorf("%v: %s", err, out)
 			}
-			return nil
+			return replaceOnce(filepath.Join(pkg, "generator.go"), "func IsSolved(", "func allLightsOff(")
 		},
 	}
 	for _, task := range tasks() {

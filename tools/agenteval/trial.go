@@ -33,6 +33,7 @@ type Result struct {
 	DiffLines  int      `json:"diff_lines"`
 	Commands   []string `json:"commands"`
 	Answer     string   `json:"answer"`
+	Denials    int      `json:"permission_denials"`
 	Error      string   `json:"error,omitempty"`
 }
 
@@ -96,6 +97,13 @@ func runTrial(ctx context.Context, cfg trialConfig, v Variant, t Task, rep int) 
 	parseStream(stdout.Bytes(), &res)
 	if runErr != nil && res.Answer == "" {
 		res.Error = fmt.Sprintf("claude: %v: %s", runErr, tail(stderr.String()))
+		return res
+	}
+	if res.Denials > 0 {
+		// A refused tool call means the environment, not the variant, decided
+		// the outcome. Common cause: running under a parent Claude Code session
+		// whose env forces a permission mode on child processes.
+		res.Error = fmt.Sprintf("%d permission denials; bypass mode is not in effect", res.Denials)
 		return res
 	}
 	scoreCommands(&res)
@@ -167,9 +175,10 @@ func parseStream(out []byte, res *Result) {
 					} `json:"input"`
 				} `json:"content"`
 			} `json:"message"`
-			Result   string  `json:"result"`
-			NumTurns int     `json:"num_turns"`
-			Cost     float64 `json:"total_cost_usd"`
+			Result   string            `json:"result"`
+			Denials  []json.RawMessage `json:"permission_denials"`
+			NumTurns int               `json:"num_turns"`
+			Cost     float64           `json:"total_cost_usd"`
 			Usage    struct {
 				In         int `json:"input_tokens"`
 				CacheRead  int `json:"cache_read_input_tokens"`
@@ -193,6 +202,7 @@ func parseStream(out []byte, res *Result) {
 			res.CostUSD = ev.Cost
 			res.InTokens = ev.Usage.In + ev.Usage.CacheRead + ev.Usage.CacheWrite
 			res.OutTokens = ev.Usage.Out
+			res.Denials = len(ev.Denials)
 		}
 	}
 }

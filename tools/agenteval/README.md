@@ -10,6 +10,11 @@ new line goes in only if adding it makes them measurably better.
 Needs a signed-in `claude` CLI, Go, `just`, `gofumpt` and `golangci-lint` on
 `PATH`. Each trial costs real API usage, capped by `-max-budget-usd`.
 
+Run it from a plain terminal, not from inside a Claude Code session or Remote
+Control. Child `claude` processes inherit that session's environment, which
+forces its permission mode and refuses the agent's edits. The harness counts
+any refused tool call as an error and stops once most trials error.
+
 ```sh
 go run ./tools/agenteval -list                                  # show lines, variants, trial count
 go run ./tools/agenteval -reps 3 -groups "1;2-4;5-10" -j 3      # pilot: drop blocks of lines

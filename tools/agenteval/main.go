@@ -129,6 +129,7 @@ func main() {
 	var (
 		mu   sync.Mutex
 		done int
+		errs int
 		wg   sync.WaitGroup
 		ch   = make(chan job)
 	)
@@ -150,6 +151,12 @@ func main() {
 				}
 				if r.Error != "" {
 					status = "error: " + r.Error
+					errs++
+					// Stop early when the setup, not the agent, is failing.
+					if errs >= 3 && errs*2 > done {
+						fmt.Fprintln(os.Stderr, "agenteval: most trials are erroring; stopping")
+						stop()
+					}
 				}
 				fmt.Fprintf(os.Stderr, "[%d/%d] %s %s #%d %s ($%.2f, %.0fs)\n",
 					done, len(queue), r.Variant, r.Task, r.Rep, status, r.CostUSD, r.Seconds)
