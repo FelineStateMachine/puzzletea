@@ -77,3 +77,33 @@ func TestCountSolutionsFindsChainGrowth(t *testing.T) {
 		t.Fatalf("count = %d, brute force = %d", got, want)
 	}
 }
+
+func TestRemovalKeepsUniqueMatchesCount(t *testing.T) {
+	trials := 60
+	if testing.Short() {
+		trials = 10
+	}
+	rng := rand.New(rand.NewPCG(5, 6))
+	for i := range trials {
+		maxRegion := 4 + rng.IntN(3)
+		solution, _, err := generateSolution(6, 6, maxRegion, rng)
+		if err != nil {
+			continue
+		}
+		givens := cloneGrid(solution)
+		for y := range givens {
+			for x := range givens[y] {
+				value := givens[y][x]
+				got := removalKeepsUnique(givens, maxRegion, point{x: x, y: y}, value, 0)
+				givens[y][x] = 0
+				want := countSolutions(givens, maxRegion, 2) == 1
+				if got != want {
+					t.Fatalf("trial %d cell (%d,%d): removalKeepsUnique = %v, count says %v", i, x, y, got, want)
+				}
+				if !got {
+					givens[y][x] = value
+				}
+			}
+		}
+	}
+}
