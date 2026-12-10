@@ -171,7 +171,7 @@ func (m model) handleGlobalKey(msg tea.Msg) (model, tea.Cmd, bool) {
 
 func (m model) activeSpawnReturnState() viewState {
 	if m.session.spawn == nil {
-		return modeSelectView
+		return playMenuView
 	}
 	return m.session.spawn.returnState
 }
