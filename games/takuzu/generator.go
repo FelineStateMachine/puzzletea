@@ -485,3 +485,21 @@ func HasUniqueLinesGrid(g [][]rune, size int) bool {
 func CanPlaceInGrid(g [][]rune, size, x, y int, val rune) bool {
 	return canPlace(grid(g), size, x, y, val)
 }
+
+// PlacementChecker answers CanPlaceInGrid for many cells of one grid while
+// counting row and column totals once. The grid must not change between
+// NewPlacementChecker and the last CanPlace call.
+type PlacementChecker struct {
+	g     grid
+	size  int
+	stats *lineStats
+}
+
+func NewPlacementChecker(g [][]rune, size int) PlacementChecker {
+	return PlacementChecker{g: grid(g), size: size, stats: newLineStats(grid(g), size)}
+}
+
+// CanPlace reports the same result as CanPlaceInGrid for the checker's grid.
+func (c PlacementChecker) CanPlace(x, y int, val rune) bool {
+	return canPlaceWithStats(c.g, c.size, x, y, val, c.stats)
+}

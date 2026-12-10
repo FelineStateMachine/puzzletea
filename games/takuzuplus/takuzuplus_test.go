@@ -682,3 +682,26 @@ func sameColor(a, b color.Color) bool {
 	br, bg, bb, ba := b.RGBA()
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
+
+func TestRemovalBreaksUniquenessMatchesCount(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 8))
+	for _, size := range []int{6, 8} {
+		complete := generateCompleteSeeded(size, rng)
+		puzzle, _, rels := generatePuzzleSeeded(complete, size, 0.3, modeProfiles[len(modeProfiles)-1], rng)
+		for y := range size {
+			for x := range size {
+				if puzzle[y][x] == emptyCell {
+					continue
+				}
+				breaks := removalBreaksUniqueness(puzzle, size, rels, cellPos{x: x, y: y})
+				saved := puzzle[y][x]
+				puzzle[y][x] = emptyCell
+				unique := countSolutions(puzzle, size, 2, rels) == 1
+				puzzle[y][x] = saved
+				if breaks == unique {
+					t.Fatalf("size %d (%d,%d): breaks = %v but unique = %v", size, x, y, breaks, unique)
+				}
+			}
+		}
+	}
+}
