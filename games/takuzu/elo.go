@@ -12,12 +12,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-type takuzuEloCounterStats struct {
-	Nodes    int
-	Branches int
-	MaxDepth int
-}
-
 func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
@@ -26,21 +20,25 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := takuzuModeForElo(t, elo)
+	target := takuzuPrefilledForElo(t, elo)
 	rng := takuzuEloRNG(seed, elo)
 	var bestPuzzle [][]rune
 	var bestProvided [][]bool
 	var bestReport difficulty.Report
 	for i := range takuzuEloCandidates {
-		complete := GenerateCompleteGridSeeded(mode.Size, rng)
-		puzzle, provided := GeneratePuzzleFromCompleteSeeded(complete, mode.Size, mode.Prefilled, rng)
-		report := scoreTakuzuElo(ctx, elo, puzzle, provided, mode.Prefilled)
+		if err := ctx.Err(); err != nil {
+			return nil, difficulty.Report{}, err
+		}
+		prefilled := target + takuzuPrefilledSpread*(float64(i)/(takuzuEloCandidates-1)-0.5)
+		complete := GenerateCompleteGridSeeded(t.Size, rng)
+		puzzle, provided := GeneratePuzzleFromCompleteSeeded(complete, t.Size, prefilled, rng)
+		report := scoreTakuzuElo(elo, puzzle, provided, target)
 		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
 			bestPuzzle, bestProvided, bestReport = puzzle, provided, report
 		}
 	}
 
-	gamer, err := New(mode, bestPuzzle, bestProvided)
+	gamer, err := New(t, bestPuzzle, bestProvided)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -52,13 +50,21 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 // size and clue density, so the closest of a few lands near the target.
 const takuzuEloCandidates = 6
 
-func takuzuModeForElo(base TakuzuMode, elo difficulty.Elo) TakuzuMode {
-	score := difficulty.Score01(elo)
-	prefilled := 0.52 - score*0.24
-	mode := base
-	mode.Prefilled = prefilled
-	return mode
+// takuzuPrefilledSpread spreads the candidates' clue densities around the
+// target so the closest one can land between the steps a single hard
+// technique adds.
+const takuzuPrefilledSpread = 0.08
+
+// takuzuPrefilledForElo moves the band's clue density down as elo rises
+// through the band, so each band covers its whole Elo range.
+func takuzuPrefilledForElo(base TakuzuMode, elo difficulty.Elo) float64 {
+	bands := len(eloBands)
+	pos := difficulty.Score01(elo)*float64(bands) - float64(difficulty.Band(elo, bands))
+	return base.Prefilled + takuzuBandDensitySpan*(0.5-pos)
 }
+
+// takuzuBandDensitySpan is how far clue density moves across one band.
+const takuzuBandDensitySpan = 0.10
 
 func takuzuEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
 	sum := sha256.Sum256([]byte("takuzu\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
@@ -68,14 +74,13 @@ func takuzuEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
 	))
 }
 
-func scoreTakuzuElo(ctx context.Context, target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64) difficulty.Report {
-	solutions, stats := countTakuzuSolutionsWithEloStats(ctx, grid(puzzle).clone(), len(puzzle), 2)
-	metrics := takuzuDifficultyMetrics(puzzle, provided, targetPrefilled, solutions, stats)
+func scoreTakuzuElo(target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64) difficulty.Report {
+	solver := newLineSolver(len(puzzle))
+	solutions := solver.countGrid(grid(puzzle), 2)
+	metrics := takuzuDifficultyMetrics(puzzle, provided, targetPrefilled, solutions)
+	addLogicMetrics(metrics, solver.gradeLogic(grid(puzzle)))
 	confidence := difficulty.ConfidenceHigh
-	if solutions < 0 {
-		confidence = difficulty.ConfidenceLow
-		metrics["solver_limited"] = 1
-	} else if solutions != 1 {
+	if solutions != 1 {
 		confidence = difficulty.ConfidenceLow
 	}
 
@@ -87,13 +92,7 @@ func scoreTakuzuElo(ctx context.Context, target difficulty.Elo, puzzle [][]rune,
 	}
 }
 
-func takuzuDifficultyMetrics(
-	puzzle [][]rune,
-	provided [][]bool,
-	targetPrefilled float64,
-	solutions int,
-	stats takuzuEloCounterStats,
-) difficulty.Metrics {
+func takuzuDifficultyMetrics(puzzle [][]rune, provided [][]bool, targetPrefilled float64, solutions int) difficulty.Metrics {
 	size := len(puzzle)
 	cells := size * size
 	clues := 0
@@ -104,94 +103,78 @@ func takuzuDifficultyMetrics(
 			}
 		}
 	}
-	empties := cells - clues
 
 	return difficulty.Metrics{
 		"size":             float64(size),
 		"cells":            float64(cells),
 		"clue_count":       float64(clues),
-		"empty_count":      float64(empties),
+		"empty_count":      float64(cells - clues),
 		"clue_density":     takuzuRatio(clues, cells),
 		"target_prefilled": targetPrefilled,
 		"solution_count":   float64(solutions),
-		"solver_nodes":     float64(stats.Nodes),
-		"branches":         float64(stats.Branches),
-		"max_depth":        float64(stats.MaxDepth),
 	}
 }
 
-func countTakuzuSolutionsWithEloStats(ctx context.Context, g grid, size, limit int) (int, takuzuEloCounterStats) {
-	if limit <= 0 {
-		return 0, takuzuEloCounterStats{}
-	}
-	stats := newLineStats(g, size)
-	var counter takuzuEloCounterStats
-	count := countTakuzuSolutionsRecWithEloStats(ctx, g, size, limit, stats, 0, &counter)
-	return count, counter
+// techniqueWeight places each technique on a 0..1 difficulty scale. Puzzles
+// the technique solver cannot finish score 1.
+var techniqueWeight = [techCount]float64{
+	techPair:          0,
+	techSandwich:      0,
+	techBalance:       0,
+	techLineAnalysis:  0.4,
+	techDuplicate:     0.6,
+	techContradiction: 0.9,
 }
 
-func countTakuzuSolutionsRecWithEloStats(
-	ctx context.Context,
-	g grid,
-	size int,
-	limit int,
-	lineStats *lineStats,
-	depth int,
-	counter *takuzuEloCounterStats,
-) int {
-	if ctx.Err() != nil {
-		return -1
-	}
-	counter.Nodes++
-	if depth > counter.MaxDepth {
-		counter.MaxDepth = depth
-	}
-
-	choice := selectMRVCell(g, size, lineStats, nil)
-	if choice.x < 0 {
-		if hasUniqueLines(g, size) {
-			return 1
-		}
-		return 0
-	}
-	if choice.count == 0 {
-		return 0
-	}
-	if choice.count > 1 {
-		counter.Branches++
-	}
-
-	total := 0
-	for i := range choice.count {
-		v := choice.vals[i]
-		g[choice.y][choice.x] = v
-		lineStats.apply(choice.x, choice.y, v, 1)
-		n := countTakuzuSolutionsRecWithEloStats(ctx, g, size, limit-total, lineStats, depth+1, counter)
-		lineStats.apply(choice.x, choice.y, v, -1)
-		g[choice.y][choice.x] = emptyCell
-		if n < 0 {
-			return n
-		}
-		total += n
-		if total >= limit {
-			return total
-		}
-	}
-
-	return total
+// techniqueEffort is how much one filled cell adds to a puzzle's reasoning
+// load. Contradiction steps fill one cell each but take a chain of trial
+// reasoning, so they weigh most.
+var techniqueEffort = [techCount]float64{
+	techPair:          0.02,
+	techSandwich:      0.02,
+	techBalance:       0.02,
+	techLineAnalysis:  1,
+	techDuplicate:     1.5,
+	techContradiction: 4,
 }
 
-// takuzuActualElo rates size, clue sparsity and how often the solver must
-// guess. Search depth and node counts are left out: the solver assigns one
-// cell per level, so depth always equals the empty count and only set a
-// floor near 700 Elo.
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
+}
+
+// takuzuActualElo rates a puzzle by size, clue sparsity, the hardest human
+// technique it needs and the total reasoning effort, the technique-based
+// grading Sudoku uses (Pelánek 2014). Effort carries more weight than the
+// hardest technique so one hard step does not jump a band.
 func takuzuActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	score := 0.34*takuzuNormalize(metrics["size"], 6, 14) +
-		0.28*(1-takuzuNormalize(metrics["clue_density"], 0.28, 0.52)) +
-		0.38*takuzuNormalize(math.Log1p(metrics["branches"]), 0, math.Log1p(metrics["empty_count"]/3))
+	technique := 1.0
+	if metrics["logic_solved"] == 1 {
+		technique = 0
+		if hardest := int(metrics["hardest_technique"]); hardest >= 0 {
+			technique = techniqueWeight[hardest]
+		}
+	}
+	score := 0.25*takuzuNormalize(metrics["size"], 6, 14) +
+		0.10*(1-takuzuNormalize(metrics["clue_density"], 0.28, 0.52)) +
+		0.10*technique +
+		0.55*takuzuNormalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(takuzuMaxEffort))
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
+
+// takuzuMaxEffort is the reasoning effort of the hardest 14x14 puzzles.
+const takuzuMaxEffort = 150
 
 func takuzuNormalize(value, low, high float64) float64 {
 	if high <= low || value <= low {
