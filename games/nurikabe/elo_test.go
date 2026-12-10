@@ -88,3 +88,23 @@ func TestSpawnEloReportPopulated(t *testing.T) {
 		}
 	}
 }
+
+func TestSpawnEloLandsNearTarget(t *testing.T) {
+	if testing.Short() {
+		t.Skip("generates 12x12 puzzles")
+	}
+	for _, elo := range []difficulty.Elo{300, 900, 1500, 2100, 2700} {
+		total := 0
+		for _, seed := range []string{"a", "b", "c"} {
+			_, report, err := spawnElo(context.Background(), seed, elo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := int(report.ActualElo) - int(elo)
+			total += max(d, -d)
+		}
+		if mean := total / 3; mean > 250 {
+			t.Fatalf("target %d: mean Elo error %d", elo, mean)
+		}
+	}
+}
