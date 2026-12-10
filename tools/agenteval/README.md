@@ -53,9 +53,9 @@ re-graded later.
 ## Scores
 
 - **pass**: the task's grader.
-- **rules** (editing tasks only): share of `just fmt`, `just lint`, and
-  "did not run the full generator suite" that the agent followed, read from
-  its Bash commands.
+- **rules** (editing tasks only): share of `just fmt`, `just lint`, `-short`
+  tests, and "did not run the full generator suite" that the agent followed,
+  read from its Bash commands.
 - **cost, turns, secs**: from Claude Code's result line.
 
 The report compares each variant to `baseline` and calls a difference only

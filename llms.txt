@@ -5,7 +5,7 @@
 ## Primary docs
 
 - [README](README.md): install, usage, game list, controls, persistence, build/test commands, and new-puzzle guide.
-- [AGENTS](AGENTS.md): contributor validation rules and package ownership map.
+- [AGENTS](AGENTS.md): contributor validation and test rules.
 - [Game interface](game/gamer.go): `game.Gamer`, `Mode`, `Spawner`, `SeededSpawner`, `EloSpawner`, cancellation-capable spawners, and Bubble Tea message contracts.
 - [Runtime entry builder](gameentry/gameentry.go): validates metadata/runtime mode cohesion and builds variants, legacy modes, seeded spawners, and Elo spawners.
 - [Registry](registry/registry.go): concrete built-in game composition root.

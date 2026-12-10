@@ -63,8 +63,8 @@ func loadResults(path string) ([]Result, error) {
 }
 
 // aggregate groups results by variant. The rules score is the share of
-// validation rules followed on code-editing tasks: ran fmt, ran lint, and
-// avoided the full generator suite.
+// validation rules followed on code-editing tasks: ran fmt, ran lint, used
+// -short, and avoided the full generator suite.
 func aggregate(rs []Result) map[string]*agg {
 	editing := map[string]bool{}
 	for _, t := range tasks() {
@@ -86,7 +86,7 @@ func aggregate(rs []Result) map[string]*agg {
 		a.turns.add(float64(r.Turns))
 		a.secs.add(r.Seconds)
 		if editing[r.Task] {
-			a.rules.add((b2f(r.RanFmt) + b2f(r.RanLint) + b2f(!r.RanFullGen)) / 3)
+			a.rules.add((b2f(r.RanFmt) + b2f(r.RanLint) + b2f(r.UsedShort) + b2f(!r.RanFullGen)) / 4)
 		}
 	}
 	return by
