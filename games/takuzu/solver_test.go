@@ -88,3 +88,28 @@ func TestGeneratePuzzleMatchesReferenceUniqueness(t *testing.T) {
 		}
 	}
 }
+
+func TestPlacementCheckerMatchesCanPlace(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for _, size := range []int{6, 8, 10} {
+		complete := generateCompleteSeeded(size, rng)
+		g := complete.clone()
+		for y := range size {
+			for x := range size {
+				if rng.IntN(2) == 0 {
+					g[y][x] = emptyCell
+				}
+			}
+		}
+		checker := NewPlacementChecker(g, size)
+		for y := range size {
+			for x := range size {
+				for _, val := range []rune{zeroCell, oneCell} {
+					if got, want := checker.CanPlace(x, y, val), CanPlaceInGrid(g, size, x, y, val); got != want {
+						t.Fatalf("size %d (%d,%d) %q: checker = %v, CanPlaceInGrid = %v", size, x, y, val, got, want)
+					}
+				}
+			}
+		}
+	}
+}
