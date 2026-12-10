@@ -60,10 +60,9 @@ type Model struct {
 // New creates a new Shikaku game model.
 func New(mode ShikakuMode, puzzle Puzzle) game.Gamer {
 	m := Model{
-		puzzle:    puzzle,
-		cursor:    game.Cursor{X: 0, Y: 0},
-		keys:      DefaultKeyMap,
-		modeTitle: mode.Title(),
+		puzzle: puzzle,
+		cursor: game.Cursor{X: 0, Y: 0},
+		keys:   DefaultKeyMap,
 	}
 	m.finalizePlacements()
 	return m

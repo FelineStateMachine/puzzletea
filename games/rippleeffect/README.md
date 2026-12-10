@@ -24,25 +24,26 @@ the cage and ripple rules are satisfied.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Size | Notes |
-|------|------|-------|
-| Mini 5x5 | 5x5 | Compact cages with extra anchors |
-| Easy 6x6 | 6x6 | Steady clues and approachable spacing |
-| Medium 7x7 | 7x7 | Mixed cage shapes with sparser anchors |
-| Hard 8x8 | 8x8 | Longer cages with sparse anchors and wider scans |
-| Expert 9x9 | 9x9 | Winding large cages with global ripple deductions |
+| Elo | Size | Notes |
+|---|---|---|
+| 0–600 | 5x5 | Compact cages with extra anchors |
+| 601–1200 | 6x6 | Steady clues and approachable spacing |
+| 1201–1800 | 7x7 | Mixed cage shapes with sparser anchors |
+| 1801–2400 | 8x8 | Longer cages with sparse anchors and wider scans |
+| 2401–3000 | 9x9 | Winding large cages with global ripple deductions |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1500.
 
 ## Quick Start
 
 ```bash
 puzzletea new ripple-effect
-puzzletea new ripple "Medium 7x7"
-puzzletea new ripple-effect "Hard 8x8" --with-seed sample-seed
+puzzletea new ripple-effect --difficulty 600
+puzzletea new ripple-effect --difficulty 2400 --with-seed sample-seed
 ```

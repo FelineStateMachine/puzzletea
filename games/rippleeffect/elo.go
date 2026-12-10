@@ -12,13 +12,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-var _ game.CancellableEloSpawner = Mode{}
-
-func (m Mode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return m.SpawnEloContext(context.Background(), seed, elo)
-}
-
-func (m Mode) SpawnEloContext(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -215,4 +209,8 @@ func rippleEffectNormalize(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

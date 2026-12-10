@@ -19,23 +19,25 @@ as a bonus word instead.
 | `Backspace` | Delete the last letter |
 | Mouse drag | Build and submit a word from the bank |
 
-## Modes
+## Difficulty bands
 
-| Mode | Bank Letters | Board Words | Bonus Minimum |
-|------|--------------|-------------|---------------|
-| Beginner | 6 | 4 | 3 |
-| Easy | 7 | 6 | 4 |
-| Medium | 8 | 8 | 6 |
-| Hard | 9 | 9 | 8 |
+| Elo | Bank Letters | Board Words | Bonus Minimum |
+|---|---|---|---|
+| 0–750 | 6 | 4 | 3 |
+| 751–1500 | 7 | 6 | 4 |
+| 1501–2250 | 8 | 8 | 6 |
+| 2251–3000 | 9 | 9 | 8 |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1500.
 
 ## Quick Start
 
 ```bash
-puzzletea new spell-puzzle beginner
-puzzletea new spell easy
+puzzletea new spell-puzzle
+puzzletea new spell-puzzle --difficulty 600
+puzzletea new spell-puzzle --difficulty 2400 --with-seed sample-seed
 ```

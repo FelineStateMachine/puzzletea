@@ -28,26 +28,27 @@ The puzzle is solved when all three rules hold simultaneously.
 | `Ctrl+R` | Reset puzzle |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Description |
-|------|------|-------------|
-| Mini | 5x5 | Gentle introduction |
-| Easy | 6x6 | Straightforward logic |
-| Medium | 8x8 | Moderate challenge |
-| Tricky | 9x9 | Requires careful deduction |
-| Hard | 10x10 | Advanced logic chains |
-| Expert | 12x12 | Maximum challenge |
+| Elo | Grid |
+|---|---|
+| 0–500 | 5x5 |
+| 501–1000 | 6x6 |
+| 1001–1500 | 8x8 |
+| 1501–2000 | 9x9 |
+| 2001–2500 | 10x10 |
+| 2501–3000 | 12x12 |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1800.
 
 ## Quick Start
 
 ```bash
-puzzletea new hitori mini
-puzzletea new hitori medium
-puzzletea new hitori expert
+puzzletea new hitori
+puzzletea new hitori --difficulty 600
+puzzletea new hitori --difficulty 2400 --with-seed sample-seed
 ```

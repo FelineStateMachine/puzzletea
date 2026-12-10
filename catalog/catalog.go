@@ -9,17 +9,9 @@ import (
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 )
 
-type DailyEntry struct {
-	GameID   puzzle.GameID
-	GameName string
-	ModeID   puzzle.ModeID
-	Mode     string
-}
-
 type Index struct {
 	definitions []puzzle.Definition
 	names       []string
-	dailies     []DailyEntry
 	byName      map[string]puzzle.Definition
 	byAlias     map[string]string
 }
@@ -40,7 +32,6 @@ func Build(definitions []puzzle.Definition) (Index, error) {
 	idx := Index{
 		definitions: append([]puzzle.Definition(nil), definitions...),
 		names:       make([]string, 0, len(definitions)),
-		dailies:     make([]DailyEntry, 0, len(definitions)*2),
 		byName:      make(map[string]puzzle.Definition, len(definitions)),
 		byAlias:     make(map[string]string),
 	}
@@ -50,22 +41,6 @@ func Build(definitions []puzzle.Definition) (Index, error) {
 		idx.byName[puzzle.NormalizeName(def.Name)] = def
 		for _, alias := range def.Aliases {
 			idx.byAlias[puzzle.NormalizeName(alias)] = def.Name
-		}
-		byModeID := make(map[puzzle.ModeID]puzzle.ModeDef, len(def.Modes))
-		for _, mode := range def.Modes {
-			byModeID[mode.ID] = mode
-		}
-		for _, dailyID := range def.DailyModeIDs {
-			mode, ok := byModeID[dailyID]
-			if !ok {
-				continue
-			}
-			idx.dailies = append(idx.dailies, DailyEntry{
-				GameID:   def.ID,
-				GameName: def.Name,
-				ModeID:   mode.ID,
-				Mode:     mode.Title,
-			})
 		}
 	}
 
@@ -89,13 +64,6 @@ func Validate(definitions []puzzle.Definition) error {
 		}
 		names[normName] = def.Name
 
-		modeTitles := make(map[puzzle.ModeID]struct{}, len(def.Modes))
-		for _, mode := range def.Modes {
-			if mode.ID == "" {
-				return fmt.Errorf("game %q has mode %q with empty id", def.Name, mode.Title)
-			}
-			modeTitles[mode.ID] = struct{}{}
-		}
 		variantIDs := make(map[puzzle.VariantID]struct{}, len(def.Variants))
 		for _, variant := range def.Variants {
 			if variant.ID == "" {
@@ -109,27 +77,6 @@ func Validate(definitions []puzzle.Definition) error {
 			}
 			variantIDs[variant.ID] = struct{}{}
 		}
-		for _, alias := range def.LegacyModes {
-			if alias.ID == "" {
-				return fmt.Errorf("game %q has legacy mode %q with empty id", def.Name, alias.Title)
-			}
-			if _, ok := variantIDs[alias.TargetVariantID]; !ok {
-				return fmt.Errorf("game %q legacy mode %q targets missing variant %q", def.Name, alias.Title, alias.TargetVariantID)
-			}
-			if err := difficulty.ValidateElo(alias.PresetElo); err != nil {
-				return fmt.Errorf("game %q legacy mode %q preset Elo is invalid: %w", def.Name, alias.Title, err)
-			}
-			if alias.XPWeight < 1 {
-				return fmt.Errorf("game %q legacy mode %q XP weight must be positive", def.Name, alias.Title)
-			}
-		}
-
-		for _, dailyID := range def.DailyModeIDs {
-			if _, ok := modeTitles[dailyID]; !ok {
-				return fmt.Errorf("game %q daily mode %q is not present in Modes", def.Name, dailyID)
-			}
-		}
-
 		for _, alias := range def.Aliases {
 			normAlias := puzzle.NormalizeName(alias)
 			if normAlias == "" {
@@ -157,10 +104,6 @@ func (i Index) Names() []string {
 
 func (i Index) Definitions() []puzzle.Definition {
 	return append([]puzzle.Definition(nil), i.definitions...)
-}
-
-func (i Index) DailyEntries() []DailyEntry {
-	return append([]DailyEntry(nil), i.dailies...)
 }
 
 func (i Index) Lookup(name string) (puzzle.Definition, bool) {

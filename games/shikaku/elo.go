@@ -1,6 +1,7 @@
 package shikaku
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -12,15 +13,13 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-var _ game.EloSpawner = ShikakuMode{}
-
 type shikakuEloSolveStats struct {
 	Nodes    int
 	Branches int
 	MaxDepth int
 }
 
-func (s ShikakuMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (s ShikakuMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -282,4 +281,8 @@ func normalizeShikakuMetric(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

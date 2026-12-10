@@ -20,7 +20,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "Solarized Darcula" new spell beginner --with-seed "vhs-spell-beginner"'
+Type './puzzletea --theme "Solarized Darcula" new spell --difficulty 0 --with-seed "vhs-spell-beginner"'
 Sleep 500ms
 Enter
 Sleep 2s

@@ -102,7 +102,7 @@ func TestGradeLineSolveImpliesUnique(t *testing.T) {
 	if testing.Short() {
 		seeds = 8
 	}
-	mode := NewMode("t", "t", 10, 10, 0.5)
+	mode := NewMode(10, 10, 0.5)
 	solved := 0
 	for i := range seeds {
 		rng := rand.New(rand.NewPCG(uint64(i), 7))
@@ -138,14 +138,14 @@ func TestSpawnEloIsLineSolvable(t *testing.T) {
 		modes = []int{0, 3, 6, 8, 9}
 	}
 	for _, i := range modes {
-		mode := Modes[i].(NonogramMode)
+		mode := eloBands[i]
 		for _, seed := range []string{"a", "b"} {
-			_, report, err := mode.SpawnElo(seed, 1500)
+			_, report, err := mode.generateElo(context.Background(), seed, 1500)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if report.Metrics["line_solvable"] != 1 {
-				t.Fatalf("%s seed %s: Elo puzzle not line-solvable", mode.Title(), seed)
+				t.Fatalf("%s seed %s: Elo puzzle not line-solvable", fmt.Sprintf("%dx%d/%.2f", mode.Width, mode.Height, mode.Density), seed)
 			}
 		}
 	}

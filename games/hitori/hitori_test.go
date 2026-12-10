@@ -43,7 +43,7 @@ func makeMarks(rows ...string) [][]cellMark {
 }
 
 func testMode(size int) HitoriMode {
-	return NewMode("Test", "test mode", size, 0.25)
+	return NewMode(size, 0.25)
 }
 
 func sameColor(left, right color.Color) bool {
@@ -1158,23 +1158,6 @@ func TestGamerInterface(t *testing.T) {
 	var _ game.Gamer = Model{}
 }
 
-// --- Spawner/Mode interface compliance (P0) ---
-
-func TestModeInterfaces(t *testing.T) {
-	var _ game.Mode = HitoriMode{}
-	var _ game.Spawner = HitoriMode{}
-}
-
-func TestModeTitleDescription(t *testing.T) {
-	mode := NewMode("Easy", "6x6 grid", 6, 0.22)
-	if mode.Title() != "Easy" {
-		t.Errorf("Title = %q, want %q", mode.Title(), "Easy")
-	}
-	if mode.Description() != "6x6 grid" {
-		t.Errorf("Description = %q, want %q", mode.Description(), "6x6 grid")
-	}
-}
-
 func hitoriCellScreenCoords(m *Model, col, row int) (x, y int) {
 	ox, oy := m.cachedGridOrigin()
 	return ox + col*(cellWidth+1), oy + row*2
@@ -1212,15 +1195,14 @@ func TestGenerate_SmallPuzzle(t *testing.T) {
 	}
 }
 
-func TestSpawn_Mini(t *testing.T) {
+func TestSpawnElo_Easiest(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping generator test in short mode")
 	}
 
-	mode := NewMode("Mini", "5x5 grid", 5, 0.32)
-	g, err := mode.Spawn()
+	g, _, err := spawnElo(t.Context(), "spawn-easiest", 0)
 	if err != nil {
-		t.Fatalf("Spawn: %v", err)
+		t.Fatalf("spawnElo: %v", err)
 	}
 	if g == nil {
 		t.Fatal("Spawn returned nil game")
@@ -1264,12 +1246,12 @@ func TestGenerateValidMaskSeeded_AllModes_NoAdjacencyAndConnected(t *testing.T) 
 		blackRatio float64
 		seeds      []uint64
 	}{
-		{"Mini 5x5", 5, 0.32, []uint64{11, 17}},
-		{"Easy 6x6", 6, 0.32, []uint64{19, 23}},
-		{"Medium 8x8", 8, 0.30, []uint64{29, 31}},
-		{"Tricky 9x9", 9, 0.30, []uint64{37}},
-		{"Hard 10x10", 10, 0.30, []uint64{41}},
-		{"Expert 12x12", 12, 0.28, []uint64{43}},
+		{"5x5/0.32", 5, 0.32, []uint64{11, 17}},
+		{"6x6/0.32", 6, 0.32, []uint64{19, 23}},
+		{"8x8/0.30", 8, 0.30, []uint64{29, 31}},
+		{"9x9/0.30", 9, 0.30, []uint64{37}},
+		{"10x10/0.30", 10, 0.30, []uint64{41}},
+		{"12x12/0.28", 12, 0.28, []uint64{43}},
 	}
 
 	for _, mode := range modes {
@@ -1305,12 +1287,12 @@ func TestGenerateSeeded_AllModes_UniqueAndConnected(t *testing.T) {
 		blackRatio float64
 		seeds      []uint64
 	}{
-		{"Mini 5x5", 5, 0.32, []uint64{47, 53}},
-		{"Easy 6x6", 6, 0.32, []uint64{59, 61}},
-		{"Medium 8x8", 8, 0.30, []uint64{67, 71}},
-		{"Tricky 9x9", 9, 0.30, []uint64{73}},
-		{"Hard 10x10", 10, 0.30, []uint64{79}},
-		{"Expert 12x12", 12, 0.28, []uint64{83}},
+		{"5x5/0.32", 5, 0.32, []uint64{47, 53}},
+		{"6x6/0.32", 6, 0.32, []uint64{59, 61}},
+		{"8x8/0.30", 8, 0.30, []uint64{67, 71}},
+		{"9x9/0.30", 9, 0.30, []uint64{73}},
+		{"10x10/0.30", 10, 0.30, []uint64{79}},
+		{"12x12/0.28", 12, 0.28, []uint64{83}},
 	}
 
 	for _, mode := range modes {

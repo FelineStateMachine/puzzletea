@@ -193,3 +193,23 @@ func smallTestSpec(dir, suffix string) Spec {
 	spec.Counts[puzzle.CanonicalGameID("Word Search")][puzzle.CanonicalModeID("Easy 10x10")] = 1
 	return spec
 }
+
+func TestBuildRunPlanMapsRetiredPresetKeysToElo(t *testing.T) {
+	dir := t.TempDir()
+	spec := smallTestSpec(dir, "legacy")
+
+	plan, err := buildRunPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, selection := range plan.selections {
+		if selection.targetElo == nil {
+			t.Fatalf("%s has no target Elo", selection.gameType)
+		}
+		got[selection.gameType] = int(*selection.targetElo)
+	}
+	if got["Sudoku"] != 600 || got["Word Search"] != 600 {
+		t.Fatalf("target Elo by game = %v, want Sudoku and Word Search at 600", got)
+	}
+}

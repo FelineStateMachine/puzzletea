@@ -1,6 +1,6 @@
 # PuzzleTea LLM Full Context
 
-This file is intended for language models and agents working on PuzzleTea. It summarizes project goals, subject matter, architecture, Bubble Tea lifecycle patterns, game interface conventions, game/mode metadata, and code-review guidance.
+This file is intended for language models and agents working on PuzzleTea. It summarizes project goals, subject matter, architecture, Bubble Tea lifecycle patterns, game interface conventions, game metadata, and code-review guidance.
 
 ## Identity and subject matter
 
@@ -45,10 +45,10 @@ Major product features include:
 - `main.go`, `cmd/`: CLI entry points.
 - `game/gamer.go`: core runtime interfaces.
 - `puzzle/puzzle.go`: pure metadata structs and normalization helpers.
-- `gameentry/gameentry.go`: metadata/runtime wiring validation and variant/legacy/Elo composition.
+- `gameentry/gameentry.go`: builds each game's variant and spawners from its definition and Elo generator.
 - `catalog/catalog.go`: pure metadata index.
 - `registry/registry.go`: concrete built-in registry that imports all games.
-- `resolve/resolve.go`: game/mode/variant lookup and deterministic seed selection.
+- `resolve/resolve.go`: game/variant lookup and deterministic seed selection.
 - `app/`: root Bubble Tea model, screen routing, async spawn/export, session handling, navigation, views.
 - `session/session.go`: save record creation/import, deterministic names, difficulty metadata.
 - `store/`: SQLite persistence and migrations.
@@ -63,12 +63,12 @@ The intended cohesion boundaries are:
 
 - `catalog`: pure metadata index. It should not import concrete game packages.
 - `registry`: concrete built-in runtime registry. It imports games and exposes lookup/import/help/daily APIs.
-- `gameentry`: builds validated runtime entries from definitions plus modes.
+- `gameentry`: builds runtime entries from definitions plus each game's Elo generator.
 - `export/pdf`: owns printable PDF rendering.
 - `export/builtinprint`: bootstraps built-in print adapters.
-- `game`: stable interfaces for active games, modes, spawners, and app/game messages.
-- `puzzle`: identifiers, definitions, variants, legacy aliases, and canonical normalization.
-- `resolve`: name/alias/mode/variant resolution and seed-to-game selection.
+- `game`: stable interfaces for active games, spawners, and app/game messages.
+- `puzzle`: identifiers, definitions, variants, and canonical normalization.
+- `resolve`: name/alias/variant resolution and seed-to-game selection.
 - `session`: persistence orchestration around active games and store records.
 - `store`: DB schema, migrations, CRUD, and stats queries.
 - `app`: root TUI orchestration and screen/session lifecycle.
@@ -89,17 +89,14 @@ When adding features, prefer placing code at the boundary that owns the concern.
 
 The interface deliberately wraps Bubble Tea with project-specific requirements. Active games are not only `tea.Model`s: they must serialize, reset, expose help, and return the project-level `game.Gamer` interface from updates.
 
-Mode/spawner interfaces:
+Spawner interfaces:
 
-- `Mode`: menu metadata (`Title`, `Description`, `FilterValue`).
 - `Spawner`: creates a random game instance.
 - `SeededSpawner`: deterministic `SpawnSeeded(*rand.Rand)` support.
-- `CancellableSpawner` and `CancellableSeededSpawner`: context-aware generation for long-running work.
+- `CancellableSeededSpawner`: context-aware seeded generation for long-running work.
 - `EloSpawner`: deterministic `SpawnElo(seed string, elo difficulty.Elo)` with a `difficulty.Report`.
 - `CancellableEloSpawner`: context-aware Elo generation.
-- `BaseMode`: common title/description boilerplate for modes.
-
-Important pattern: if a mode has a preset Elo in metadata, the runtime mode must implement `game.EloSpawner`; `gameentry.NewEntry` validates this.
+- `EloFunc`: adapts a game's `spawnElo(ctx, seed, elo)` function to `CancellableEloSpawner`.
 
 ## Metadata/runtime wiring
 
@@ -107,19 +104,9 @@ Important pattern: if a mode has a preset Elo in metadata, the runtime mode must
 
 - `ID`, `Name`, `Description`
 - CLI aliases
-- variants
-- legacy mode aliases
-- modes
-- daily-capable mode IDs
+- variants (optional; one default variant named after the game is built when empty)
 
-`gameentry.NewEntry` combines `puzzle.Definition` with concrete `game.Mode` values and validates:
-
-- definition mode count matches runtime mode count
-- mode title/description match runtime metadata
-- every runtime mode implements `game.Spawner`
-- seeded flags match actual `SeededSpawner` support
-- preset Elo values are valid and backed by `EloSpawner`
-- variants have Elo-capable modes to delegate to
+`gameentry.NewEntry` combines `puzzle.Definition` with the game's Elo generator and default Elo. It panics on a missing generator or an invalid default Elo, and gives every variant a seeded spawner that generates at the default Elo for daily, weekly and `--set-seed` runs. Every registered game takes part in daily and weekly selection.
 
 `registry` keeps a single `all = []Entry{...}` list of built-in games. That registry is the concrete composition root. `catalog.MustBuild` indexes definitions from the registry but remains a pure metadata concept.
 
@@ -163,7 +150,7 @@ Async pattern:
 - Prefer context-aware cancellable interfaces for generators that can run long.
 - Root session code ignores stale completion through job IDs and cancellation state.
 
-## Persistence and challenge modes
+## Persistence and challenges
 
 Saves live in SQLite, user-facing path documented as `~/.puzzletea/history.db`.
 
@@ -195,11 +182,11 @@ Daily/weekly:
 
 ## Elo difficulty model
 
-PuzzleTea uses `difficulty.Elo` values in the `0..3000` range. Named legacy modes map to preset Elo values. Variant-level generation can target an explicit Elo and delegates to an appropriate legacy mode band, recording target/actual/confidence metadata when available.
+PuzzleTea uses `difficulty.Elo` values in the `0..3000` range. There are no named difficulty presets: a player picks a game, optionally a variant, and an Elo. Each game lists generator parameters (board size, density) easiest first in `eloBands`; `spawnElo` picks a row with `difficulty.Band(elo, len(eloBands))`, tunes it to the exact Elo, and records target/actual/confidence metadata.
 
-Named modes remain friendly user-facing presets, while variants allow a cleaner modern Create/export flow where a user chooses a game/variant and target Elo.
+`internal/legacypreset` remembers the retired preset names (Easy, Hard, Expert, ...) only so old saves, stats and JSONL keep their meaning: store migration 6 backfills each such record's Elo, pack specs with preset keys export at that Elo, and PDF ordering scores old JSONL by it. New code should not use it.
 
-## Built-in games: subject, aliases, modes, Elo, print support
+## Built-in games: subject, aliases, Elo, print support
 
 ### Fillomino
 
@@ -207,7 +194,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: grow numbered regions to exact sizes.
 - Aliases: `polyomino`, `regions`
 - Variant: Fillomino, default Elo 1300
-- Modes: Mini 5x5 (300), Easy 6x6 (700), Medium 8x8 (1300), Hard 10x10 (2000), Expert 12x12 (2600)
 - Seeded: yes
 - Printable: yes
 
@@ -217,7 +203,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: connect islands with bridges.
 - Aliases: `hashi`, `bridges`
 - Variant: Hashiwokakero, default Elo 1300
-- Modes: Easy 7x7 (250), Medium 7x7 (500), Hard 7x7 (800), Easy 9x9 (700), Medium 9x9 (1100), Hard 9x9 (1500), Easy 11x11 (1300), Medium 11x11 (1700), Hard 11x11 (2100), Easy 13x13 (1900), Medium 13x13 (2400), Hard 13x13 (2900)
 - Seeded: yes
 - Printable: yes
 
@@ -226,7 +211,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - ID: `hitori`
 - Description: shade cells to eliminate duplicates.
 - Variant: Hitori, default Elo 1800
-- Modes: Mini (300), Easy (700), Medium (1300), Tricky (1800), Hard (2300), Expert (2800)
 - Seeded: yes
 - Printable: yes
 
@@ -236,7 +220,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: turn the lights off.
 - Alias: `lights`
 - Variant: Lights Out, default Elo 2000
-- Modes: Easy (0), Medium (1000), Hard (2000), Extreme (3000)
 - Seeded: yes
 - Printable: no. README says it is excluded from export because it does not translate cleanly to paper workflows.
 
@@ -246,7 +229,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: rotate network tiles until every computer connects to the server.
 - Alias: `network`
 - Variant: Netwalk, default Elo 1500
-- Modes: Mini 5x5 (400), Easy 7x7 (900), Medium 9x9 (1500), Hard 11x11 (2200), Expert 13x13 (2800)
 - Seeded: yes
 - Printable: yes
 
@@ -255,7 +237,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - ID: `nonogram`
 - Description: fill cells to match tomographic hints.
 - Variant: Nonogram, default Elo 1600
-- Modes: Mini (100), Pocket (450), Teaser (800), Standard (1000), Classic (1300), Tricky (1600), Large (1900), Grand (2200), Epic (2600), Massive (2900)
 - Seeded: yes
 - Printable: yes
 
@@ -265,7 +246,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: split the land while keeping one connected sea.
 - Aliases: `islands`, `sea`
 - Variant: Nurikabe, default Elo 1400
-- Modes: Mini (300), Easy (800), Medium (1400), Hard (2100), Expert (2700)
 - Seeded: yes
 - Printable: yes
 
@@ -275,7 +255,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: fill cages with sequential numbers without violating ripple distance.
 - Alias: `ripple`
 - Variant: Ripple Effect, default Elo 1500
-- Modes: Mini 5x5 (400), Easy 6x6 (900), Medium 7x7 (1500), Hard 8x8 (2200), Expert 9x9 (2800)
 - Seeded: yes
 - Printable: yes
 
@@ -285,7 +264,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: divide the grid into rectangles with set sizes.
 - Alias: `rectangles`
 - Variant: Shikaku, default Elo 1400
-- Modes: Mini 5x5 (300), Easy 7x7 (800), Medium 8x8 (1400), Hard 10x10 (2100), Expert 12x12 (2700)
 - Seeded: yes
 - Printable: yes
 
@@ -295,7 +273,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: connect letters to fill a crossword with bonus anagrams.
 - Aliases: `spell`, `spellpuzzle`
 - Variant: Spell Puzzle, default Elo 1500
-- Modes: Beginner (0), Easy (600), Medium (1500), Hard (2400)
 - Seeded: yes
 - Printable: yes
 
@@ -304,7 +281,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - ID: `sudoku`
 - Description: fill the 9x9 grid following sudoku rules.
 - Variant: Sudoku, default Elo 1800
-- Modes: Beginner (0), Easy (600), Medium (1200), Hard (1800), Expert (2400), Diabolical (3000)
 - Seeded: yes
 - Printable: yes
 
@@ -314,7 +290,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: fill a 9x9 board with RGB symbols so each row, column, and 3x3 box contains three each of the three symbols. Inspired by Sudoku Ripeto.
 - Aliases: `rgb sudoku`, `ripeto`, `sudoku ripeto`
 - Variant: Sudoku RGB, default Elo 1800
-- Modes: Beginner (0), Easy (600), Medium (1200), Hard (1800), Expert (2400), Diabolical (3000)
 - Seeded: yes
 - Printable: yes
 
@@ -324,7 +299,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: fill a grid with two symbols with no three in a row.
 - Aliases: `binairo`, `binary`
 - Variant: Takuzu, default Elo 1600
-- Modes: Beginner (300), Easy (700), Medium (1100), Tricky (1600), Hard (2100), Very Hard (2500), Extreme (2900)
 - Seeded: yes
 - Printable: yes
 
@@ -334,7 +308,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: Takuzu with equality/inequality relation clues.
 - Aliases: `takuzu plus`, `binario+`, `binario plus`
 - Variant: Takuzu+, default Elo 1600
-- Modes: Beginner (300), Easy (700), Medium (1100), Tricky (1600), Hard (2100), Very Hard (2500), Extreme (2900)
 - Seeded: yes
 - Printable: yes
 
@@ -344,7 +317,6 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 - Description: find hidden words in a letter grid.
 - Aliases: `words`, `wordsearch`, `ws`
 - Variant: Word Search, default Elo 1500
-- Modes: Easy 10x10 (600), Medium 15x15 (1500), Hard 20x20 (2400)
 - Seeded: yes
 - Printable: yes
 
@@ -352,18 +324,18 @@ Named modes remain friendly user-facing presets, while variants allow a cleaner 
 
 For a new game, follow README's pattern:
 
-- `gamemode.go`: mode structs embedding `game.BaseMode`, package `Modes`, `ModeDefinitions`, package-level `Definition`, and `Entry`.
+- `gamemode.go`: generator parameter struct, `eloBands`, package-level `Definition`, and `Entry`.
 - `model.go`: `Model` implementing `game.Gamer`.
 - `export.go`: save struct, `GetSave`, `ImportModel`.
 - `keys.go`: game-specific key bindings.
 - `style.go`: Lip Gloss styling and render helpers.
 - `generator.go`: puzzle generation.
-- `elo.go`: Elo-targeted generation and `difficulty.Report`.
+- `elo.go`: `spawnElo`, Elo-targeted generation and `difficulty.Report`.
 - `grid.go`: grid type and serialization for grid games.
 - `help.md`: embedded rules/help content.
 - `print_adapter.go`: optional printable export adapter.
 - Tests: table-driven tests, save/load round trips, generator validation.
-- `README.md`: rules, controls, modes, quick start examples.
+- `README.md`: rules, controls, how difficulty scales, quick start examples.
 
 Wire the game into `registry/registry.go` by importing the package and adding its `Entry` to `all` in alphabetical order.
 
@@ -372,12 +344,12 @@ Wire the game into `registry/registry.go` by importing the package and adding it
 Important commands from README:
 
 - `puzzletea`: launch interactive menu.
-- `puzzletea new nonogram classic`
+- `puzzletea new nonogram`
 - `puzzletea new sudoku --difficulty 1200`
-- `puzzletea new nonogram classic --difficulty 1800 --with-seed myseed`
+- `puzzletea new nonogram --difficulty 1800 --with-seed myseed`
 - `puzzletea new --set-seed myseed`
 - `puzzletea list`, `puzzletea list --all`, `puzzletea continue <name>`
-- `puzzletea new <game> <mode> --export <count> -o pack.jsonl`
+- `puzzletea new <game> [variant] --difficulty <elo> --export <count> -o pack.jsonl`
 - `puzzletea export-pdf pack.jsonl -o issue.pdf --shuffle-seed issue-01 --volume 1 --title "..."`
 - `puzzletea --theme "Catppuccin Mocha"`
 
@@ -416,9 +388,8 @@ Overall architecture is strong and cohesive for a broad TUI puzzle suite.
 Strengths:
 
 - `game.Gamer` cleanly extends Bubble Tea with project-specific save/reset/help/title requirements.
-- `gameentry.NewEntry` is a valuable guardrail: it catches metadata/runtime drift during startup/tests instead of allowing subtle menu/export/daily bugs.
+- `gameentry.NewEntry` keeps game wiring to one Elo generator and default Elo per game, so menus, export and dailies share one path.
 - `catalog` vs `registry` separation is good: pure metadata stays testable and import-light; concrete game imports stay in one composition root.
-- The variant/legacy mode split keeps old named modes usable while supporting modern Elo-targeted variants.
 - `resolve` centralizes normalization and deterministic seed selection, avoiding scattered string matching.
 - `session` centralizes save record construction and difficulty metadata persistence.
 - `app.Update` has a clear message-routing order: async completions, back/window/global, active game, then screen model.
@@ -429,7 +400,7 @@ Main maintainability risks:
 
 - Root `app.model` remains large and will attract unrelated state if not actively decomposed. Continue pushing screen-specific behavior into screen structs/controllers.
 - `app.Update` is readable now, but new global states should avoid adding many more state-specific branches. Prefer screen actions, controllers, or state-local `Update` methods.
-- Metadata duplication between definitions, runtime modes, README tables, and docs can drift. `gameentry` prevents some runtime drift, but README/LLM docs require periodic regeneration or review.
+- Metadata duplication between definitions, README tables, and docs can drift. README/LLM docs require periodic regeneration or review.
 - Generator-heavy games need disciplined short-vs-full test boundaries so CI and local agent validation stay fast.
 - Printable export is cross-cutting by nature. Keep game-specific print shape in adapters and shared layout/render decisions in export packages.
 
@@ -439,9 +410,9 @@ Recommended best practices for future changes:
 - Prefer value-style model updates when following existing game patterns.
 - For long generation/export operations, implement cancellation-aware spawners and respect context cancellation.
 - Add save/load round-trip tests when changing a game model's persisted fields.
-- Add registry/catalog tests when changing aliases, mode IDs, daily modes, variants, or legacy modes.
+- Add registry/catalog tests when changing aliases or variants.
 - Run `just fmt`, `just lint`, and `just test-short` before handing off.
-- Preserve canonical IDs and legacy aliases unless intentionally performing a migration; saves and CLI UX depend on stable normalization.
+- Preserve canonical IDs unless intentionally performing a migration; saves and CLI UX depend on stable normalization.
 
 ## Build and validation
 

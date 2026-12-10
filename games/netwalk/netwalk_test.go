@@ -1,6 +1,8 @@
 package netwalk
 
 import (
+	"context"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"reflect"
@@ -101,9 +103,9 @@ func TestGenerateSeededDeterministic(t *testing.T) {
 }
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 7, 0.57, easyProfile)
+	mode := NewMode(7, 0.57, easyProfile)
 
-	gamer, report, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1)
+	gamer, report, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error for invalid Elo")
 	}
@@ -116,13 +118,13 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 7, 0.57, easyProfile)
+	mode := NewMode(7, 0.57, easyProfile)
 
-	gamerA, reportA, err := mode.SpawnElo("same-seed", 1500)
+	gamerA, reportA, err := mode.generateElo(context.Background(), "same-seed", 1500)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.SpawnElo("same-seed", 1500)
+	gamerB, reportB, err := mode.generateElo(context.Background(), "same-seed", 1500)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -144,9 +146,9 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode("Test", "Test mode.", 7, 0.57, easyProfile)
+	mode := NewMode(7, 0.57, easyProfile)
 
-	gamer, report, err := mode.SpawnElo("report-fields", 2200)
+	gamer, report, err := mode.generateElo(context.Background(), "report-fields", 2200)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -290,7 +292,7 @@ func TestNetwalkModeDensityProgression(t *testing.T) {
 	for i, mode := range modes {
 		target := float64(targetActiveFromFillRatio(mode.Size, mode.FillRatio)) / float64(mode.Size*mode.Size)
 		if math.Abs(fill[i]-target) > 1e-9 {
-			t.Fatalf("%s fill ratio = %.3f, want %.3f", mode.Title(), fill[i], target)
+			t.Fatalf("%s fill ratio = %.3f, want %.3f", fmt.Sprintf("%dx%d", mode.Size, mode.Size), fill[i], target)
 		}
 	}
 }
@@ -373,15 +375,7 @@ func TestRecomputeInvalidatesCachedGridOrigin(t *testing.T) {
 func netwalkModesFromRegistry(t *testing.T) []NetwalkMode {
 	t.Helper()
 
-	modes := make([]NetwalkMode, 0, len(Modes))
-	for i, mode := range Modes {
-		netwalkMode, ok := mode.(NetwalkMode)
-		if !ok {
-			t.Fatalf("mode %d has type %T, want NetwalkMode", i, mode)
-		}
-		modes = append(modes, netwalkMode)
-	}
-	return modes
+	return eloBands
 }
 
 func sampleModeMetrics(
@@ -397,7 +391,7 @@ func sampleModeMetrics(
 		rng := rand.New(rand.NewPCG(uint64(1000+i), uint64(7000+i)))
 		puzzle, err := GenerateSeededWithDensity(mode.Size, mode.FillRatio, mode.Profile, rng)
 		if err != nil {
-			t.Fatalf("GenerateSeededWithDensity(%q) error = %v", mode.Title(), err)
+			t.Fatalf("GenerateSeededWithDensity(%q) error = %v", fmt.Sprintf("%dx%d", mode.Size, mode.Size), err)
 		}
 		totalFill += puzzleFillRatio(puzzle)
 		totalJunctions += float64(puzzleJunctionCount(puzzle))

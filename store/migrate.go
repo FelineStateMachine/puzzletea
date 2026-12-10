@@ -3,9 +3,11 @@ package store
 import (
 	"database/sql"
 	"fmt"
+
+	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
 )
 
-const currentSchemaVersion = 5
+const currentSchemaVersion = 6
 
 type migration struct {
 	version int
@@ -19,6 +21,7 @@ var schemaMigrations = []migration{
 	{version: 3, name: "refresh stats views", apply: refreshStatsViews},
 	{version: 4, name: "add difficulty metadata", apply: migrateDifficultyMetadata},
 	{version: 5, name: "add variant metadata", apply: migrateVariantMetadata},
+	{version: 6, name: "backfill Elo for named difficulty presets", apply: backfillLegacyModeElo},
 }
 
 type gameRowMeta struct {
@@ -193,6 +196,53 @@ func migrateVariantMetadata(db *sql.DB) error {
 	}
 	if err := backfillVariantMetadata(db); err != nil {
 		return err
+	}
+	return refreshStatsViews(db)
+}
+
+// backfillLegacyModeElo gives records saved under a named difficulty preset
+// the Elo that preset generated and files them under the game's default
+// variant, so stats and XP no longer need the names. The mode column keeps
+// the original name as history.
+func backfillLegacyModeElo(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, game_id, game_type, mode_id, mode FROM games
+		WHERE target_difficulty_elo IS NULL AND actual_difficulty_elo IS NULL`)
+	if err != nil {
+		return fmt.Errorf("querying records without Elo: %w", err)
+	}
+	type update struct {
+		id       int64
+		elo      int
+		gameType string
+	}
+	var updates []update
+	for rows.Next() {
+		var (
+			id                             int64
+			gameID, gameType, modeID, mode string
+		)
+		if err := rows.Scan(&id, &gameID, &gameType, &modeID, &mode); err != nil {
+			rows.Close()
+			return fmt.Errorf("scanning record without Elo: %w", err)
+		}
+		elo, ok := legacypreset.Elo(gameType, mode)
+		if !ok {
+			elo, ok = legacypreset.Elo(gameID, modeID)
+		}
+		if ok {
+			updates = append(updates, update{id: id, elo: int(elo), gameType: gameType})
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, u := range updates {
+		if _, err := db.Exec(
+			`UPDATE games SET target_difficulty_elo = ?, variant = ?, variant_id = ? WHERE id = ?`,
+			u.elo, u.gameType, CanonicalModeID(u.gameType), u.id,
+		); err != nil {
+			return fmt.Errorf("backfilling Elo for record %d: %w", u.id, err)
+		}
 	}
 	return refreshStatsViews(db)
 }

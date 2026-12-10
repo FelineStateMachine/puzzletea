@@ -93,19 +93,15 @@ func validateNewExportFlags(_ *cobra.Command, args []string) error {
 
 func collectExportModes(entry registry.Entry, modeArg string) ([]exportModeEntry, string, error) {
 	if modeArg != "" {
-		selection, err := resolve.VariantEntry(entry, modeArg)
+		variant, err := resolve.VariantEntry(entry, modeArg)
 		if err != nil {
 			return nil, "", err
 		}
-		defaultElo := selection.Variant.Definition.DefaultElo
-		if selection.ExplicitElo != nil {
-			defaultElo = *selection.ExplicitElo
-		}
 		return []exportModeEntry{{
-			elo:        selection.Variant.Elo,
-			defaultElo: defaultElo,
-			mode:       selection.Variant.Definition.Title,
-		}}, selection.Variant.Definition.Title, nil
+			elo:        variant.Elo,
+			defaultElo: variant.Definition.DefaultElo,
+			mode:       variant.Definition.Title,
+		}}, variant.Definition.Title, nil
 	}
 
 	entries := make([]exportModeEntry, 0, len(entry.Variants))

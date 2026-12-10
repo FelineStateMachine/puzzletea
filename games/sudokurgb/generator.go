@@ -211,8 +211,8 @@ func countSolutionsRec(g *grid, limit int, state *quotaState) int {
 	return count
 }
 
-func GenerateProvidedCells(mode SudokuRGBMode) []cell {
-	return GenerateProvidedCellsSeeded(mode, newRNG())
+func GenerateProvidedCells(providedCount int) []cell {
+	return GenerateProvidedCellsSeeded(providedCount, newRNG())
 }
 
 func clueRemovalScore(g *grid, x, y int) int {
@@ -263,7 +263,7 @@ func collectFilledCells(g *grid) []cell {
 	return cells
 }
 
-func GenerateProvidedCellsSeeded(mode SudokuRGBMode, rng *rand.Rand) []cell {
+func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 	bestCells := []cell{}
 	bestCount := gridSize*gridSize + 1
 
@@ -284,7 +284,7 @@ func GenerateProvidedCellsSeeded(mode SudokuRGBMode, rng *rand.Rand) []cell {
 		})
 
 		filled := gridSize * gridSize
-		for len(positions) > 0 && filled > mode.ProvidedCount {
+		for len(positions) > 0 && filled > providedCount {
 			idx := pickRemovalCandidateIndex(&g, positions, rng)
 			p := positions[idx]
 			positions[idx] = positions[len(positions)-1]
@@ -300,7 +300,7 @@ func GenerateProvidedCellsSeeded(mode SudokuRGBMode, rng *rand.Rand) []cell {
 		}
 
 		cells := collectFilledCells(&g)
-		if len(cells) == mode.ProvidedCount {
+		if len(cells) == providedCount {
 			return cells
 		}
 		if len(cells) < bestCount {

@@ -1,6 +1,7 @@
 package sudokurgb
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"math"
@@ -11,25 +12,23 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-var _ game.EloSpawner = SudokuRGBMode{}
-
 type eloSolveStats struct {
 	Nodes    int
 	Branches int
 	MaxDepth int
 }
 
-func (s SudokuRGBMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := sudokuRGBModeForElo(s, elo)
+	providedCount := providedCountForElo(elo)
 	var bestProvided []cell
 	var bestReport difficulty.Report
 	haveBest := false
 	for candidate := range difficulty.CandidateCount(elo) {
-		provided := GenerateProvidedCellsSeeded(mode, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, candidate), elo))
+		provided := GenerateProvidedCellsSeeded(providedCount, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, candidate), elo))
 		report := scoreSudokuRGBElo(elo, provided)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestProvided = provided
@@ -37,22 +36,16 @@ func (s SudokuRGBMode) SpawnElo(seed string, elo difficulty.Elo) (game.Gamer, di
 			haveBest = true
 		}
 	}
-	g, err := New(mode, bestProvided)
+	g, err := New(bestProvided)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
 	return g, bestReport, nil
 }
 
-func sudokuRGBModeForElo(base SudokuRGBMode, elo difficulty.Elo) SudokuRGBMode {
+func providedCountForElo(elo difficulty.Elo) int {
 	score := difficulty.Score01(elo)
-	provided := 60 - int(math.Round(score*36))
-	if provided < 24 {
-		provided = 24
-	}
-	mode := base
-	mode.ProvidedCount = provided
-	return mode
+	return max(60-int(math.Round(score*36)), 24)
 }
 
 func sudokuRGBEloRNG(seed string, elo difficulty.Elo) *rand.Rand {

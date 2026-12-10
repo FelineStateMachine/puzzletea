@@ -20,7 +20,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "GitHub Dark" new nurikabe easy --with-seed "vhs-nurikabe-easy"'
+Type './puzzletea --theme "GitHub Dark" new nurikabe --difficulty 800 --with-seed "vhs-nurikabe-easy"'
 Sleep 500ms
 Enter
 Sleep 4s

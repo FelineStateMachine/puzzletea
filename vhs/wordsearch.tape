@@ -20,7 +20,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "Solarized Darcula" new word-search hard-20x20 --with-seed "vhs-wordsearch-hard-20x20"'
+Type './puzzletea --theme "Solarized Darcula" new word-search --difficulty 2400 --with-seed "vhs-wordsearch-hard-20x20"'
 Sleep 500ms
 Enter
 Sleep 2s

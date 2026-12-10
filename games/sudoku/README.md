@@ -23,26 +23,29 @@ in red.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty
 
-| Mode | Clues | Description |
-|------|-------|-------------|
-| Beginner | 45 | Single Candidate / Scanning |
-| Easy | 38 | Naked Singles |
-| Medium | 32 | Hidden Pairs / Pointing |
-| Hard | 27 | Box-Line Reduction / Triples |
-| Expert | 22 | X-Wing / Y-Wing |
-| Diabolical | 17 | Swordfish / XY-Chains |
+Givens fall from 45 at Elo 0 to 17 at Elo 3000. Each puzzle is capped at the hardest technique its clue count allows.
+
+| Elo | Givens | Hardest technique |
+|---|---|---|
+| 0 | 45 | Single Candidate / Scanning |
+| 600 | 39 | Naked Singles |
+| 1200 | 34 | Hidden Pairs / Pointing |
+| 1800 | 28 | Box-Line Reduction / Triples |
+| 2400 | 23 | X-Wing / Y-Wing |
+| 3000 | 17 | Swordfish / XY-Chains |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+sets the clue count shown above.
+The default is 1800.
 
 ## Quick Start
 
 ```bash
-puzzletea new sudoku beginner
-puzzletea new sudoku medium
-puzzletea new sudoku diabolical
+puzzletea new sudoku
+puzzletea new sudoku --difficulty 600
+puzzletea new sudoku --difficulty 2400 --with-seed sample-seed
 ```

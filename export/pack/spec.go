@@ -14,6 +14,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/export/builtinprint"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
 	"github.com/FelineStateMachine/puzzletea/namegen"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
@@ -208,7 +209,7 @@ func Run(ctx context.Context, spec Spec) (Result, error) {
 
 	docs := []pdfexport.PackDocument{doc}
 	puzzles := flattenPuzzles(docs)
-	AnnotatePuzzlesForPrint(puzzles, registry.Definitions())
+	AnnotatePuzzlesForPrint(puzzles)
 
 	shuffleSeed := strings.TrimSpace(plan.spec.Seed)
 	if shuffleSeed == "" {
@@ -325,10 +326,6 @@ func buildRunPlan(spec Spec) (runPlan, error) {
 		for _, variant := range entry.Variants {
 			variantByID[puzzle.ModeID(variant.Definition.ID)] = variant
 		}
-		legacyByID := make(map[puzzle.ModeID]puzzle.LegacyModeAlias, len(entry.LegacyModes))
-		for _, alias := range entry.LegacyModes {
-			legacyByID[alias.ID] = alias
-		}
 
 		for modeID, count := range modes {
 			if count < 0 {
@@ -338,7 +335,7 @@ func buildRunPlan(spec Spec) (runPlan, error) {
 				continue
 			}
 
-			variant, targetElo, ok := exportVariantForModeID(entry, variantByID, legacyByID, modeID)
+			variant, targetElo, ok := exportVariantForModeID(entry, variantByID, modeID)
 			if !ok {
 				return runPlan{}, fmt.Errorf("%s / %s is not a known export variant", entry.Definition.Name, modeID)
 			}
@@ -378,23 +375,19 @@ func buildRunPlan(spec Spec) (runPlan, error) {
 	}, nil
 }
 
+// exportVariantForModeID resolves a counts key to a variant and target Elo.
+// Keys naming a retired difficulty preset select the default variant at the
+// Elo that preset used, so older pack specs keep their meaning.
 func exportVariantForModeID(
 	entry registry.Entry,
 	variantByID map[puzzle.ModeID]registry.VariantEntry,
-	legacyByID map[puzzle.ModeID]puzzle.LegacyModeAlias,
 	modeID puzzle.ModeID,
 ) (registry.VariantEntry, difficulty.Elo, bool) {
 	if variant, ok := variantByID[modeID]; ok {
 		return variant, variant.Definition.DefaultElo, true
 	}
-	alias, ok := legacyByID[modeID]
-	if !ok {
-		return registry.VariantEntry{}, 0, false
-	}
-	for _, variant := range entry.Variants {
-		if variant.Definition.ID == alias.TargetVariantID {
-			return variant, alias.PresetElo, true
-		}
+	if elo, ok := legacypreset.Elo(entry.Definition.Name, string(modeID)); ok && len(entry.Variants) > 0 {
+		return entry.Variants[0], elo, true
 	}
 	return registry.VariantEntry{}, 0, false
 }

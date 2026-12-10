@@ -20,7 +20,7 @@ Sleep 2s
 Ctrl+L
 Show
 
-Type './puzzletea --theme "catppuccin-mocha" new netwalk "Easy 7x7" --with-seed "vhs-netwalk-easy-7x7"'
+Type './puzzletea --theme "catppuccin-mocha" new netwalk --difficulty 900 --with-seed "vhs-netwalk-easy-7x7"'
 Sleep 500ms
 Enter
 Sleep 2s

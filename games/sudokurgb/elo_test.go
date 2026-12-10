@@ -8,8 +8,7 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 48)
-	gamer, report, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1)
+	gamer, report, err := spawnElo(t.Context(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error")
 	}
@@ -22,12 +21,11 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 48)
-	gameA, reportA, err := mode.SpawnElo("same-seed", 1200)
+	gameA, reportA, err := spawnElo(t.Context(), "same-seed", 1200)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gameB, reportB, err := mode.SpawnElo("same-seed", 1200)
+	gameB, reportB, err := spawnElo(t.Context(), "same-seed", 1200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +47,7 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloReportPopulated(t *testing.T) {
-	mode := NewMode("Elo", "test", 48)
-	_, report, err := mode.SpawnElo("report-seed", 1800)
+	_, report, err := spawnElo(t.Context(), "report-seed", 1800)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -62,7 +62,6 @@ var _ game.Gamer = Model{}
 
 func New(mode SpellPuzzleMode, puzzle GeneratedPuzzle) (game.Gamer, error) {
 	model := &Model{
-		modeTitle:      mode.Title(),
 		bank:           []rune(puzzle.Bank),
 		placements:     append([]WordPlacement(nil), puzzle.Placements...),
 		bonusWords:     nil,

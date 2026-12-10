@@ -29,28 +29,29 @@ every cell is filled and all three rules are satisfied.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Clues | Techniques Required |
-|------|------|-------|---------------------|
-| Beginner | 6x6 | ~50% | Doubles and sandwich patterns |
-| Easy | 6x6 | ~40% | Counting required |
-| Medium | 8x8 | ~40% | Moderate deduction |
-| Tricky | 10x10 | ~38% | Uniqueness rule needed |
-| Hard | 10x10 | ~32% | Long deduction chains |
-| Very Hard | 12x12 | ~30% | Deep logic required |
-| Extreme | 14x14 | ~28% | Maximum challenge |
+| Elo | Grid | Clues | Techniques Required |
+|---|---|---|---|
+| 0–428 | 6x6 | ~50% | Doubles and sandwich patterns |
+| 429–857 | 6x6 | ~40% | Counting required |
+| 858–1286 | 8x8 | ~40% | Moderate deduction |
+| 1287–1714 | 10x10 | ~38% | Uniqueness rule needed |
+| 1715–2143 | 10x10 | ~32% | Long deduction chains |
+| 2144–2572 | 12x12 | ~30% | Deep logic required |
+| 2573–3000 | 14x14 | ~28% | Maximum challenge |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1600.
 
 ## Quick Start
 
 ```bash
-puzzletea new takuzu beginner
-puzzletea new takuzu medium
-puzzletea new takuzu extreme
-puzzletea new binairo hard       # alias
+puzzletea new takuzu
+puzzletea new takuzu --difficulty 600
+puzzletea new takuzu --difficulty 2400 --with-seed sample-seed
+puzzletea new binairo --difficulty 1200   # alias
 ```

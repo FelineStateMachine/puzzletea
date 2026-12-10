@@ -39,7 +39,7 @@ func TestRunNewExportValidation(t *testing.T) {
 		flagExport = 2
 
 		cmd, out := newExportTestCmd(t, true)
-		err := runNewExport(cmd, []string{"nonogram", "mini"})
+		err := runNewExport(cmd, []string{"nonogram"})
 		if err != nil {
 			t.Fatalf("expected stdout export success, got error: %v", err)
 		}
@@ -64,7 +64,7 @@ func TestRunNewExportValidation(t *testing.T) {
 		flagOutput = filepath.Join(t.TempDir(), "out.txt")
 
 		cmd, _ := newExportTestCmd(t, false)
-		err := runNewExport(cmd, []string{"nonogram", "mini"})
+		err := runNewExport(cmd, []string{"nonogram"})
 		if err == nil {
 			t.Fatal("expected extension validation error")
 		}
@@ -79,7 +79,7 @@ func TestRunNewExportValidation(t *testing.T) {
 		flagOutput = filepath.Join(t.TempDir(), "out.jsonl")
 
 		cmd, _ := newExportTestCmd(t, false)
-		err := runNewExport(cmd, []string{"nonogram", "mini"})
+		err := runNewExport(cmd, []string{"nonogram"})
 		if err == nil {
 			t.Fatal("expected set-seed validation error")
 		}
@@ -104,13 +104,13 @@ func TestRunNewExportReproducibleWithSeed(t *testing.T) {
 	flagWithSeed = "zine-seed-01"
 	flagOutput = fileA
 	cmdA, _ := newExportTestCmd(t, false)
-	if err := runNewExport(cmdA, []string{"nonogram", "mini"}); err != nil {
+	if err := runNewExport(cmdA, []string{"nonogram"}); err != nil {
 		t.Fatalf("first export failed: %v", err)
 	}
 
 	flagOutput = fileB
 	cmdB, _ := newExportTestCmd(t, false)
-	if err := runNewExport(cmdB, []string{"nonogram", "mini"}); err != nil {
+	if err := runNewExport(cmdB, []string{"nonogram"}); err != nil {
 		t.Fatalf("second export failed: %v", err)
 	}
 
@@ -140,7 +140,7 @@ func TestRunNewExportOverwritesOutputFile(t *testing.T) {
 	flagOutput = file
 
 	cmd, _ := newExportTestCmd(t, false)
-	if err := runNewExport(cmd, []string{"nonogram", "mini"}); err != nil {
+	if err := runNewExport(cmd, []string{"nonogram"}); err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
 
@@ -161,7 +161,7 @@ func TestRunNewExportOmitsPrintPayload(t *testing.T) {
 	flagExport = 1
 
 	cmd, out := newExportTestCmd(t, true)
-	if err := runNewExport(cmd, []string{"sudoku", "easy"}); err != nil {
+	if err := runNewExport(cmd, []string{"sudoku"}); err != nil {
 		t.Fatalf("expected sudoku export success, got error: %v", err)
 	}
 
@@ -187,20 +187,20 @@ func TestRunNewExportOmitsPrintPayload(t *testing.T) {
 	}
 }
 
-func TestRunNewExportUsesPresetEloMetadata(t *testing.T) {
+func TestRunNewExportUsesDefaultEloMetadata(t *testing.T) {
 	withExportFlagReset(t)
 	flagExport = 1
 
 	cmd, out := newExportTestCmd(t, true)
-	if err := runNewExport(cmd, []string{"sudoku", "easy"}); err != nil {
+	if err := runNewExport(cmd, []string{"sudoku"}); err != nil {
 		t.Fatalf("expected sudoku export success, got error: %v", err)
 	}
 
 	record := decodeSingleExportRecord(t, out.String())
 	if record.Puzzle.TargetDifficultyElo == nil {
-		t.Fatal("expected target_difficulty_elo from preset")
+		t.Fatal("expected target_difficulty_elo from the default Elo")
 	}
-	if got, want := *record.Puzzle.TargetDifficultyElo, 600; got != want {
+	if got, want := *record.Puzzle.TargetDifficultyElo, 1800; got != want {
 		t.Fatalf("target_difficulty_elo = %d, want %d", got, want)
 	}
 	if record.Puzzle.ActualDifficultyElo == nil {
@@ -211,7 +211,7 @@ func TestRunNewExportUsesPresetEloMetadata(t *testing.T) {
 	}
 }
 
-func TestRunNewExportExplicitDifficultyOverridesPreset(t *testing.T) {
+func TestRunNewExportExplicitDifficultyOverridesDefault(t *testing.T) {
 	withExportFlagReset(t)
 	flagExport = 1
 	flagDifficulty = 2100
@@ -222,7 +222,7 @@ func TestRunNewExportExplicitDifficultyOverridesPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := runNewExport(cmd, []string{"sudoku", "easy"}); err != nil {
+	if err := runNewExport(cmd, []string{"sudoku"}); err != nil {
 		t.Fatalf("expected sudoku export success, got error: %v", err)
 	}
 

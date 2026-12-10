@@ -162,7 +162,7 @@ func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand
 		}
 		return Puzzle{}, fmt.Errorf("nurikabe generation timed out: %w", err)
 	}
-	return Puzzle{}, fmt.Errorf("unable to generate unique nurikabe puzzle for mode %q within constraints", mode.Title())
+	return Puzzle{}, fmt.Errorf("unable to generate unique %dx%d nurikabe puzzle within constraints", mode.Width, mode.Height)
 }
 
 // buildRankedCandidates carves every attempt in parallel and returns the
@@ -824,10 +824,23 @@ func splitmix64(x uint64) uint64 {
 	return x ^ (x >> 31)
 }
 
-func modeIslandProfile(mode NurikabeMode) islandProfile {
-	switch mode.Title() {
-	case "Mini":
-		return islandProfile{
+// Island profiles and search budgets per Elo band, easiest first. Boards
+// built with NewMode use the default profile and budget.
+var (
+	defaultIslandProfile = islandProfile{
+		baseSeaCoverage:   0.55,
+		seaJitterRatio:    0.05,
+		minSeaCoverage:    0.42,
+		maxSeaCoverage:    0.65,
+		minAverageSize:    2.1,
+		maxSingletonRatio: 0.48,
+		minLargestIsland:  4,
+		maxLargestIsland:  0,
+	}
+	defaultGenerationBudget = generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000}
+
+	bandIslandProfiles = []islandProfile{
+		{
 			baseSeaCoverage:   0.51,
 			seaJitterRatio:    0.05,
 			minSeaCoverage:    0.40,
@@ -836,9 +849,8 @@ func modeIslandProfile(mode NurikabeMode) islandProfile {
 			maxSingletonRatio: 0.63,
 			minLargestIsland:  3,
 			maxLargestIsland:  0,
-		}
-	case "Easy":
-		return islandProfile{
+		},
+		{
 			baseSeaCoverage:   0.55,
 			seaJitterRatio:    0.05,
 			minSeaCoverage:    0.42,
@@ -847,9 +859,8 @@ func modeIslandProfile(mode NurikabeMode) islandProfile {
 			maxSingletonRatio: 0.56,
 			minLargestIsland:  4,
 			maxLargestIsland:  0,
-		}
-	case "Medium":
-		return islandProfile{
+		},
+		{
 			baseSeaCoverage:   0.58,
 			seaJitterRatio:    0.05,
 			minSeaCoverage:    0.44,
@@ -858,9 +869,8 @@ func modeIslandProfile(mode NurikabeMode) islandProfile {
 			maxSingletonRatio: 0.58,
 			minLargestIsland:  5,
 			maxLargestIsland:  0,
-		}
-	case "Hard":
-		return islandProfile{
+		},
+		{
 			baseSeaCoverage:   0.60,
 			seaJitterRatio:    0.04,
 			minSeaCoverage:    0.44,
@@ -869,9 +879,8 @@ func modeIslandProfile(mode NurikabeMode) islandProfile {
 			maxSingletonRatio: 0.72,
 			minLargestIsland:  4,
 			maxLargestIsland:  15,
-		}
-	case "Expert":
-		return islandProfile{
+		},
+		{
 			baseSeaCoverage:   0.62,
 			seaJitterRatio:    0.04,
 			minSeaCoverage:    0.44,
@@ -880,34 +889,21 @@ func modeIslandProfile(mode NurikabeMode) islandProfile {
 			maxSingletonRatio: 0.78,
 			minLargestIsland:  4,
 			maxLargestIsland:  17,
-		}
-	default:
-		return islandProfile{
-			baseSeaCoverage:   0.55,
-			seaJitterRatio:    0.05,
-			minSeaCoverage:    0.42,
-			maxSeaCoverage:    0.65,
-			minAverageSize:    2.1,
-			maxSingletonRatio: 0.48,
-			minLargestIsland:  4,
-			maxLargestIsland:  0,
-		}
+		},
 	}
+	bandGenerationBudgets = []generationBudget{
+		{attempts: 320, solvabilityNodes: 25000, uniquenessNodes: 20000},
+		{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000},
+		{attempts: 500, solvabilityNodes: 70000, uniquenessNodes: 20000},
+		{attempts: 420, solvabilityNodes: 70000, uniquenessNodes: 20000},
+		{attempts: 320, solvabilityNodes: 70000, uniquenessNodes: 20000},
+	}
+)
+
+func modeIslandProfile(mode NurikabeMode) islandProfile {
+	return mode.islands
 }
 
 func modeGenerationBudget(mode NurikabeMode) generationBudget {
-	switch mode.Title() {
-	case "Mini":
-		return generationBudget{attempts: 320, solvabilityNodes: 25000, uniquenessNodes: 20000}
-	case "Easy":
-		return generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000}
-	case "Medium":
-		return generationBudget{attempts: 500, solvabilityNodes: 70000, uniquenessNodes: 20000}
-	case "Hard":
-		return generationBudget{attempts: 420, solvabilityNodes: 70000, uniquenessNodes: 20000}
-	case "Expert":
-		return generationBudget{attempts: 320, solvabilityNodes: 70000, uniquenessNodes: 20000}
-	default:
-		return generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000}
-	}
+	return mode.budget
 }

@@ -27,10 +27,9 @@ var _ game.Gamer = Model{}
 func New(mode NetwalkMode, puzzle Puzzle) (game.Gamer, error) {
 	cursor := puzzle.firstActive()
 	m := Model{
-		puzzle:    puzzle,
-		cursor:    game.Cursor{X: cursor.X, Y: cursor.Y},
-		keys:      DefaultKeyMap,
-		modeTitle: mode.Title(),
+		puzzle: puzzle,
+		cursor: game.Cursor{X: cursor.X, Y: cursor.Y},
+		keys:   DefaultKeyMap,
 	}
 	m.recompute()
 	return m, nil

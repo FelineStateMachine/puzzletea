@@ -29,28 +29,29 @@ cell is filled and all four rules are satisfied.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Modes
+## Difficulty bands
 
-| Mode | Grid | Clues | Notes |
-|------|------|-------|-------|
-| Beginner | 6x6 | ~50% | Relation clues heavily support early deduction |
-| Easy | 6x6 | ~40% | Balanced Takuzu and relation clue logic |
-| Medium | 8x8 | ~40% | Mixed deductions across rows, columns, and clues |
-| Tricky | 10x10 | ~38% | Uniqueness and clue interactions matter |
-| Hard | 10x10 | ~32% | Longer deduction chains |
-| Very Hard | 12x12 | ~30% | Sparse givens with tighter clue reading |
-| Extreme | 14x14 | ~28% | Largest board and deepest logic |
+| Elo | Grid | Clues | Notes |
+|---|---|---|---|
+| 0–428 | 6x6 | ~50% | Relation clues heavily support early deduction |
+| 429–857 | 6x6 | ~40% | Balanced Takuzu and relation clue logic |
+| 858–1286 | 8x8 | ~40% | Mixed deductions across rows, columns, and clues |
+| 1287–1714 | 10x10 | ~38% | Uniqueness and clue interactions matter |
+| 1715–2143 | 10x10 | ~32% | Longer deduction chains |
+| 2144–2572 | 12x12 | ~30% | Sparse givens with tighter clue reading |
+| 2573–3000 | 14x14 | ~28% | Largest board and deepest logic |
 
 ## Elo Difficulty
 
-Named modes are compatibility presets. Use `--difficulty <0..3000>` to target a
-specific Elo difficulty for generated puzzles.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
+picks a row of the difficulty bands table, then tunes the puzzle within it.
+The default is 1600.
 
 ## Quick Start
 
 ```bash
-puzzletea new takuzu-plus beginner
-puzzletea new takuzu-plus medium
-puzzletea new takuzu-plus extreme
-puzzletea new binario+ hard       # alias
+puzzletea new takuzu-plus
+puzzletea new takuzu-plus --difficulty 600
+puzzletea new takuzu-plus --difficulty 2400 --with-seed sample-seed
+puzzletea new binario+ --difficulty 1200   # alias
 ```

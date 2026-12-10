@@ -1,6 +1,7 @@
 package nurikabe
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -8,8 +9,8 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.28, 5)
-	gamer, report, err := mode.SpawnElo("seed", difficulty.SoftCapElo+1)
+	mode := NewMode(5, 5, 0.28, 5)
+	gamer, report, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error")
 	}
@@ -22,14 +23,14 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.28, 5)
+	mode := NewMode(5, 5, 0.28, 5)
 	const target = difficulty.Elo(600)
 
-	gameA, reportA, err := mode.SpawnElo("same-seed", target)
+	gameA, reportA, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gameB, reportB, err := mode.SpawnElo("same-seed", target)
+	gameB, reportB, err := mode.generateElo(context.Background(), "same-seed", target)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -51,10 +52,10 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloReportPopulated(t *testing.T) {
-	mode := NewMode("Elo", "test", 5, 5, 0.28, 5)
+	mode := NewMode(5, 5, 0.28, 5)
 	const target = difficulty.Elo(900)
 
-	gamer, report, err := mode.SpawnElo("report-seed", target)
+	gamer, report, err := mode.generateElo(context.Background(), "report-seed", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}

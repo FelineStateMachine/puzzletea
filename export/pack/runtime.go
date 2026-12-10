@@ -13,7 +13,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
 	"github.com/FelineStateMachine/puzzletea/game"
-	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/resolve"
 )
 
@@ -65,8 +64,6 @@ func spawnSaveData(ctx context.Context, selection modeSelection, state *randStat
 		} else {
 			puzzleGame, err = selection.seededSpawner.SpawnSeeded(rng)
 		}
-	} else if cancellable, ok := selection.spawner.(game.CancellableSpawner); ok {
-		puzzleGame, err = cancellable.SpawnContext(ctx)
 	} else {
 		puzzleGame, err = selection.spawner.Spawn()
 	}
@@ -207,8 +204,4 @@ func flattenPuzzles(docs []pdfexport.PackDocument) []pdfexport.Puzzle {
 		puzzles = append(puzzles, doc.Puzzles...)
 	}
 	return puzzles
-}
-
-func normalizeDifficultyToken(s string) string {
-	return puzzle.NormalizeName(s)
 }
