@@ -81,6 +81,7 @@ func scoreSudokuElo(target difficulty.Elo, provided []cell) difficulty.Report {
 		"branches":       float64(stats.Branches),
 		"max_depth":      float64(stats.MaxDepth),
 	}
+	addLogicMetrics(metrics, gradeLogic(&g))
 
 	actual := sudokuActualElo(metrics)
 	confidence := difficulty.ConfidenceHigh
@@ -150,12 +151,54 @@ func countSolutionsRecWithEloStats(g *grid, limit int, masks *solverMasks, depth
 	return count
 }
 
+// techniqueWeight places each technique on a 0..1 difficulty scale. Puzzles
+// the technique solver cannot finish score 1.
+var techniqueWeight = [techCount]float64{
+	techHiddenSingle:     0,
+	techNakedSingle:      0.2,
+	techLockedCandidates: 0.45,
+	techNakedPair:        0.55,
+	techHiddenPair:       0.6,
+	techNakedTriple:      0.7,
+	techHiddenTriple:     0.75,
+	techXWing:            0.85,
+}
+
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	advanced := 0
+	for t := techLockedCandidates; t < techCount; t++ {
+		advanced += grade.Uses[t]
+	}
+	metrics["logic_solved"] = solved
+	metrics["logic_steps"] = float64(grade.Steps)
+	metrics["advanced_steps"] = float64(advanced)
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	for t := range techCount {
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+}
+
+// sudokuActualElo rates a puzzle mainly by the hardest human technique it
+// needs and how often advanced techniques recur, following Pelánek (2014).
+// Puzzles that need search fall back on backtracking effort.
 func sudokuActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	score := 0.55*normalizeSudokuMetric(metrics["unknown_count"], 36, 64) +
-		0.25*normalizeSudokuMetric(math.Log10(metrics["solver_nodes"]+1), 1.2, 4.0) +
-		0.15*normalizeSudokuMetric(metrics["branches"], 0, 120) +
-		0.05*normalizeSudokuMetric(metrics["max_depth"], 0, 64)
-	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
+	technique := 1.0
+	if metrics["logic_solved"] == 1 && metrics["hardest_technique"] >= 0 {
+		technique = techniqueWeight[int(metrics["hardest_technique"])]
+	}
+	search := 0.0
+	if metrics["logic_solved"] != 1 {
+		search = normalizeSudokuMetric(math.Log10(metrics["solver_nodes"]+1), 1.2, 4.0)
+	}
+	score := normalizeSudokuMetric(metrics["unknown_count"], 36, 64) +
+		0.30*technique +
+		0.05*normalizeSudokuMetric(metrics["advanced_steps"], 0, 12) +
+		0.05*search
+	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
 }
 
 func normalizeSudokuMetric(value, low, high float64) float64 {

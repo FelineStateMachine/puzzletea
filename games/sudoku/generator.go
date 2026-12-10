@@ -291,7 +291,9 @@ func GenerateProvidedCellsSeeded(m SudokuMode, rng *rand.Rand) []cell {
 		positions[i], positions[j] = positions[j], positions[i]
 	})
 
-	// Iteratively remove cells in low-impact-first order while preserving uniqueness.
+	// Iteratively remove cells in low-impact-first order while preserving
+	// uniqueness and keeping the puzzle within the mode's technique ceiling.
+	ceiling := techniqueCeiling(m.ProvidedCount)
 	filled := gridSize * gridSize
 	for len(positions) > 0 && filled > m.ProvidedCount {
 		idx := pickRemovalCandidateIndex(&g, positions, rng)
@@ -301,7 +303,7 @@ func GenerateProvidedCellsSeeded(m SudokuMode, rng *rand.Rand) []cell {
 
 		saved := g[p.y][p.x].v
 		g[p.y][p.x].v = 0
-		if countSolutions(&g, 2) != 1 {
+		if !removalKeepsPuzzle(&g, ceiling) {
 			g[p.y][p.x].v = saved
 		} else {
 			filled--
@@ -318,4 +320,36 @@ func GenerateProvidedCellsSeeded(m SudokuMode, rng *rand.Rand) []cell {
 		}
 	}
 	return cells
+}
+
+// techniqueCeiling maps a clue target to the hardest technique a puzzle of that
+// tier may require, matching the techniques named in the mode descriptions.
+// The lowest clue targets return techCount, meaning no ceiling: those puzzles
+// may need search.
+func techniqueCeiling(providedCount int) technique {
+	switch {
+	case providedCount >= 45:
+		return techHiddenSingle
+	case providedCount >= 38:
+		return techNakedSingle
+	case providedCount >= 32:
+		return techHiddenPair
+	case providedCount >= 27:
+		return techHiddenTriple
+	case providedCount >= 22:
+		return techXWing
+	default:
+		return techCount
+	}
+}
+
+// removalKeepsPuzzle reports whether g still has exactly one solution that is
+// reachable without techniques harder than ceiling. A full solve by sound
+// deductions already proves uniqueness, so the ceilinged path skips search.
+func removalKeepsPuzzle(g *grid, ceiling technique) bool {
+	if ceiling >= techCount {
+		return countSolutions(g, 2) == 1
+	}
+	grade := gradeLogicUpTo(g, ceiling)
+	return grade.Solved
 }
