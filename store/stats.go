@@ -14,7 +14,6 @@ type CategoryStat struct {
 	TotalAbandoned int
 	TimesDaily     int
 	DailyVictories int
-	PreferredMode  string
 }
 
 // ModeStat holds per-mode victory counts for XP computation.
@@ -32,7 +31,7 @@ type ModeStat struct {
 func (s *Store) GetCategoryStats() ([]CategoryStat, error) {
 	rows, err := s.db.Query(
 		`SELECT game_type, total_attempts, total_victories, total_abandoned,
-		        times_daily, daily_victories, preferred_mode
+		        times_daily, daily_victories
 		 FROM category_stats`,
 	)
 	if err != nil {
@@ -43,16 +42,11 @@ func (s *Store) GetCategoryStats() ([]CategoryStat, error) {
 	var stats []CategoryStat
 	for rows.Next() {
 		var cs CategoryStat
-		var preferredMode sql.NullString
 		if err := rows.Scan(
 			&cs.GameType, &cs.TotalAttempts, &cs.TotalVictories,
 			&cs.TotalAbandoned, &cs.TimesDaily, &cs.DailyVictories,
-			&preferredMode,
 		); err != nil {
 			return nil, fmt.Errorf("scanning category_stats row: %w", err)
-		}
-		if preferredMode.Valid {
-			cs.PreferredMode = preferredMode.String
 		}
 		stats = append(stats, cs)
 	}

@@ -72,7 +72,6 @@ func TestBuildCardsAndProfile(t *testing.T) {
 		TotalAttempts:  10,
 		TotalVictories: 7,
 		TimesDaily:     3,
-		PreferredMode:  "Easy",
 	}}
 	modeStats := []store.ModeStat{
 		{GameType: "Sudoku", Mode: "Easy", Victories: 5, DailyVictories: 2},

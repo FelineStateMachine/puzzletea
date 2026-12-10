@@ -49,7 +49,7 @@ func TestHandleExportEnterLoadsPersistedDefaults(t *testing.T) {
 	if es.export.values.Volume != "3" {
 		t.Fatalf("volume = %q, want %q", es.export.values.Volume, "3")
 	}
-	if es.export.cards[findExportCardIndex(es.export.cards, puzzle.CanonicalGameID("Sudoku"))].Buckets[0] != 4 {
+	if es.export.cards[findExportCardIndex(es.export.cards, puzzle.CanonicalGameID("Sudoku"))].Count != 4 {
 		t.Fatal("expected persisted count to populate the form")
 	}
 }
@@ -203,68 +203,73 @@ func TestExportCardLayoutTargetsDenseDesktop(t *testing.T) {
 	}
 }
 
-func TestRenderCardUsesCompactDifficultyPairs(t *testing.T) {
+func TestRenderCardShowsSelectedCount(t *testing.T) {
 	tmp := t.TempDir()
 	spec := packexport.DefaultSpec(tmp)
 	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 190)
 	state.focus = exportFocusCards
 	state.cardIndex = findExportCardIndex(state.cards, puzzle.CanonicalGameID("Sudoku"))
-	state.bucketIndex = 0
 
 	rendered := state.renderCard(state.cardIndex, exportCardWidth(190, state.cardColumns(190)))
 
 	if !strings.Contains(rendered, "▸") || !strings.Contains(rendered, "◂") {
-		t.Fatal("expected selected difficulty game cursor markers in card")
+		t.Fatal("expected cursor markers around the selected count")
 	}
-	if !strings.Contains(rendered, "E2") {
-		t.Fatal("expected compact difficulty pair in card")
+	if !strings.Contains(rendered, "2") {
+		t.Fatal("expected the Sudoku count in card")
+	}
+	for _, name := range []string{"Easy", "Medium", "Hard"} {
+		if strings.Contains(rendered, name) {
+			t.Fatalf("card still shows retired difficulty name %q", name)
+		}
 	}
 }
 
-func TestExportCardArrowNavigationTraversesBucketsAcrossGames(t *testing.T) {
+func TestExportCardArrowNavigationMovesAcrossGames(t *testing.T) {
 	tmp := t.TempDir()
 	spec := packexport.DefaultSpec(tmp)
 	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 190)
 	state.focus = exportFocusCards
 	state.cardIndex = 0
-	state.bucketIndex = 2
 
 	if handled := state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeyRight}, 190, 30); !handled {
 		t.Fatal("expected right arrow to be handled")
 	}
-	if state.cardIndex != 1 || state.bucketIndex != 0 {
-		t.Fatalf("selection = (%d,%d), want (1,0)", state.cardIndex, state.bucketIndex)
+	if state.cardIndex != 1 {
+		t.Fatalf("cardIndex = %d, want 1", state.cardIndex)
 	}
 
 	if handled := state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeyLeft}, 190, 30); !handled {
 		t.Fatal("expected left arrow to be handled")
 	}
-	if state.cardIndex != 0 || state.bucketIndex != 2 {
-		t.Fatalf("selection = (%d,%d), want (0,2)", state.cardIndex, state.bucketIndex)
+	if handled := state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeyLeft}, 190, 30); !handled {
+		t.Fatal("expected left arrow to be handled")
+	}
+	if state.cardIndex != 0 {
+		t.Fatalf("cardIndex = %d, want 0", state.cardIndex)
 	}
 }
 
-func TestExportCardDigitsEditSelectedBucket(t *testing.T) {
+func TestExportCardDigitsEditSelectedCount(t *testing.T) {
 	tmp := t.TempDir()
 	spec := packexport.DefaultSpec(tmp)
 	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 190)
 	state.focus = exportFocusCards
 	state.cardIndex = findExportCardIndex(state.cards, puzzle.CanonicalGameID("Nurikabe"))
-	state.bucketIndex = 1
 
-	state.cards[state.cardIndex].Buckets[state.bucketIndex] = 0
+	state.cards[state.cardIndex].Count = 0
 	if handled := state.handleNavigationKey(tea.KeyPressMsg{Code: '4', Text: "4"}, 190, 30); !handled {
 		t.Fatal("expected digit key to be handled")
 	}
-	if got := state.cards[state.cardIndex].Buckets[state.bucketIndex]; got != 4 {
-		t.Fatalf("bucket count = %d, want 4", got)
+	if got := state.cards[state.cardIndex].Count; got != 4 {
+		t.Fatalf("count = %d, want 4", got)
 	}
 
 	if handled := state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeyBackspace}, 190, 30); !handled {
 		t.Fatal("expected backspace to be handled")
 	}
-	if got := state.cards[state.cardIndex].Buckets[state.bucketIndex]; got != 0 {
-		t.Fatalf("bucket count after backspace = %d, want 0", got)
+	if got := state.cards[state.cardIndex].Count; got != 0 {
+		t.Fatalf("count after backspace = %d, want 0", got)
 	}
 }
 
@@ -286,11 +291,10 @@ func TestRenderSummaryIncludesSelectedValue(t *testing.T) {
 	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 190)
 	state.focus = exportFocusCards
 	state.cardIndex = findExportCardIndex(state.cards, puzzle.CanonicalGameID("Sudoku"))
-	state.bucketIndex = 0
 
 	rendered := state.renderSummary(190)
-	if !strings.Contains(rendered, "Sudoku / Easy = 2") {
-		t.Fatal("expected summary to include selected game, difficulty, and value")
+	if !strings.Contains(rendered, "Sudoku = 2") {
+		t.Fatal("expected summary to include selected game and value")
 	}
 }
 
@@ -475,7 +479,7 @@ func TestExportMouseClickCyclesLayoutImmediately(t *testing.T) {
 	}
 }
 
-func TestExportMouseClickSelectsCardBucketWithoutChangingCount(t *testing.T) {
+func TestExportMouseClickSelectsCardWithoutChangingCount(t *testing.T) {
 	tmp := t.TempDir()
 	spec := packexport.DefaultSpec(tmp)
 	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 220)
@@ -486,20 +490,20 @@ func TestExportMouseClickSelectsCardBucketWithoutChangingCount(t *testing.T) {
 	_, _, contentX, contentY := exportPanelContentOrigin(screenWidth, screenHeight, state.view(contentWidth, contentHeight))
 
 	target := metrics.CardRects[1]
-	before := state.cards[target.Index].Buckets[1]
+	before := state.cards[target.Index].Count
 	click := tea.MouseClickMsg{
-		X: contentX + target.Buckets[1].X + 1,
-		Y: contentY + target.Buckets[1].Y,
+		X: contentX + target.Count.X + 1,
+		Y: contentY + target.Count.Y,
 	}
 	_, handled := state.handleMouseClick(click, screenWidth, screenHeight, contentWidth, contentHeight)
 	if !handled {
-		t.Fatal("expected card bucket click to be handled")
+		t.Fatal("expected card click to be handled")
 	}
-	if state.cardIndex != target.Index || state.bucketIndex != 1 {
-		t.Fatalf("selection = (%d,%d), want (%d,1)", state.cardIndex, state.bucketIndex, target.Index)
+	if state.cardIndex != target.Index {
+		t.Fatalf("cardIndex = %d, want %d", state.cardIndex, target.Index)
 	}
-	if got := state.cards[target.Index].Buckets[1]; got != before {
-		t.Fatalf("bucket count changed on click: got %d want %d", got, before)
+	if got := state.cards[target.Index].Count; got != before {
+		t.Fatalf("count changed on click: got %d want %d", got, before)
 	}
 }
 

@@ -125,14 +125,13 @@ func TruncateToDate(t time.Time) time.Time {
 
 // Card holds the computed stats for a single game category.
 type Card struct {
-	GameType      string
-	Level         int
-	PreferredMode string
-	Victories     int
-	Attempts      int
-	DailyPlayed   int
-	CurrentXP     int
-	NextLevelXP   int
+	GameType    string
+	Level       int
+	Victories   int
+	Attempts    int
+	DailyPlayed int
+	CurrentXP   int
+	NextLevelXP int
 }
 
 // BuildCards constructs a Card for each category the player has
@@ -147,20 +146,14 @@ func BuildCards(weights Weights, catStats []store.CategoryStat, modeStats []stor
 		lvl := LevelFromXP(totalXP)
 		nextXP := XPForLevel(lvl + 1)
 
-		preferred := cs.PreferredMode
-		if preferred == "" {
-			preferred = "\u2014" // em dash
-		}
-
 		cards = append(cards, Card{
-			GameType:      cs.GameType,
-			Level:         lvl,
-			PreferredMode: preferred,
-			Victories:     cs.TotalVictories,
-			Attempts:      cs.TotalAttempts,
-			DailyPlayed:   cs.TimesDaily,
-			CurrentXP:     totalXP,
-			NextLevelXP:   nextXP,
+			GameType:    cs.GameType,
+			Level:       lvl,
+			Victories:   cs.TotalVictories,
+			Attempts:    cs.TotalAttempts,
+			DailyPlayed: cs.TimesDaily,
+			CurrentXP:   totalXP,
+			NextLevelXP: nextXP,
 		})
 	}
 

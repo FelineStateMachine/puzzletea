@@ -2,7 +2,7 @@ package stats
 
 const (
 	CardInnerWidth = 30
-	CardHeight     = 9
+	CardHeight     = 8
 )
 
 const (

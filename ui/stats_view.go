@@ -61,7 +61,6 @@ func RenderStatsCard(c stats.Card, titleColor color.Color) string {
 
 	lines := []string{
 		title,
-		renderStatsStatLine("Preferred Mode:", c.PreferredMode),
 		renderStatsStatLine("Total Victories:", fmt.Sprintf("%d", c.Victories)),
 		renderStatsStatLine("Total Attempts:", fmt.Sprintf("%d", c.Attempts)),
 		renderStatsStatLine("Daily Played:", fmt.Sprintf("%d", c.DailyPlayed)),
