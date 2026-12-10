@@ -55,17 +55,27 @@ func generateSolution(width, height, maxRegion int, rng *rand.Rand) (grid, []reg
 	}
 
 	regions := make([]region, 0, width*height/2)
-	if !fillRegions(assigned, used, &regions, maxRegion, rng) {
+	budget := fillRegionsBudget
+	if !fillRegions(assigned, used, &regions, maxRegion, rng, &budget) {
 		return nil, nil, fmt.Errorf("unable to fill solved grid")
 	}
 	return assigned, regions, nil
 }
 
-func fillRegions(solution grid, used [][]bool, regions *[]region, maxRegion int, rng *rand.Rand) bool {
+// fillRegionsBudget caps the placements one fillRegions search may try.
+// Dead-end tilings can make the backtracking exponential; giving up and
+// letting the caller retry with fresh randomness is far cheaper.
+const fillRegionsBudget = 5000
+
+func fillRegions(solution grid, used [][]bool, regions *[]region, maxRegion int, rng *rand.Rand, budget *int) bool {
 	start, ok := firstUnused(used)
 	if !ok {
 		return true
 	}
+	if *budget <= 0 {
+		return false
+	}
+	*budget--
 
 	candidates := rectangleCandidates(used, start, maxRegion, rng)
 	for _, candidate := range candidates {
@@ -75,7 +85,7 @@ func fillRegions(solution grid, used [][]bool, regions *[]region, maxRegion int,
 
 		applyShape(solution, used, candidate.cells, candidate.size, true)
 		*regions = append(*regions, candidate)
-		if fillRegions(solution, used, regions, maxRegion, rng) {
+		if fillRegions(solution, used, regions, maxRegion, rng, budget) {
 			return true
 		}
 		*regions = (*regions)[:len(*regions)-1]

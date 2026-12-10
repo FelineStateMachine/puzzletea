@@ -143,18 +143,38 @@ func orthogonalNeighbors(p point, width, height int) []point {
 
 func countSolutions(givens grid, maxValue, limit int) int {
 	working := cloneGrid(givens)
-	return searchSolutions(working, maxValue, limit)
+	c := newLocalChecker(working)
+	if limit <= 0 || !c.gridValid(working) {
+		return 0
+	}
+	return c.search(working, maxValue, limit)
 }
 
-func searchSolutions(g grid, maxValue, limit int) int {
-	if limit <= 0 {
-		return 0
-	}
-	if !isPartialGridValid(g) {
-		return 0
-	}
+// localChecker prunes the solution search. After a value is written at a
+// cell it re-checks only the component holding that cell and the components
+// next to it, which are the ones the write changes most. Every prune is sound
+// (it never discards a state that has a completion) and each full grid is
+// checked by validateGridState, so counts are exact.
+type localChecker struct {
+	stamp  [][]int // component cells visited in the current placement check
+	fstamp [][]int // cells reached by the current component's growth bound
+	epoch  int
+	fepoch int
+	queue  []point
+}
 
-	cell, candidates, ok := chooseNextCell(g, maxValue)
+func newLocalChecker(g grid) *localChecker {
+	stamp := make([][]int, len(g))
+	fstamp := make([][]int, len(g))
+	for y := range stamp {
+		stamp[y] = make([]int, len(g[y]))
+		fstamp[y] = make([]int, len(g[y]))
+	}
+	return &localChecker{stamp: stamp, fstamp: fstamp, queue: make([]point, 0, len(g)*len(g[0]))}
+}
+
+func (c *localChecker) search(g grid, maxValue, limit int) int {
+	cell, candidates, ok := c.chooseNextCell(g, maxValue)
 	if !ok {
 		if validateGridState(g).solved {
 			return 1
@@ -165,19 +185,18 @@ func searchSolutions(g grid, maxValue, limit int) int {
 	total := 0
 	for _, value := range candidates {
 		g[cell.y][cell.x] = value
-		total += searchSolutions(g, maxValue, limit-total)
+		total += c.search(g, maxValue, limit-total)
+		g[cell.y][cell.x] = 0
 		if total >= limit {
-			g[cell.y][cell.x] = 0
 			return total
 		}
-		g[cell.y][cell.x] = 0
 	}
 	return total
 }
 
-func chooseNextCell(g grid, maxValue int) (point, []int, bool) {
+func (c *localChecker) chooseNextCell(g grid, maxValue int) (point, []int, bool) {
 	best := point{}
-	bestCandidates := []int(nil)
+	var bestCandidates []int
 	bestCount := math.MaxInt
 
 	for y := range len(g) {
@@ -185,33 +204,29 @@ func chooseNextCell(g grid, maxValue int) (point, []int, bool) {
 			if g[y][x] != 0 {
 				continue
 			}
-
-			candidates := candidatesForCell(g, point{x: x, y: y}, maxValue)
+			candidates := c.candidatesForCell(g, point{x: x, y: y}, maxValue)
 			if len(candidates) == 0 {
 				return point{x: x, y: y}, nil, true
 			}
 			if len(candidates) < bestCount {
-				best = point{x: x, y: y}
-				bestCandidates = candidates
-				bestCount = len(candidates)
+				best, bestCandidates, bestCount = point{x: x, y: y}, candidates, len(candidates)
 				if bestCount == 1 {
 					return best, bestCandidates, true
 				}
 			}
 		}
 	}
-
 	if bestCount == math.MaxInt {
 		return point{}, nil, false
 	}
 	return best, bestCandidates, true
 }
 
-func candidatesForCell(g grid, cell point, maxValue int) []int {
+func (c *localChecker) candidatesForCell(g grid, cell point, maxValue int) []int {
 	candidates := make([]int, 0, maxValue)
 	for value := 1; value <= maxValue; value++ {
 		g[cell.y][cell.x] = value
-		if isPartialGridValid(g) {
+		if c.placementValid(g, cell) {
 			candidates = append(candidates, value)
 		}
 		g[cell.y][cell.x] = 0
@@ -219,37 +234,100 @@ func candidatesForCell(g grid, cell point, maxValue int) []int {
 	return candidates
 }
 
-func isPartialGridValid(g grid) bool {
-	height := len(g)
-	if height == 0 {
-		return true
+// placementValid checks the component at cell and each neighboring
+// component after a value was written at cell.
+func (c *localChecker) placementValid(g grid, cell point) bool {
+	c.epoch++
+	if !c.componentValid(g, cell) {
+		return false
 	}
-	width := len(g[0])
-
-	visited := make([][]bool, height)
-	for y := range height {
-		visited[y] = make([]bool, width)
+	for _, next := range neighbors4(cell, len(g[0]), len(g)) {
+		if next.x < 0 || g[next.y][next.x] == 0 || c.stamp[next.y][next.x] == c.epoch {
+			continue
+		}
+		if !c.componentValid(g, next) {
+			return false
+		}
 	}
+	return true
+}
 
-	for y := range height {
-		for x := range width {
-			if g[y][x] == 0 || visited[y][x] {
-				continue
-			}
-
-			comp := buildComponent(g, point{x: x, y: y}, visited)
-			size := len(comp.cells)
-			if size > comp.value {
-				return false
-			}
-			if size+len(comp.frontier) < comp.value {
-				return false
-			}
-			if len(comp.frontier) == 0 && size != comp.value {
-				return false
+// componentValid checks the component containing start: it must not exceed
+// its value, it must be able to reach its value by growing through empty
+// cells, and with no empty neighbor it must be exactly its value. Cells it
+// visits are stamped with the current epoch so a component shared by several
+// neighbors is checked once.
+//
+// The growth bound counts every empty cell reachable through empty cells,
+// not just the immediate frontier: a component can extend along a chain of
+// empty cells, so a frontier-only bound wrongly prunes real solutions.
+func (c *localChecker) componentValid(g grid, start point) bool {
+	width, height := len(g[0]), len(g)
+	value := g[start.y][start.x]
+	epoch := c.epoch
+	c.fepoch++
+	reachMark := c.fepoch
+	c.queue = append(c.queue[:0], start)
+	c.stamp[start.y][start.x] = epoch
+	size := 0
+	for head := 0; head < len(c.queue); head++ {
+		curr := c.queue[head]
+		size++
+		if size > value {
+			return false
+		}
+		for _, next := range neighbors4(curr, width, height) {
+			if next.x >= 0 && g[next.y][next.x] == value && c.stamp[next.y][next.x] != epoch {
+				c.stamp[next.y][next.x] = epoch
+				c.queue = append(c.queue, next)
 			}
 		}
 	}
 
+	// Grow from the component until the value is reachable or there is
+	// nowhere left to grow.
+	reach := size
+	for _, cell := range c.queue {
+		c.fstamp[cell.y][cell.x] = reachMark
+	}
+	for head := 0; head < len(c.queue) && reach < value; head++ {
+		for _, next := range neighbors4(c.queue[head], width, height) {
+			if next.x < 0 || c.fstamp[next.y][next.x] == reachMark {
+				continue
+			}
+			// Growth passes through empty cells and may absorb other
+			// components of the same value.
+			if v := g[next.y][next.x]; v != 0 && v != value {
+				continue
+			}
+			c.fstamp[next.y][next.x] = reachMark
+			c.queue = append(c.queue, next)
+			reach++
+		}
+	}
+	return reach >= value
+}
+
+// neighbors4 returns the orthogonal neighbors of p; off-grid ones have x = -1.
+func neighbors4(p point, width, height int) [4]point {
+	n := [4]point{{p.x - 1, p.y}, {p.x + 1, p.y}, {p.x, p.y - 1}, {p.x, p.y + 1}}
+	for i, q := range n {
+		if q.x < 0 || q.y < 0 || q.x >= width || q.y >= height {
+			n[i].x = -1
+		}
+	}
+	return n
+}
+
+// gridValid checks every component of g.
+func (c *localChecker) gridValid(g grid) bool {
+	c.epoch++
+	for y := range g {
+		for x := range g[y] {
+			if g[y][x] != 0 && c.stamp[y][x] != c.epoch && !c.componentValid(g, point{x: x, y: y}) {
+				return false
+			}
+		}
+	}
 	return true
 }
