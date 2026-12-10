@@ -130,26 +130,6 @@ func TestInitListDisablesQuitAndFilter(t *testing.T) {
 	}
 }
 
-func TestInitCategoryListEnablesFilterAndHidesDescriptions(t *testing.T) {
-	items := []list.Item{
-		MenuItem{ItemTitle: "Sudoku", Desc: "number puzzle"},
-	}
-	l := InitCategoryList(items, "Categories")
-
-	if !l.FilteringEnabled() {
-		t.Error("expected filtering to be enabled")
-	}
-
-	if l.ShowHelp() {
-		t.Error("expected help to be disabled")
-	}
-
-	rendered := ansi.Strip(l.View())
-	if strings.Contains(rendered, "number puzzle") {
-		t.Fatalf("expected category list to hide item descriptions\nview:\n%s", rendered)
-	}
-}
-
 func TestThemeListFilterDoesNotSplitTitle(t *testing.T) {
 	longest := longestThemeName(t)
 

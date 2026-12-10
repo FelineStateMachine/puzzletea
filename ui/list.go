@@ -1,28 +1,9 @@
 package ui
 
 import (
-	"io"
-
 	"charm.land/bubbles/v2/list"
 	"github.com/FelineStateMachine/puzzletea/theme"
 )
-
-type categoryColorDelegate struct {
-	list.DefaultDelegate
-}
-
-func (d categoryColorDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
-	delegate := d.DefaultDelegate
-	palette := theme.Current().ThemeColors()
-	if len(palette) > 0 {
-		barColor := palette[index%len(palette)]
-		delegate.Styles.SelectedTitle = delegate.Styles.SelectedTitle.
-			BorderLeftForeground(barColor)
-		delegate.Styles.SelectedDesc = delegate.Styles.SelectedDesc.
-			BorderLeftForeground(barColor)
-	}
-	delegate.Render(w, m, index, item)
-}
 
 func newMenuDelegate(p theme.Palette) list.DefaultDelegate {
 	d := list.NewDefaultDelegate()
@@ -77,22 +58,6 @@ func InitList(items []list.Item, title string) list.Model {
 
 	l := list.New(items, d, 64, 64)
 	configureMenuList(&l, title)
-	return l
-}
-
-// InitCategoryList creates the category picker list with per-item hover bar
-// colors sourced from the active theme color set.
-func InitCategoryList(items []list.Item, title string) list.Model {
-	p := theme.Current()
-	base := newMenuDelegate(p)
-	base.ShowDescription = false
-	base.SetHeight(1)
-	base.SetSpacing(0)
-	d := categoryColorDelegate{DefaultDelegate: base}
-
-	l := list.New(items, d, 64, 64)
-	configureMenuList(&l, title)
-	l.SetFilteringEnabled(true)
 	return l
 }
 

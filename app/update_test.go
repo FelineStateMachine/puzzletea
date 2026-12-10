@@ -6,16 +6,11 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/list"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/FelineStateMachine/puzzletea/daily"
 	"github.com/FelineStateMachine/puzzletea/game"
 	"github.com/FelineStateMachine/puzzletea/games/lightsout"
-	"github.com/FelineStateMachine/puzzletea/registry"
-	sessionflow "github.com/FelineStateMachine/puzzletea/session"
 	"github.com/FelineStateMachine/puzzletea/store"
-	"github.com/FelineStateMachine/puzzletea/ui"
 	"github.com/FelineStateMachine/puzzletea/weekly"
 )
 
@@ -182,130 +177,6 @@ func TestImportAndActivateRecordSuccessFlag(t *testing.T) {
 	}
 }
 
-func TestHandleSeedConfirmDoesNotResumeStatusWhenImportFails(t *testing.T) {
-	s := openAppTestStore(t)
-	seed := "import-failure-seed"
-	name := sessionflow.SeededName(seed)
-	rec := &store.GameRecord{
-		Name:         name,
-		GameType:     "NoSuchGameType",
-		Mode:         "Any",
-		InitialState: "{}",
-		SaveState:    "{}",
-		Status:       store.StatusAbandoned,
-		RunKind:      store.RunKindSeeded,
-		SeedText:     seed,
-	}
-	if err := s.CreateGame(rec); err != nil {
-		t.Fatal(err)
-	}
-
-	ti := textinput.New()
-	ti.SetValue(seed)
-	m := model{
-		state: seedInputView,
-		store: s,
-		seed:  seedState{input: ti},
-	}
-
-	got, _ := m.handleSeedConfirm()
-	if got.state != seedInputView {
-		t.Fatalf("state = %d, want %d (seedInputView)", got.state, seedInputView)
-	}
-
-	saved, err := s.GetDailyGame(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved == nil {
-		t.Fatal("expected seeded record to exist")
-	}
-	if saved.Status != store.StatusAbandoned {
-		t.Fatalf("status = %q, want %q", saved.Status, store.StatusAbandoned)
-	}
-}
-
-func TestSeedInputSelectorCyclesAndPersistsDefault(t *testing.T) {
-	options := buildSeedModeOptions(registry.Definitions())
-	if len(options) < 2 {
-		t.Fatal("expected at least one seeded game option in addition to Random")
-	}
-
-	m := model{
-		state: seedInputView,
-		seed: seedState{
-			modeOptions: options,
-			focus:       seedFocusMode,
-		},
-	}
-	m = m.initScreen(seedInputView)
-
-	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
-	got := next.(model)
-
-	si, ok := got.screens[seedInputView].(seedInputScreen)
-	if !ok {
-		t.Fatal("expected seedInputView screen to be cached")
-	}
-	if si.seed.modeIndex != 1 {
-		t.Fatalf("seedModeIndex = %d, want 1", si.seed.modeIndex)
-	}
-	if si.seed.lastModeKey != options[1].key {
-		t.Fatalf("lastSeedModeKey = %q, want %q", si.seed.lastModeKey, options[1].key)
-	}
-
-	reopenedModel, _ := (model{
-		state: playMenuView,
-		seed:  seedState{lastModeKey: si.seed.lastModeKey},
-	}).enterSeedInputView()
-
-	if reopenedModel.state != seedInputView {
-		t.Fatalf("state = %d, want %d (seedInputView)", reopenedModel.state, seedInputView)
-	}
-	if reopenedModel.currentSeedMode().key != options[1].key {
-		t.Fatalf("reopened seed mode key = %q, want %q", reopenedModel.currentSeedMode().key, options[1].key)
-	}
-}
-
-func TestHandleSeedConfirmUsesSelectedSpecificMode(t *testing.T) {
-	s := openAppTestStore(t)
-	options := buildSeedModeOptions(registry.Definitions())
-	if len(options) < 2 {
-		t.Fatal("expected at least one seeded game option in addition to Random")
-	}
-
-	ti := textinput.New()
-	ti.SetValue("specific-mode-seed")
-
-	m := model{
-		state: seedInputView,
-		store: s,
-		seed: seedState{
-			input:       ti,
-			modeOptions: options,
-			modeIndex:   1,
-		},
-	}
-
-	got, _ := m.handleSeedConfirm()
-
-	if got.state != generatingView {
-		t.Fatalf("state = %d, want %d (generatingView)", got.state, generatingView)
-	}
-	if got.session.spawn == nil {
-		t.Fatal("expected spawn request to be populated")
-	}
-	if got.session.spawn.gameType != options[1].gameType {
-		t.Fatalf("gameType = %q, want %q", got.session.spawn.gameType, options[1].gameType)
-	}
-	if got.session.spawn.modeTitle == "" {
-		t.Fatal("expected a deterministic mode to be selected within the chosen game")
-	}
-	if got.session.spawn.name == sessionflow.SeededName("specific-mode-seed") {
-		t.Fatal("specific seeded game should not reuse the random seeded name")
-	}
-}
-
 func TestHandleDailyPuzzleDoesNotResumeStatusWhenImportFails(t *testing.T) {
 	s := openAppTestStore(t)
 	now := time.Now()
@@ -359,34 +230,6 @@ func TestHandleDailyPuzzleDoesNotResumeStatusWhenImportFails(t *testing.T) {
 		if saved.Status != store.StatusAbandoned {
 			t.Fatalf("record %q status = %q, want %q", name, saved.Status, store.StatusAbandoned)
 		}
-	}
-}
-
-func TestGameSelectEscapeClearsAppliedFilterBeforeLeavingView(t *testing.T) {
-	l := ui.InitCategoryList(GameCategories, "Select Category")
-	l.SetFilterText("tak")
-	l.SetFilterState(list.FilterApplied)
-
-	m := model{
-		state: gameSelectView,
-		nav: navigationState{
-			gameSelectList: l,
-		},
-	}
-	m = m.initScreen(gameSelectView)
-
-	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	got := next.(model)
-
-	if got.state != gameSelectView {
-		t.Fatalf("state = %d, want %d (gameSelectView)", got.state, gameSelectView)
-	}
-	gs, ok := got.screens[gameSelectView].(gameSelectScreen)
-	if !ok {
-		t.Fatal("expected gameSelectView screen to be cached")
-	}
-	if gs.list.FilterState() != list.Unfiltered {
-		t.Fatalf("filter state = %s, want %s", gs.list.FilterState(), list.Unfiltered)
 	}
 }
 

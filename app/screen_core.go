@@ -5,7 +5,6 @@ import (
 
 	"github.com/FelineStateMachine/puzzletea/config"
 	"github.com/FelineStateMachine/puzzletea/registry"
-	sessionflow "github.com/FelineStateMachine/puzzletea/session"
 	"github.com/FelineStateMachine/puzzletea/store"
 	"github.com/FelineStateMachine/puzzletea/theme"
 	"github.com/FelineStateMachine/puzzletea/ui"
@@ -103,45 +102,6 @@ func (a backAction) applyToModel(m model) (model, tea.Cmd) {
 	return m.resizeActiveScreen(), nil
 }
 
-type gameSelectEnterAction struct {
-	entry registry.Entry
-}
-
-func (a gameSelectEnterAction) applyToModel(m model) (model, tea.Cmd) {
-	m.nav.selectedCategory = a.entry
-	m.nav.modeSelectList = ui.InitList(buildModeDisplayItems(a.entry), a.entry.Definition.Name+" - Select Variant")
-	m.nav.modeSelectList.SetSize(min(m.width, 64), min(m.height, ui.ListHeight(m.nav.modeSelectList)))
-	m.state = modeSelectView
-	m = m.initScreen(modeSelectView)
-	return m, nil
-}
-
-type modeSelectEnterAction struct {
-	entry registry.Entry
-	mode  registry.VariantEntry
-}
-
-func (a modeSelectEnterAction) applyToModel(m model) (model, tea.Cmd) {
-	m.nav.selectedCategory = a.entry
-	m.nav.selectedModeTitle = a.mode.Definition.Title
-	name := sessionflow.GenerateUniqueName(m.store)
-	request := spawnRequest{
-		source:      spawnSourceNormal,
-		name:        name,
-		gameType:    a.entry.Definition.Name,
-		modeTitle:   a.mode.Definition.Title,
-		run:         store.NormalRunMetadata(),
-		returnState: modeSelectView,
-		exitState:   mainMenuView,
-	}
-	if a.mode.Elo != nil {
-		cmd := newSessionController(&m).startEloSpawn(a.mode.Elo, name, a.mode.Definition.DefaultElo, request)
-		return m, cmd
-	}
-	cmd := newSessionController(&m).startSpawn(a.mode.Seeded, request)
-	return m, cmd
-}
-
 type continueEnterAction struct {
 	record store.GameRecord
 }
@@ -218,15 +178,6 @@ func (a confirmThemeAction) applyToModel(m model) (model, tea.Cmd) {
 	return m.handleThemeConfirm()
 }
 
-type seedConfirmAction struct {
-	seed seedState
-}
-
-func (a seedConfirmAction) applyToModel(m model) (model, tea.Cmd) {
-	m.seed = a.seed
-	return m.handleSeedConfirm()
-}
-
 // exportSubmitAction is a pure tea.Msg emitted by exportSubmitCmd.
 // It is handled in the root Update() and does not implement screenAction.
 type exportSubmitAction struct{}
@@ -249,17 +200,8 @@ var screenRegistry = map[viewState]screenFactory{
 	optionsMenuView: func(m model) screenModel {
 		return optionsMenuScreen{width: m.width, height: m.height, menu: m.nav.optionsMenu}
 	},
-	seedInputView: func(m model) screenModel {
-		return seedInputScreen{width: m.width, height: m.height, seed: m.seed}
-	},
 	createView: func(m model) screenModel {
 		return createScreen{width: m.width, height: m.height, create: m.create}
-	},
-	gameSelectView: func(m model) screenModel {
-		return gameSelectScreen{width: m.width, height: m.height, list: m.nav.gameSelectList, detail: m.nav.categoryDetail}
-	},
-	modeSelectView: func(m model) screenModel {
-		return modeSelectScreen{width: m.width, height: m.height, entry: m.nav.selectedCategory, list: m.nav.modeSelectList}
 	},
 	continueView: func(m model) screenModel {
 		return continueScreen{width: m.width, height: m.height, cont: m.cont}

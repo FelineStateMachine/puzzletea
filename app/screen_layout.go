@@ -17,16 +17,6 @@ const (
 	helpPanelInsetY         = 1
 	helpPanelHorizontalTrim = 6
 	helpPanelVerticalTrim   = 8
-	categoryPanelChrome     = 8
-	categoryBodyMaxWidth    = 86
-	categoryBodyMaxHeight   = 16
-	categoryMinListWidth    = 24
-	categoryMaxListWidth    = 30
-	categoryGapWidth        = 2
-	categoryDetailTrimX     = 6
-	categoryDetailTrimY     = 4
-	categoryStackGapHeight  = 1
-	categoryMinSideBySideW  = 72
 )
 
 func helpViewportSize(width, height int) (int, int) {
@@ -49,83 +39,6 @@ func statsViewportSize(width, height int, cards []stats.Card) (int, int) {
 	panelHeight := max(height-(helpPanelInsetY*2), 1)
 	contentHeight := max(panelHeight-stats.StaticHeight(cards), 1)
 	return contentWidth, contentHeight
-}
-
-type categoryPickerMetrics struct {
-	bodyWidth    int
-	bodyHeight   int
-	listWidth    int
-	listHeight   int
-	detailWidth  int
-	detailHeight int
-	stacked      bool
-}
-
-func categoryPickerSize(width, height int) categoryPickerMetrics {
-	bodyWidth := min(width, categoryBodyMaxWidth)
-	bodyHeight := min(max(height-categoryPanelChrome, 1), categoryBodyMaxHeight)
-
-	if bodyWidth < categoryMinSideBySideW {
-		listHeight := min(bodyHeight, categoryPickerListHeight())
-		detailHeight := max(bodyHeight-listHeight-categoryStackGapHeight, 1)
-		if detailHeight == 1 && bodyHeight > 1 {
-			listHeight = max(bodyHeight-categoryStackGapHeight-detailHeight, 1)
-		}
-		return categoryPickerMetrics{
-			bodyWidth:    bodyWidth,
-			bodyHeight:   bodyHeight,
-			listWidth:    bodyWidth,
-			listHeight:   listHeight,
-			detailWidth:  bodyWidth,
-			detailHeight: detailHeight,
-			stacked:      true,
-		}
-	}
-
-	listWidth := min(categoryMaxListWidth, max(categoryMinListWidth, bodyWidth/3))
-	detailWidth := max(bodyWidth-listWidth-categoryGapWidth, 1)
-	return categoryPickerMetrics{
-		bodyWidth:    bodyWidth,
-		bodyHeight:   bodyHeight,
-		listWidth:    listWidth,
-		listHeight:   bodyHeight,
-		detailWidth:  detailWidth,
-		detailHeight: bodyHeight,
-	}
-}
-
-func selectedCategoryName(item list.Item) string {
-	entry, ok := selectedCategoryEntry(item)
-	if !ok {
-		return ""
-	}
-	return entry.Definition.Name
-}
-
-func (m model) updateCategoryDetailViewport() model {
-	metrics := categoryPickerSize(m.width, m.height)
-	contentWidth := max(metrics.detailWidth-categoryDetailTrimX, 1)
-	contentHeight := max(metrics.detailHeight-categoryDetailTrimY, 1)
-
-	if m.nav.categoryDetail.Width() == 0 || m.nav.categoryDetail.Height() == 0 {
-		m.nav.categoryDetail = viewport.New(
-			viewport.WithWidth(contentWidth),
-			viewport.WithHeight(contentHeight),
-		)
-	}
-	m.nav.categoryDetail.SetWidth(contentWidth)
-	m.nav.categoryDetail.SetHeight(contentHeight)
-	m.nav.categoryDetail.FillHeight = true
-
-	entry, ok := selectedCategoryEntry(m.nav.gameSelectList.SelectedItem())
-	if !ok {
-		m.nav.categoryDetail.SetContent("")
-		return m
-	}
-
-	m.nav.categoryDetail.SetContent(renderCategoryDetailContent(entry, contentWidth))
-	m.nav.categoryDetail.GotoTop()
-	return m
 }
 
 func (m model) updateHelpDetailViewport() model {
