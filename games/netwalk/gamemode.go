@@ -63,14 +63,24 @@ var (
 	}
 )
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
-var eloBands = []NetwalkMode{
-	NewMode(5, 0.50, miniProfile),
-	NewMode(7, 0.57, easyProfile),
-	NewMode(9, 0.64, mediumProfile),
-	NewMode(11, 0.72, hardProfile),
-	NewMode(13, 0.78, expertProfile),
+// eloBand holds generator parameters for one equal-width Elo band. The board
+// size and growth profile are fixed for the band; the fill ratio rises from
+// MinFill at the band's lowest Elo to MaxFill at its highest.
+type eloBand struct {
+	Size    int
+	MinFill float64
+	MaxFill float64
+	Profile generateProfile
+}
+
+// eloBands lists the bands easiest first. The fill ranges are set so each
+// band's puzzles rate across its own Elo range and meet the next band's.
+var eloBands = []eloBand{
+	{Size: 5, MinFill: 0.12, MaxFill: 0.54, Profile: miniProfile},
+	{Size: 7, MinFill: 0.35, MaxFill: 0.67, Profile: easyProfile},
+	{Size: 9, MinFill: 0.45, MaxFill: 0.73, Profile: mediumProfile},
+	{Size: 11, MinFill: 0.47, MaxFill: 0.74, Profile: hardProfile},
+	{Size: 13, MinFill: 0.61, MaxFill: 0.90, Profile: expertProfile},
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{

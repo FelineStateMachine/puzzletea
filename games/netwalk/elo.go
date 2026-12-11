@@ -13,24 +13,28 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func (m NetwalkMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (band eloBand) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := netwalkModeForElo(m, elo)
+	mode := band.modeForElo(elo)
+	var bestMode NetwalkMode
 	var bestPuzzle Puzzle
 	var bestReport difficulty.Report
 	haveBest := false
 	var lastErr error
 	for candidate := range difficulty.CandidateCount(elo) {
-		puzzle, err := GenerateSeededWithDensity(mode.Size, mode.FillRatio, mode.Profile, netwalkEloRNG(netwalkCandidateSeed(seed, candidate), elo))
+		candidateMode := mode
+		candidateMode.FillRatio += candidateFillOffset(candidate)
+		puzzle, err := GenerateSeededWithDensity(candidateMode.Size, candidateMode.FillRatio, candidateMode.Profile, netwalkEloRNG(netwalkCandidateSeed(seed, candidate), elo))
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		report := netwalkDifficultyReport(elo, mode, puzzle)
+		report := netwalkDifficultyReport(elo, candidateMode, puzzle)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+			bestMode = candidateMode
 			bestPuzzle = puzzle
 			bestReport = report
 			haveBest = true
@@ -43,37 +47,32 @@ func (m NetwalkMode) generateElo(_ context.Context, seed string, elo difficulty.
 		return nil, difficulty.Report{}, lastErr
 	}
 
-	gamer, err := New(mode, bestPuzzle)
+	gamer, err := New(bestMode, bestPuzzle)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
 	return gamer, bestReport, nil
 }
 
-func netwalkModeForElo(base NetwalkMode, elo difficulty.Elo) NetwalkMode {
-	score := difficulty.Score01(elo)
-	fillRatio := 0.34 + score*0.44
-	profile := netwalkProfileForElo(score)
-
-	mode := base
-	mode.FillRatio = fillRatio
-	mode.Profile = profile
-	return mode
+// candidateFillOffset spreads candidates around the band's fill ratio, since
+// puzzles at one fill ratio still vary in how much reasoning they need.
+func candidateFillOffset(candidate int) float64 {
+	step := float64((candidate+1)/2) * candidateFillStep
+	if candidate%2 == 1 {
+		return -step
+	}
+	return step
 }
 
-func netwalkProfileForElo(score float64) generateProfile {
-	switch {
-	case score < 0.20:
-		return miniProfile
-	case score < 0.42:
-		return easyProfile
-	case score < 0.65:
-		return mediumProfile
-	case score < 0.86:
-		return hardProfile
-	default:
-		return expertProfile
-	}
+const candidateFillStep = 0.03
+
+// modeForElo places the target within the band and picks the fill ratio at
+// the same relative position between the band's MinFill and MaxFill.
+func (band eloBand) modeForElo(elo difficulty.Elo) NetwalkMode {
+	n := float64(len(eloBands))
+	pos := difficulty.Score01(elo)*n - float64(difficulty.Band(elo, len(eloBands)))
+	pos = math.Min(1, math.Max(0, pos))
+	return NewMode(band.Size, band.MinFill+pos*(band.MaxFill-band.MinFill), band.Profile)
 }
 
 func netwalkEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -103,25 +102,27 @@ func netwalkDifficultyReport(target difficulty.Elo, mode NetwalkMode, puzzle Puz
 
 func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metrics {
 	state := analyzePuzzle(puzzle)
+	deduction := deducePuzzle(puzzle)
 	metrics := difficulty.Metrics{
-		"size":            float64(puzzle.Size),
-		"cells":           float64(puzzle.Size * puzzle.Size),
-		"active_tiles":    float64(state.nonEmpty),
-		"density":         safeFloatRatio(state.nonEmpty, puzzle.Size*puzzle.Size),
-		"target_density":  mode.FillRatio,
-		"connected_tiles": float64(state.connected),
-		"dangling_edges":  float64(state.dangling),
-		"locked_tiles":    float64(state.locked),
+		"size":              float64(puzzle.Size),
+		"cells":             float64(puzzle.Size * puzzle.Size),
+		"active_tiles":      float64(state.nonEmpty),
+		"density":           safeFloatRatio(state.nonEmpty, puzzle.Size*puzzle.Size),
+		"target_density":    mode.FillRatio,
+		"connected_tiles":   float64(state.connected),
+		"dangling_edges":    float64(state.dangling),
+		"locked_tiles":      float64(state.locked),
+		"free_orientations": float64(deduction.initialChoices - state.nonEmpty),
+		"deduction_passes":  float64(deduction.passes),
+		"unresolved_tiles":  float64(deduction.unresolved),
 	}
 
-	rotationOptions := 0
 	for y := range puzzle.Size {
 		for x := range puzzle.Size {
 			t := puzzle.Tiles[y][x]
 			if !isActive(t) {
 				continue
 			}
-			rotationOptions += len(uniqueRotations(t.BaseMask))
 			switch degree(t.BaseMask) {
 			case 1:
 				metrics["leaf_tiles"]++
@@ -136,25 +137,23 @@ func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metric
 			case 4:
 				metrics["cross_tiles"]++
 			}
-			if t.Rotation != 0 {
-				metrics["initially_rotated_tiles"]++
-			}
 		}
 	}
-	metrics["rotation_options"] = float64(rotationOptions)
-	metrics["avg_rotation_options"] = safeFloatRatio(rotationOptions, state.nonEmpty)
 	return metrics
 }
 
+// netwalkActualElo rates a puzzle by how much a solver has to work out, not
+// by the generator settings that produced it. The main term counts the
+// orientations still open once the board edge and empty cells rule some out,
+// beyond one per tile: a puzzle whose tiles each fit only one way rates 0.
+// It is square-rooted so the first open choices weigh most; they are what
+// turn a fixed picture into a puzzle, while a few more on a crowded board
+// change little. The other terms add for long chains of forced moves and for
+// tiles that neighbor-by-neighbor reasoning cannot settle.
 func netwalkActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	metricScore := 0.24*normalizeFloat(metrics["size"], 5, 13) +
-		0.20*normalizeFloat(metrics["density"], 0.20, 0.80) +
-		0.18*normalizeFloat(metrics["tee_tiles"]+metrics["cross_tiles"], 0, 18) +
-		0.14*normalizeFloat(metrics["elbow_tiles"], 0, 32) +
-		0.14*normalizeFloat(metrics["avg_rotation_options"], 1, 4) +
-		0.10*normalizeFloat(metrics["initially_rotated_tiles"], 0, metrics["active_tiles"])
-	targetScore := normalizeFloat(metrics["target_density"], 0.34, 0.78)
-	score := 0.45*targetScore + 0.55*metricScore
+	score := 0.66*math.Sqrt(normalizeFloat(metrics["free_orientations"], 0, 240)) +
+		0.20*normalizeFloat(metrics["deduction_passes"], 0, 10) +
+		0.14*normalizeFloat(metrics["unresolved_tiles"], 0, 5)
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }

@@ -103,9 +103,7 @@ func TestGenerateSeededDeterministic(t *testing.T) {
 }
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode(7, 0.57, easyProfile)
-
-	gamer, report, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1)
+	gamer, report, err := spawnElo(context.Background(), "seed", difficulty.SoftCapElo+1)
 	if err == nil {
 		t.Fatal("SpawnElo returned nil error for invalid Elo")
 	}
@@ -118,13 +116,11 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode(7, 0.57, easyProfile)
-
-	gamerA, reportA, err := mode.generateElo(context.Background(), "same-seed", 1500)
+	gamerA, reportA, err := spawnElo(context.Background(), "same-seed", 1500)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.generateElo(context.Background(), "same-seed", 1500)
+	gamerB, reportB, err := spawnElo(context.Background(), "same-seed", 1500)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -146,9 +142,7 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode(7, 0.57, easyProfile)
-
-	gamer, report, err := mode.generateElo(context.Background(), "report-fields", 2200)
+	gamer, report, err := spawnElo(context.Background(), "report-fields", 2200)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -174,9 +168,9 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 		"leaf_tiles",
 		"elbow_tiles",
 		"tee_tiles",
-		"rotation_options",
-		"avg_rotation_options",
-		"initially_rotated_tiles",
+		"free_orientations",
+		"deduction_passes",
+		"unresolved_tiles",
 	}
 	for _, key := range required {
 		if _, ok := report.Metrics[key]; !ok {
@@ -189,10 +183,10 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	if report.Metrics["density"] <= 0 || report.Metrics["density"] > 1 {
 		t.Fatalf("density = %.2f, want 0 < density <= 1", report.Metrics["density"])
 	}
-	if report.Metrics["rotation_options"] < report.Metrics["active_tiles"] {
+	if report.Metrics["unresolved_tiles"] > report.Metrics["active_tiles"] {
 		t.Fatalf(
-			"rotation_options = %.2f, want >= active_tiles %.2f",
-			report.Metrics["rotation_options"],
+			"unresolved_tiles = %.2f, want <= active_tiles %.2f",
+			report.Metrics["unresolved_tiles"],
 			report.Metrics["active_tiles"],
 		)
 	}
@@ -372,10 +366,17 @@ func TestRecomputeInvalidatesCachedGridOrigin(t *testing.T) {
 	}
 }
 
+// netwalkModesFromRegistry returns the generator settings each Elo band uses
+// at its middle Elo.
 func netwalkModesFromRegistry(t *testing.T) []NetwalkMode {
 	t.Helper()
 
-	return eloBands
+	modes := make([]NetwalkMode, len(eloBands))
+	width := float64(difficulty.SoftCapElo) / float64(len(eloBands))
+	for i, band := range eloBands {
+		modes[i] = band.modeForElo(difficulty.Elo((float64(i) + 0.5) * width))
+	}
+	return modes
 }
 
 func sampleModeMetrics(
