@@ -25,9 +25,6 @@ func GeneratePuzzleSeeded(width, height, maxRegion int, givenRatio float64, rng 
 			continue
 		}
 
-		// The full solution is uniquely solved, and removeClues only clears
-		// a clue after proving the puzzle stays unique, so the result needs
-		// no second count here.
 		givens := buildStartingGivens(solution)
 		givens = removeClues(givens, maxRegion, givenRatio, rng)
 
@@ -57,9 +54,6 @@ func generateSolution(width, height, maxRegion int, rng *rand.Rand) (grid, []reg
 	return assigned, regions, nil
 }
 
-// fillRegionsBudget caps the placements one fillRegions search may try.
-// Dead-end tilings can make the backtracking exponential; giving up and
-// letting the caller retry with fresh randomness is far cheaper.
 const fillRegionsBudget = 5000
 
 func fillRegions(solution grid, used [][]bool, regions *[]region, maxRegion int, rng *rand.Rand, budget *int) bool {
@@ -170,11 +164,6 @@ func buildStartingGivens(solution grid) grid {
 	return cloneGrid(solution)
 }
 
-// removalSearchBudget caps the search nodes one clue-removal check may use.
-// Most checks finish in a handful of nodes, but about one in fifty on 12x12
-// grids runs into the thousands and a few into the hundreds of thousands.
-// Keeping those clues costs little difficulty and removes multi-second
-// generation times.
 const removalSearchBudget = 2000
 
 func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand) grid {

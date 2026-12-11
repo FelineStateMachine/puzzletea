@@ -2,30 +2,15 @@ package hitori
 
 import "slices"
 
-// technique is a human Hitori deduction, ordered from easiest to hardest.
 type technique int
 
 const (
-	// techNeighbor keeps every neighbor of a shaded cell unshaded.
 	techNeighbor technique = iota
-	// techDuplicate shades every cell that repeats an unshaded cell's
-	// number in its row or column.
 	techDuplicate
-	// techLone keeps a cell unshaded once no other open cell in its row or
-	// column shares its number. In a puzzle with one solution, shading such
-	// a cell is never needed, so it stays unshaded.
 	techLone
-	// techSandwich keeps the cell between two equal numbers unshaded: one
-	// of the pair must be shaded, and it touches the middle cell.
 	techSandwich
-	// techPair shades every other copy of a number that appears in two
-	// adjacent cells of a line: one of the adjacent pair stays unshaded.
 	techPair
-	// techConnectivity keeps a cell unshaded when shading it would cut the
-	// unshaded cells in two.
 	techConnectivity
-	// techContradiction fills a cell whose other value leads, through the
-	// techniques above, to a broken rule.
 	techContradiction
 	techCount
 )
@@ -40,24 +25,17 @@ var techniqueNames = [techCount]string{
 	techContradiction: "contradiction",
 }
 
-// logicGrade records how a technique solver, which always applies the
-// easiest technique that makes progress, gets through a puzzle.
 type logicGrade struct {
 	Solved  bool
-	Hardest technique // -1 when no technique was needed
+	Hardest technique
 	Uses    [techCount]int
 }
 
-// logicSolver solves a puzzle with human techniques only, never guessing.
 type logicSolver struct {
-	puzzle grid
-	n      int
-	// lines lists every row and column as cell indexes.
-	lines [][]int
-	// peers lists, for each cell, the other cells in its row and column
-	// with the same number.
-	peers [][]int
-	// scratch for connectivity checks
+	puzzle  grid
+	n       int
+	lines   [][]int
+	peers   [][]int
 	seen    []bool
 	pending []int
 	cuts    cutFinder
@@ -98,8 +76,6 @@ func (s *logicSolver) num(c int) rune {
 	return s.puzzle[c/s.n][c%s.n]
 }
 
-// gradeLogic solves the puzzle with human techniques and records which ones
-// it needed. Each use counts the cells one technique filled in one pass.
 func (s *logicSolver) gradeLogic() logicGrade {
 	grade := logicGrade{Hardest: -1}
 	st := make([]solverState, s.n*s.n)
@@ -134,8 +110,6 @@ func (s *logicSolver) solved(st []solverState) bool {
 	return true
 }
 
-// set fills cell c and reports false when that breaks a rule: two
-// adjacent shaded cells or two equal unshaded numbers in a line.
 func (s *logicSolver) set(st []solverState, c int, v solverState) bool {
 	if st[c] != unknown {
 		return st[c] == v
@@ -175,10 +149,6 @@ func (s *logicSolver) forNeighbors(c int, fn func(int)) {
 	}
 }
 
-// applyTechnique fills every cell t deduces from the current state and
-// returns how many it filled, or false when the state breaks a rule. A
-// contradiction fills one cell at a time, since each is a separate chain of
-// reasoning.
 func (s *logicSolver) applyTechnique(st []solverState, t technique) (int, bool) {
 	if t == techContradiction {
 		return s.applyContradiction(st)
@@ -207,7 +177,6 @@ func (s *logicSolver) applyTechnique(st []solverState, t technique) (int, bool) 
 	return filled, true
 }
 
-// deduce returns the unknown cells t forces unshaded and shaded.
 func (s *logicSolver) deduce(st []solverState, t technique) (toWhite, toBlack []int) {
 	switch t {
 	case techNeighbor:
@@ -275,9 +244,6 @@ func (s *logicSolver) deduce(st []solverState, t technique) (toWhite, toBlack []
 	return toWhite, toBlack
 }
 
-// applyContradiction tries each value of each unknown cell, follows it
-// with the easier techniques, and fills the first cell whose trial breaks a
-// rule with its other value.
 func (s *logicSolver) applyContradiction(st []solverState) (int, bool) {
 	trial := make([]solverState, len(st))
 	for c, v := range st {
@@ -299,8 +265,6 @@ func (s *logicSolver) applyContradiction(st []solverState) (int, bool) {
 	return 0, true
 }
 
-// propagate applies the techniques below contradiction until none makes
-// progress, and reports false once the state breaks a rule.
 func (s *logicSolver) propagate(st []solverState) bool {
 	if !s.connected(st) {
 		return false
@@ -323,7 +287,6 @@ func (s *logicSolver) propagate(st []solverState) bool {
 	}
 }
 
-// connected reports whether the open (not shaded) cells form one region.
 func (s *logicSolver) connected(st []solverState) bool {
 	start, open := -1, 0
 	for c, v := range st {
@@ -356,8 +319,6 @@ func (s *logicSolver) connected(st []solverState) bool {
 	return reached == open
 }
 
-// cutCells returns the unknown cells whose shading would split the open
-// cells.
 func (s *logicSolver) cutCells(st []solverState) []int {
 	markCutCells(st, s.n, &s.cuts)
 	var cells []int
@@ -369,15 +330,11 @@ func (s *logicSolver) cutCells(st []solverState) []int {
 	return cells
 }
 
-// cutFinder holds the buffers markCutCells reuses between calls.
 type cutFinder struct {
 	disc, low []int
 	cut       []bool
 }
 
-// markCutCells sets f.cut for the open (not shaded) cells whose shading
-// would split the open cells into separate regions: the articulation points
-// of the open-cell graph, found with Tarjan's depth-first search.
 func markCutCells(st []solverState, n int, f *cutFinder) {
 	if len(f.cut) != len(st) {
 		f.disc = make([]int, len(st))

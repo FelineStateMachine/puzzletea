@@ -35,7 +35,7 @@ type duplexBookletSheet struct {
 }
 
 func newBookletRenderPlan(puzzlePages int, includeCover bool) bookletRenderPlan {
-	extraPages := 1 // title page
+	extraPages := 1
 	if includeCover {
 		extraPages += 4
 	}
@@ -48,7 +48,7 @@ func newBookletRenderPlan(puzzlePages int, includeCover bool) bookletRenderPlan 
 }
 
 func (p bookletRenderPlan) totalPagesWithoutPadding() int {
-	total := p.puzzlePages + 1 // title page
+	total := p.puzzlePages + 1
 	if p.includeCover {
 		total += 4
 	}

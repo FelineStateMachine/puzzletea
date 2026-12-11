@@ -24,21 +24,15 @@ func NewMode(width, height int, density float64) NonogramMode {
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []NonogramMode{
-	// 5x5
 	NewMode(5, 5, 0.65),
 	NewMode(5, 5, 0.50),
 	NewMode(5, 5, 0.35),
-	// 10x10
 	NewMode(10, 10, 0.67),
 	NewMode(10, 10, 0.52),
 	NewMode(10, 10, 0.37),
-	// 15x15
 	NewMode(15, 15, 0.69),
 	NewMode(15, 15, 0.54),
-	// 20x20
 	NewMode(20, 20, 0.71),
 	NewMode(20, 20, 0.56),
 }

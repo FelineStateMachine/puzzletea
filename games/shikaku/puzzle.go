@@ -304,7 +304,6 @@ func (p *Puzzle) CluesInRect(r Rectangle) []*Clue {
 	return result
 }
 
-// autoPlaceForcedRectangles places uniquely forced rectangles until stable.
 func (p *Puzzle) autoPlaceForcedRectangles() bool {
 	changedAny := false
 	for {
@@ -333,7 +332,6 @@ func (p *Puzzle) IsSolved() bool {
 		return false
 	}
 
-	// Check each rectangle has exactly one clue with matching area.
 	for _, r := range p.Rectangles {
 		clue := p.FindClueByID(r.ClueID)
 		if clue == nil {
@@ -345,7 +343,6 @@ func (p *Puzzle) IsSolved() bool {
 		if !r.Contains(clue.X, clue.Y) {
 			return false
 		}
-		// Check no other clue is inside this rectangle.
 		clueCount := 0
 		for _, c := range p.Clues {
 			if r.Contains(c.X, c.Y) {
@@ -357,7 +354,6 @@ func (p *Puzzle) IsSolved() bool {
 		}
 	}
 
-	// Check all cells are covered exactly once (no gaps, no overlaps).
 	covered := make([][]bool, p.Height)
 	for y := range p.Height {
 		covered[y] = make([]bool, p.Width)
@@ -370,7 +366,7 @@ func (p *Puzzle) IsSolved() bool {
 					return false
 				}
 				if covered[cy][cx] {
-					return false // overlap
+					return false
 				}
 				covered[cy][cx] = true
 			}

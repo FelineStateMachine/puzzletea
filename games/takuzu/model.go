@@ -110,7 +110,6 @@ func (m Model) Reset() game.Gamer {
 }
 
 func (m Model) checkSolved() bool {
-	// All cells must be filled.
 	for y := range m.size {
 		for x := range m.size {
 			if m.grid[y][x] == emptyCell {

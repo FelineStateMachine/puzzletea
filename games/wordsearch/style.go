@@ -83,8 +83,6 @@ func wordListBorderSolvedStyle() lipgloss.Style {
 		Padding(0, 1)
 }
 
-// selectionStyle returns the style for cells in the active drag selection,
-// using the current theme's SelectionBG color for the background.
 func selectionStyle() lipgloss.Style {
 	bg := theme.Current().SelectionBG
 	return lipgloss.NewStyle().
@@ -106,7 +104,6 @@ func renderView(m Model) string {
 
 	gridView := gBorder.Render(gridContent)
 	gridHeight := lipgloss.Height(gridView)
-	// Match word list height to grid height, subtracting border lines (top+bottom).
 	wBorder = wBorder.Height(gridHeight - 2)
 	wordListView := wBorder.Render(wordListContent)
 
@@ -188,8 +185,6 @@ func renderGrid(m Model) string {
 }
 
 func getCellStyle(m Model, x, y int) lipgloss.Style {
-	// Priority order: cursor > selection > found word > normal
-
 	if m.cursor.X == x && m.cursor.Y == y {
 		return game.CursorStyle()
 	}

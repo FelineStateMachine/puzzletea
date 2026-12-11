@@ -16,10 +16,7 @@ import (
 const (
 	generationHardTimeout   = 10 * time.Second
 	frontierBiasSampleCount = 7
-	// maxClueRepairs bounds the clue-moving rounds makeUnique spends on one
-	// layout. Most layouts that can be repaired are fixed within a few
-	// rounds, and the rest are cheaper to skip than to keep probing.
-	maxClueRepairs = 6
+	maxClueRepairs          = 6
 )
 
 type generationBudget struct {
@@ -54,7 +51,6 @@ type candidateState struct {
 	singletons    int
 	largestIsland int
 
-	// Reused by relabelSplit so carving does not allocate per split.
 	visited  [][]int
 	visitGen int
 	cells    []point
@@ -113,8 +109,6 @@ func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand
 
 	candidates := buildRankedCandidates(timeboxedCtx, mode, clueTarget, budget.attempts, workers, masterA, masterB)
 
-	// Probe in ranked batches. Waiting for each whole batch keeps the result
-	// independent of goroutine scheduling.
 	for start := 0; start < len(candidates); start += workers {
 		if timeboxedCtx.Err() != nil {
 			break
@@ -151,9 +145,6 @@ func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand
 	return Puzzle{}, fmt.Errorf("unable to generate unique %dx%d nurikabe puzzle within constraints", mode.Width, mode.Height)
 }
 
-// buildRankedCandidates carves every attempt in parallel and returns the
-// distinct candidates, best first. Each attempt uses its own derived seed, so
-// the set does not depend on scheduling.
 func buildRankedCandidates(
 	ctx context.Context,
 	mode NurikabeMode,
@@ -342,7 +333,6 @@ func (s *candidateState) carve(p point) bool {
 
 	switch len(neighbors) {
 	case 0:
-		// Entire component removed.
 	case 1:
 		s.setComponent(oldLabel, oldSize-1)
 	default:
@@ -535,7 +525,6 @@ func (s *candidateState) frontierPriorityScore(p point) int {
 		}
 	}
 
-	// Favor carving from larger components; local degree nudges toward useful splits.
 	return componentSize*16 + sameLabelNeighbors*3
 }
 
@@ -810,8 +799,6 @@ func splitmix64(x uint64) uint64 {
 	return x ^ (x >> 31)
 }
 
-// Island profiles and search budgets per Elo band, easiest first. Boards
-// built with NewMode use the default profile and budget.
 var (
 	defaultIslandProfile = islandProfile{
 		baseSeaCoverage:   0.55,

@@ -190,13 +190,11 @@ func cellContent(c cell, conflict bool) string {
 	return strconv.Itoa(c.v)
 }
 
-// computeConflicts returns a grid of booleans indicating which cells have conflicts.
-// A cell has a conflict if its value appears more than once in its row, column, or 3x3 box.
 func computeConflicts(g grid) [gridSize][gridSize]bool {
 	var conflicts [gridSize][gridSize]bool
 
 	for y := range gridSize {
-		var seen [10][]int // value -> list of x positions
+		var seen [10][]int
 		for x := range gridSize {
 			v := g[y][x].v
 			if v != 0 {

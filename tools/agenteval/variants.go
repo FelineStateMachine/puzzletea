@@ -12,8 +12,6 @@ type Variant struct {
 	Content string `json:"-"`
 }
 
-// instructionLines returns the indexes of lines in doc that count as one
-// instruction unit: every non-blank line except Markdown headings.
 func instructionLines(doc string) []int {
 	var idx []int
 	for i, line := range strings.Split(doc, "\n") {
@@ -26,8 +24,6 @@ func instructionLines(doc string) []int {
 	return idx
 }
 
-// parseGroups reads a spec such as "1;2,3;4-11" into groups of 1-based
-// instruction numbers. Each group is dropped together in one variant.
 func parseGroups(spec string, n int) ([][]int, error) {
 	var groups [][]int
 	for _, part := range strings.Split(spec, ";") {
@@ -60,9 +56,6 @@ func parseGroups(spec string, n int) ([][]int, error) {
 	return groups, nil
 }
 
-// buildVariants returns the baseline, one drop variant per group (or per
-// instruction when groups is empty), an empty variant, and one add variant per
-// candidate line.
 func buildVariants(doc string, groups [][]int, adds []string) []Variant {
 	lines := strings.Split(doc, "\n")
 	units := instructionLines(doc)

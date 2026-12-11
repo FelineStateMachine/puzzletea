@@ -17,9 +17,6 @@ type lexiconWord struct {
 }
 
 var (
-	// wordsByLetters groups words by the set of distinct letters they use
-	// (bit i set for letter 'A'+i), so spellableWords only visits words whose
-	// letters all appear in the bank.
 	wordsByLetters    map[uint32][]lexiconWord
 	exactWordSet      map[string]struct{}
 	seedWordsByLength map[int][]string
@@ -84,7 +81,6 @@ func spellableWords(bank string, minLen int) []string {
 	bankLetters := letterSet(counts)
 	result := make([]string, 0, 64)
 	seen := make(map[string]struct{})
-	// Visit every non-empty subset of the bank's letters.
 	for letters := bankLetters; letters != 0; letters = (letters - 1) & bankLetters {
 		for _, word := range wordsByLetters[letters] {
 			if len(word.Text) < minLen || len(word.Text) > len(bank) {

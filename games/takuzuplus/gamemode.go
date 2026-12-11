@@ -27,9 +27,6 @@ func NewMode(size int, prefilled float64, profile relationProfile) TakuzuPlusMod
 
 var modeProfiles = relationProfiles()
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then thins clues from
-// the band's Prefilled density as the target rises through the band.
 var eloBands = []TakuzuPlusMode{
 	NewMode(6, 0.50, modeProfiles[0]),
 	NewMode(8, 0.44, modeProfiles[1]),

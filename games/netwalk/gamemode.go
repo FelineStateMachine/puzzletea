@@ -63,9 +63,6 @@ var (
 	}
 )
 
-// eloBand holds generator parameters for one equal-width Elo band. The board
-// size and growth profile are fixed for the band; the fill ratio rises from
-// MinFill at the band's lowest Elo to MaxFill at its highest.
 type eloBand struct {
 	Size    int
 	MinFill float64
@@ -73,8 +70,6 @@ type eloBand struct {
 	Profile generateProfile
 }
 
-// eloBands lists the bands easiest first. The fill ranges are set so each
-// band's puzzles rate across its own Elo range and meet the next band's.
 var eloBands = []eloBand{
 	{Size: 5, MinFill: 0.12, MaxFill: 0.54, Profile: miniProfile},
 	{Size: 7, MinFill: 0.35, MaxFill: 0.67, Profile: easyProfile},

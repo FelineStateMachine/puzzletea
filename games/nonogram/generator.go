@@ -8,13 +8,8 @@ import (
 
 const maxAttempts = 100
 
-// lineSolvableDensityTarget is the density that rejected attempts drift
-// toward. Denser random grids are far more often line-solvable.
 const lineSolvableDensityTarget = 0.72
 
-// generateLineSolvableContext samples grids until one is line-solvable,
-// drifting density upward on each retry. If none is found it returns the first
-// valid grid with an unsolved grade, so callers can still produce a puzzle.
 func generateLineSolvableContext(ctx context.Context, mode NonogramMode, rng *rand.Rand) (Hints, lineGrade) {
 	var fallback Hints
 	for attempt := range maxAttempts {
@@ -127,9 +122,6 @@ func (g *solutionGrid) isComplete() bool {
 	return true
 }
 
-// sweepLines runs one pass of single-line reasoning over every row, then every
-// column. It reports whether any cell was decided and whether the grid is
-// still consistent.
 func sweepLines(g *solutionGrid, hints Hints, stack *undoStack, rowBuf, colBuf []cellState) (changed, ok bool) {
 	for y := range g.h {
 		for x := range g.w {
@@ -173,15 +165,11 @@ func sweepLines(g *solutionGrid, hints Hints, stack *undoStack, rowBuf, colBuf [
 	return changed, true
 }
 
-// lineGrade describes how far pure single-line reasoning gets on a puzzle.
 type lineGrade struct {
-	Solved bool // every cell decided; this also proves the solution is unique
-	Rounds int  // full row+column sweeps that decided at least one cell
+	Solved bool
+	Rounds int
 }
 
-// gradeLineSolve applies single-line reasoning until it stalls. Puzzles it
-// finishes are the "simple" nonograms of Batenburg and Kosters: solvable by a
-// human one line at a time, without guessing.
 func gradeLineSolve(hints Hints, w, h int) lineGrade {
 	g := newSolutionGrid(w, h)
 	stack := undoStack{changes: make([]cellChange, 0, w*h)}
@@ -215,10 +203,6 @@ func (s *undoStack) set(g *solutionGrid, x, y int, state cellState) bool {
 	return true
 }
 
-// propagateLine returns the cells every valid arrangement of hint agrees on,
-// or false when no arrangement fits line. It uses the standard prefix/suffix
-// dynamic program over (block, position), so it runs in O(len(line) *
-// len(hint)) without enumerating arrangements.
 func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 	n := len(line)
 	blocks := hint
@@ -227,8 +211,6 @@ func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 	}
 	k := len(blocks)
 
-	// emptyRun[i] counts cells in line[:i] that are known empty, so a span
-	// [s, e) can hold a block when emptyRun[e]-emptyRun[s] == 0.
 	emptyRun := make([]int, n+1)
 	for i, c := range line {
 		emptyRun[i+1] = emptyRun[i]
@@ -240,18 +222,16 @@ func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 		return s >= 0 && e <= n && emptyRun[e] == emptyRun[s]
 	}
 
-	// pre[j*(n+1)+i]: line[:i] can hold exactly the first j blocks.
-	// suf[j*(n+1)+i]: line[i:] can hold exactly blocks j..k-1.
 	stride := n + 1
 	pre := make([]bool, (k+1)*stride)
 	suf := make([]bool, (k+1)*stride)
-	before := func(j, s int) bool { // blocks < j fit before a block starting at s
+	before := func(j, s int) bool {
 		if s == 0 {
 			return j == 0
 		}
 		return line[s-1] != cellFilled && pre[j*stride+s-1]
 	}
-	after := func(j, e int) bool { // blocks >= j fit after a block ending at e
+	after := func(j, e int) bool {
 		if e == n {
 			return j == k
 		}

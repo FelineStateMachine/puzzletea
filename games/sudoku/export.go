@@ -44,7 +44,6 @@ func ImportModel(data []byte) (*Model, error) {
 
 	g := newGrid(provided)
 
-	// Parse save.Grid to restore user-entered values.
 	rows := strings.Split(save.Grid, "\n")
 	for y := 0; y < gridSize && y < len(rows); y++ {
 		for x := 0; x < gridSize && x < len(rows[y]); x++ {

@@ -13,22 +13,20 @@ type Bridge struct {
 	Count            int // 1 or 2
 }
 
-// cellKind describes what occupies a grid cell.
 type cellKind int
 
 const (
 	cellEmpty cellKind = iota
 	cellIsland
-	cellBridgeH // horizontal bridge segment
-	cellBridgeV // vertical bridge segment
+	cellBridgeH
+	cellBridgeV
 )
 
-// cellInfo is the rendering info for a single grid cell.
 type cellInfo struct {
 	Kind        cellKind
-	IslandID    int // valid when Kind == cellIsland
-	BridgeIdx   int // index into Puzzle.Bridges, valid for bridge cells
-	BridgeCount int // 1 or 2
+	IslandID    int
+	BridgeIdx   int
+	BridgeCount int
 }
 
 // Puzzle holds the full game state.
@@ -36,10 +34,10 @@ type Puzzle struct {
 	Width, Height int
 	Islands       []Island
 	Bridges       []Bridge
-	cellCache     [][]cellInfo   // lazily built, invalidated on bridge changes
-	posIndex      map[[2]int]int // (x,y) → island slice index; lazily built
-	bridgeCounts  []int          // per-island bridge count; lazily built
-	bridgeIndex   map[[2]int]int // (island1,island2) -> Bridges index; lazily built
+	cellCache     [][]cellInfo
+	posIndex      map[[2]int]int
+	bridgeCounts  []int
+	bridgeIndex   map[[2]int]int
 }
 
 // FindIslandAt returns the island at (x,y), or nil.
@@ -80,7 +78,6 @@ func (p *Puzzle) FindIslandByID(id int) *Island {
 	if id >= 0 && id < len(p.Islands) && p.Islands[id].ID == id {
 		return &p.Islands[id]
 	}
-	// Fallback for non-sequential IDs
 	for i := range p.Islands {
 		if p.Islands[i].ID == id {
 			return &p.Islands[i]
@@ -141,10 +138,10 @@ func (p *Puzzle) FindAdjacentIsland(fromID, dx, dy int) *Island {
 		}
 		ci := p.CellContent(x, y)
 		if dx == 0 && ci.Kind == cellBridgeH {
-			return nil // horizontal bridge blocks vertical ray
+			return nil
 		}
 		if dy == 0 && ci.Kind == cellBridgeV {
-			return nil // vertical bridge blocks horizontal ray
+			return nil
 		}
 		x += dx
 		y += dy
@@ -163,7 +160,7 @@ func (p *Puzzle) WouldCross(id1, id2 int) bool {
 	horizontal := isl1.Y == isl2.Y
 	vertical := isl1.X == isl2.X
 	if !horizontal && !vertical {
-		return true // not a valid bridge direction
+		return true
 	}
 
 	if horizontal {
@@ -209,7 +206,6 @@ func (p *Puzzle) SetBridge(id1, id2, count int) {
 	key := bridgeKey(a, b)
 
 	if count == 0 {
-		// Remove bridge
 		idx, ok := p.bridgeIndex[key]
 		if !ok {
 			return
@@ -223,7 +219,6 @@ func (p *Puzzle) SetBridge(id1, id2, count int) {
 		return
 	}
 
-	// Update or create bridge
 	if idx, ok := p.bridgeIndex[key]; ok {
 		p.Bridges[idx].Count = count
 		return
@@ -241,7 +236,6 @@ func (p *Puzzle) CellContent(x, y int) cellInfo {
 	return p.cellCache[y][x]
 }
 
-// rebuildCellCache recomputes the full cell grid from islands and bridges.
 func (p *Puzzle) rebuildCellCache() {
 	cache := make([][]cellInfo, p.Height)
 	for y := range cache {
@@ -260,7 +254,6 @@ func (p *Puzzle) rebuildCellCache() {
 		}
 
 		if isl1.Y == isl2.Y {
-			// Horizontal bridge
 			minX, maxX := isl1.X, isl2.X
 			if minX > maxX {
 				minX, maxX = maxX, minX
@@ -269,7 +262,6 @@ func (p *Puzzle) rebuildCellCache() {
 				cache[isl1.Y][x] = cellInfo{Kind: cellBridgeH, BridgeIdx: i, BridgeCount: b.Count}
 			}
 		} else if isl1.X == isl2.X {
-			// Vertical bridge
 			minY, maxY := isl1.Y, isl2.Y
 			if minY > maxY {
 				minY, maxY = maxY, minY
@@ -283,7 +275,6 @@ func (p *Puzzle) rebuildCellCache() {
 	p.cellCache = cache
 }
 
-// invalidateCache marks all lazy caches as stale.
 func (p *Puzzle) invalidateCache() {
 	p.cellCache = nil
 	p.posIndex = nil
@@ -291,7 +282,6 @@ func (p *Puzzle) invalidateCache() {
 	p.bridgeIndex = nil
 }
 
-// invalidateBridgeCaches marks bridge-derived caches as stale.
 func (p *Puzzle) invalidateBridgeCaches() {
 	p.cellCache = nil
 	p.bridgeCounts = nil
@@ -307,7 +297,6 @@ func (p *Puzzle) IsConnected() bool {
 		return false
 	}
 
-	// Build adjacency list from bridges
 	adj := make(map[int][]int, n)
 	for _, b := range p.Bridges {
 		adj[b.Island1] = append(adj[b.Island1], b.Island2)

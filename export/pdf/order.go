@@ -40,8 +40,6 @@ func OrderPuzzlesForPrint(puzzles []Puzzle, seed string) []Puzzle {
 		shuffleBand(ordered[start:end], rng)
 	}
 
-	// Reduce same-category runs across band edges while preserving
-	// the overall difficulty trajectory.
 	for i := 1; i < len(ordered); i++ {
 		if !sameCategory(ordered[i-1], ordered[i]) {
 			continue

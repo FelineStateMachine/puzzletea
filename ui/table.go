@@ -84,8 +84,6 @@ func InitContinueTable(s *store.Store, height int) (table.Model, []store.GameRec
 	return t, games
 }
 
-// formatElo shows the measured Elo of a saved game, falling back to the
-// target Elo, or a dash when the save has neither.
 func formatElo(g store.GameRecord) string {
 	switch {
 	case g.ActualDifficultyElo != nil:
@@ -147,7 +145,6 @@ func TablePagination(t table.Model) string {
 	cursor := t.Cursor()
 	height := t.Height()
 
-	// Estimate the visible window based on cursor and table height.
 	start := cursor - height + 1
 	start = max(start, 0)
 	end := start + height

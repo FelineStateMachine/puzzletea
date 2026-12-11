@@ -50,8 +50,6 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	return g, bestReport, nil
 }
 
-// bonusWindowSpread is how far, as a fraction of a band, the bonus word
-// window reaches on each side of the target's position in the band.
 const bonusWindowSpread = 0.25
 
 func spellPuzzleModeForElo(elo difficulty.Elo) SpellPuzzleMode {
@@ -70,15 +68,11 @@ func spellPuzzleModeForElo(elo difficulty.Elo) SpellPuzzleMode {
 	}
 }
 
-// bandPosition returns where elo sits inside band index of n equal-width
-// bands, from 0 at the band's low edge to 1 at its high edge.
 func bandPosition(elo difficulty.Elo, index, n int) float64 {
 	span := float64(difficulty.SoftCapElo) / float64(n)
 	return min(max((float64(difficulty.ClampElo(elo))-float64(index)*span)/span, 0), 1)
 }
 
-// bonusWordsAt interpolates the band's bonus word range on a log scale, since
-// bonus word counts grow roughly geometrically with bank size.
 func bonusWordsAt(band eloBand, t float64) float64 {
 	t = min(max(t, 0), 1)
 	lo := math.Log1p(float64(band.BonusWords[0]))
@@ -103,10 +97,6 @@ func spellPuzzleCandidateSeed(seed string, candidate int) string {
 
 func scoreEloPuzzle(target difficulty.Elo, puzzle GeneratedPuzzle) difficulty.Report {
 	metrics := spellPuzzleMetrics(puzzle)
-	// Bonus words are how many extra words the bank spells beyond the board.
-	// They grow geometrically with bank size, so they are scored on a log
-	// scale. allowed_word_count is the same quantity plus the board words and
-	// is reported but not scored.
 	score := normalizedMetric(metrics["bank_size"], 5, 9)*0.25 +
 		normalizedMetric(metrics["board_word_count"], 3, 9)*0.20 +
 		normalizedMetric(metrics["crossing_count"], 2, 9)*0.10 +

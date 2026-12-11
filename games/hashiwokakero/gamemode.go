@@ -27,8 +27,6 @@ func NewMode(width, height, minIslands, maxIslands int) HashiMode {
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []HashiMode{
 	NewMode(7, 7, 8, 10),
 	NewMode(7, 7, 12, 15),

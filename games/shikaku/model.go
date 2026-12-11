@@ -9,13 +9,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// expansion tracks how far the preview rectangle extends from the clue cell.
 type expansion struct {
 	clueID                int
 	left, right, up, down int
 }
 
-// rect converts the expansion to a Rectangle.
 func (e expansion) rect(clue *Clue) Rectangle {
 	return Rectangle{
 		ClueID: e.clueID,
@@ -32,24 +30,20 @@ var _ game.Gamer = Model{}
 type Model struct {
 	puzzle       Puzzle
 	cursor       game.Cursor
-	selectedClue *int // nil = navigation mode, non-nil = expansion mode
+	selectedClue *int
 	expansion    expansion
 	keys         KeyMap
 	modeTitle    string
 	showFullHelp bool
 
-	// Mouse drag support: anchor is the cell where the drag started.
-	mouseDragAnchor *[2]int    // nil = not dragging, [col, row] of click origin
-	mousePreview    *Rectangle // preview rect computed during drag (for rendering)
+	mouseDragAnchor *[2]int
+	mousePreview    *Rectangle
 
-	// Screen geometry for mouse hit-testing.
 	termWidth, termHeight int
 
-	// Cached grid origin for mouse hit-testing (recomputed on resize/solve).
 	originX, originY int
 	originValid      bool
 
-	// Debug: last mouse event info.
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
 	lastMouseGridCol       int
@@ -118,18 +112,14 @@ func (m Model) handleMouseClick(msg tea.MouseClickMsg) Model {
 
 	switch msg.Button {
 	case tea.MouseLeft:
-		// Start a drag from any cell.
 		m.mouseDragAnchor = &[2]int{col, row}
 		r := rectFromCorners(col, row, col, row)
 		m.mousePreview = &r
 		m.selectedClue = nil
 
-		// Sync expansion if the anchor is on a clue (for seamless
-		// keyboard takeover if the user releases without moving).
 		m.syncExpansionFromPreview()
 
 	case tea.MouseRight:
-		// Right-click deletes rectangle at cursor.
 		owner := m.puzzle.CellOwner(col, row)
 		if owner >= 0 {
 			m.deleteRectangle(owner)
@@ -148,7 +138,6 @@ func (m Model) handleMouseMotion(msg tea.MouseMotionMsg) Model {
 		return m
 	}
 
-	// Update the preview rectangle spanning anchor to current cell.
 	r := rectFromCorners(m.mouseDragAnchor[0], m.mouseDragAnchor[1], col, row)
 	m.mousePreview = &r
 	m.syncExpansionFromPreview()
@@ -175,10 +164,8 @@ func (m Model) handleMouseRelease(msg tea.MouseReleaseMsg) Model {
 		return m
 	}
 
-	// Find clues inside the drawn rectangle.
 	clues := m.puzzle.CluesInRect(*preview)
 	if len(clues) != 1 {
-		// Not exactly one clue: cancel the preview.
 		m.selectedClue = nil
 		return m
 	}
@@ -196,8 +183,6 @@ func (m Model) handleMouseRelease(msg tea.MouseReleaseMsg) Model {
 		m.commitRectangle(rect)
 		m.selectedClue = nil
 	} else {
-		// Invalid: enter keyboard expansion mode on this clue so the
-		// player can fine-tune.
 		m.selectedClue = &clue.ID
 		m.expansion = expansion{clueID: clue.ID}
 		m.expansion.left = clue.X - preview.X
@@ -209,11 +194,6 @@ func (m Model) handleMouseRelease(msg tea.MouseReleaseMsg) Model {
 	return m
 }
 
-// syncExpansionFromPreview updates selectedClue and expansion to match
-// the current mousePreview so that the existing preview rendering works.
-// If the preview contains exactly one clue, that clue is selected;
-// otherwise selectedClue is cleared (the preview is still rendered via
-// mousePreview in gridView).
 func (m *Model) syncExpansionFromPreview() {
 	if m.mousePreview == nil {
 		m.selectedClue = nil
@@ -234,7 +214,6 @@ func (m *Model) syncExpansionFromPreview() {
 	}
 }
 
-// rectFromCorners builds a Rectangle spanning two arbitrary grid cells.
 func rectFromCorners(x1, y1, x2, y2 int) Rectangle {
 	minX, maxX := x1, x2
 	if x2 < x1 {
@@ -266,7 +245,6 @@ func (m Model) handleNavMode(msg tea.KeyPressMsg) Model {
 		if clue != nil {
 			m.selectedClue = &clue.ID
 			m.expansion = expansion{clueID: clue.ID}
-			// Initialize from existing rectangle if present.
 			if r := m.puzzle.FindRectangleForClue(clue.ID); r != nil {
 				m.expansion.left = clue.X - r.X
 				m.expansion.right = r.X + r.W - 1 - clue.X
@@ -275,7 +253,6 @@ func (m Model) handleNavMode(msg tea.KeyPressMsg) Model {
 			}
 		}
 	case key.Matches(msg, m.keys.Delete):
-		// Backspace prioritizes dismissing transient previews before deleting a committed rectangle.
 		if m.mouseDragAnchor != nil || m.mousePreview != nil {
 			m = m.cancelPendingRectangle()
 			break
@@ -298,7 +275,6 @@ func (m Model) handleExpansionMode(msg tea.KeyPressMsg) Model {
 	}
 
 	switch {
-	// Expand each side independently.
 	case key.Matches(msg, m.keys.Right):
 		if m.expansion.right < m.puzzle.Width-1-clue.X {
 			m.expansion.right++
@@ -315,7 +291,6 @@ func (m Model) handleExpansionMode(msg tea.KeyPressMsg) Model {
 		if m.expansion.up < clue.Y {
 			m.expansion.up++
 		}
-	// Shrink each side independently.
 	case key.Matches(msg, m.keys.ShrinkRight):
 		if m.expansion.right > 0 {
 			m.expansion.right--

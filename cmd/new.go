@@ -65,7 +65,6 @@ func init() {
 	newCmd.Flags().StringVarP(&flagOutput, "output", "o", "", "write puzzles to a jsonl file (defaults to stdout)")
 }
 
-// launchNewGame resolves the game/variant, spawns a new game, and launches the TUI.
 func launchNewGame(gameArg, variantArg, seed string, cfg *config.Config) error {
 	entry, ok := registry.Resolve(gameArg)
 	if !ok {
@@ -150,13 +149,6 @@ func difficultyMetadataFromReport(report difficulty.Report) sessionflow.Difficul
 	}
 }
 
-// launchSeededGame uses an arbitrary seed string to deterministically select
-// a game type, mode, and puzzle. The same seed always produces the same puzzle.
-// If a game with the same seed-derived name already exists, it is resumed.
-//
-// Name generation and mode selection each use independent hashing so that
-// changes to namegen word lists or mode lists don't cascade. The shared
-// RNG is reserved purely for puzzle content generation.
 func launchSeededGame(seed string, cfg *config.Config) error {
 	seed = sessionflow.NormalizeSeed(seed)
 	name := sessionflow.SeededName(seed)
@@ -167,9 +159,6 @@ func launchSeededGame(seed string, cfg *config.Config) error {
 	}
 	defer s.Close()
 
-	// If a game with this name already exists, resume it (including
-	// abandoned games — seeded puzzles are deterministic and should
-	// always be resumable rather than duplicated).
 	if rec, err := s.GetDailyGame(name); err == nil && rec != nil {
 		g, err := sessionflow.ImportRecord(rec)
 		if err != nil {
@@ -184,13 +173,11 @@ func launchSeededGame(seed string, cfg *config.Config) error {
 		return runGameProgramFn(s, cfg, activeConfigPath(), g, rec.ID, completed)
 	}
 
-	// Mode selection uses rendezvous hashing (independent of RNG).
 	spawner, gameType, modeTitle, err := resolve.SeededMode(seed, registry.Entries())
 	if err != nil {
 		return err
 	}
 
-	// RNG is reserved purely for puzzle content generation.
 	rng := resolve.RNGFromString(seed)
 	g, err := spawner.SpawnSeeded(rng)
 	if err != nil {

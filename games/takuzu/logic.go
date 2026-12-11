@@ -2,27 +2,15 @@ package takuzu
 
 import "math/bits"
 
-// technique is a human Takuzu deduction, ordered from easiest to hardest.
 type technique int
 
 const (
-	// techRelation fills a cell from a known neighbor across an equal or
-	// different sign. Plain Takuzu has no signs, so it never applies there.
 	techRelation technique = iota
-	// techPair fills both ends of two equal neighbors with the other value.
 	techPair
-	// techSandwich fills the gap between two equal cells one apart.
 	techSandwich
-	// techBalance fills a line that already holds half of one value.
 	techBalance
-	// techLineAnalysis finds cells that every balanced, triple-free
-	// completion of a line agrees on, such as the last free value that
-	// would otherwise force three in a row.
 	techLineAnalysis
-	// techDuplicate rules out completions that would copy a finished line.
 	techDuplicate
-	// techContradiction fills a cell whose other value leads, through line
-	// analysis alone, to a line with no valid completion.
 	techContradiction
 	techCount
 )
@@ -37,16 +25,12 @@ var techniqueNames = [techCount]string{
 	techContradiction: "contradiction",
 }
 
-// logicGrade records how a technique solver, which always applies the
-// easiest technique that makes progress, gets through a puzzle.
 type logicGrade struct {
 	Solved  bool
-	Hardest technique // -1 when the puzzle has no empty cells
+	Hardest technique
 	Uses    [techCount]int
 }
 
-// gradeLogic solves g with human techniques only, never guessing. Each use
-// counts the cells one technique filled in one pass over the grid.
 func (s *lineSolver) gradeLogic(g grid) logicGrade {
 	grade := logicGrade{Hardest: -1}
 	st, ok := s.stateFromGrid(g)
@@ -80,9 +64,6 @@ func (s *lineSolver) solved(st *solverState) bool {
 	return true
 }
 
-// applyTechnique fills every cell t deduces from the current state, line by
-// line, and returns how many it filled. A contradiction fills one cell at a
-// time, since each is a separate chain of reasoning.
 func (s *lineSolver) applyTechnique(st *solverState, t technique) int {
 	if t == techContradiction {
 		return s.applyContradiction(st)
@@ -105,7 +86,6 @@ func (s *lineSolver) applyTechnique(st *solverState, t technique) int {
 	return filled
 }
 
-// deduce returns the unknown cells of one line that t forces to 1 and to 0.
 func (s *lineSolver) deduce(st *solverState, t technique, row bool, i int, one, zero uint16) (uint16, uint16) {
 	unknown := s.full &^ (one | zero)
 	same, diff := s.colSame[i], s.colDiff[i]
@@ -137,27 +117,21 @@ func (s *lineSolver) deduce(st *solverState, t technique, row bool, i int, one, 
 	return 0, 0
 }
 
-// relationForced returns the cells a sign forces from a known neighbor. Bit
-// i of same or diff links cells i and i+1.
 func relationForced(same, diff, one, zero uint16) (toOne, toZero uint16) {
 	toOne = same&(one>>1) | diff&(zero>>1) | (same&one|diff&zero)<<1
 	toZero = same&(zero>>1) | diff&(one>>1) | (same&zero|diff&one)<<1
 	return toOne, toZero
 }
 
-// pairEnds marks the cells on both ends of two equal neighbors in m.
 func pairEnds(m uint16) uint16 {
 	pairs := m & (m >> 1)
 	return pairs>>1 | pairs<<2
 }
 
-// sandwiched marks the cells between two set cells of m one apart.
 func sandwiched(m uint16) uint16 {
 	return (m & (m >> 2)) << 1
 }
 
-// forcedAvoiding intersects the valid completions of a line that keep its
-// signs and differ from every finished line in the same direction.
 func (s *lineSolver) forcedAvoiding(st *solverState, row bool, one, zero, same, diff uint16) (uint16, uint16) {
 	done, doneZero := &st.colOne, &st.colZero
 	if row {

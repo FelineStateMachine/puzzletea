@@ -54,7 +54,6 @@ func RNGFromString(seed string) *rand.Rand {
 	return rand.New(rand.NewPCG(s, ^s))
 }
 
-// seededEntry pairs a SeededSpawner with its category and mode metadata.
 type seededEntry struct {
 	spawner  game.SeededSpawner
 	gameType string

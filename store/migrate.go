@@ -201,10 +201,6 @@ func migrateVariantMetadata(db *sql.DB) error {
 	return refreshStatsViews(db)
 }
 
-// backfillLegacyModeElo gives records saved under a named difficulty preset
-// the Elo that preset generated and files them under the game's default
-// variant, so stats and XP no longer need the names. The mode column keeps
-// the original name as history.
 func backfillLegacyModeElo(db *sql.DB) error {
 	rows, err := db.Query(`SELECT id, game_id, game_type, mode_id, mode FROM games
 		WHERE target_difficulty_elo IS NULL AND actual_difficulty_elo IS NULL`)

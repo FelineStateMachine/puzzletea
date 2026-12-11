@@ -81,8 +81,6 @@ type exportFormValues struct {
 	JSONLOutputPath string
 }
 
-// exportGameCard is one game's puzzle count in the export form. Puzzles are
-// generated at the game's default variant and Elo.
 type exportGameCard struct {
 	GameID    puzzle.GameID
 	GameType  string
@@ -128,15 +126,11 @@ type exportCompleteMsg struct {
 	err    error
 }
 
-// exportSubmitCmd and exportBackCmd are sentinel commands emitted by
-// exportModel.Update to communicate submit/cancel to the root model.
 var (
 	exportSubmitCmd = func() tea.Msg { return exportSubmitAction{} }
 	exportBackCmd   = func() tea.Msg { return backAction{target: mainMenuView} }
 )
 
-// Update handles all export form input and returns sentinel commands for
-// submit (exportSubmitCmd) and cancel (exportBackCmd).
 func (s *exportModel) Update(msg tea.Msg) (exportModel, tea.Cmd) {
 	if clickMsg, ok := msg.(tea.MouseClickMsg); ok {
 		contentWidth, contentHeight := exportContentBounds(s.width, s.height)
@@ -193,10 +187,9 @@ func (s *exportModel) Update(msg tea.Msg) (exportModel, tea.Cmd) {
 }
 
 type exportScreen struct {
-	width  int
-	height int
-	export exportModel
-	// job lifecycle — kept here so exportModel is pure form state
+	width   int
+	height  int
+	export  exportModel
 	running bool
 	jobID   int64
 	cancel  context.CancelFunc
@@ -742,8 +735,6 @@ func (s *exportModel) moveCardSelection(delta, width, height int) {
 	s.ensureCardSelectionVisible(width, height)
 }
 
-// selectedCard returns the selected card when its count may change. A seeded
-// export can only include games that support seeded generation.
 func (s *exportModel) selectedCard() *exportGameCard {
 	if len(s.cards) == 0 {
 		return nil
@@ -1611,9 +1602,6 @@ func expandCardCounts(cards []exportGameCard) map[puzzle.GameID]map[puzzle.ModeI
 	return counts
 }
 
-// runeIdxBeforeExt returns the rune index just before the file extension so
-// that focusing a path field via tab lands the cursor there. This lets users
-// type a new base-name suffix (e.g. "2") without overwriting ".pdf"/".jsonl".
 func runeIdxBeforeExt(path string) int {
 	ext := filepath.Ext(path)
 	runes := []rune(path)

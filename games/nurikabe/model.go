@@ -159,7 +159,6 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 func (m *Model) setCellAtCursor(state cellState) {
 	x, y := m.cursor.X, m.cursor.Y
 	if isClueCell(m.clues, x, y) {
-		// Clue cells are immutable island cells.
 		m.marks[y][x] = islandCell
 		return
 	}

@@ -375,9 +375,6 @@ func buildRunPlan(spec Spec) (runPlan, error) {
 	}, nil
 }
 
-// exportVariantForModeID resolves a counts key to a variant and target Elo.
-// Keys naming a retired difficulty preset select the default variant at the
-// Elo that preset used, so older pack specs keep their meaning.
 func exportVariantForModeID(
 	entry registry.Entry,
 	variantByID map[puzzle.ModeID]registry.VariantEntry,

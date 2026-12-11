@@ -47,7 +47,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Clear stale notices when the user interacts with the export form.
 	if m.state == exportView {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg:
@@ -69,7 +68,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) resizeActiveScreen() model {
-	screen := m.screens[m.state] // nil map read is safe; returns nil
+	screen := m.screens[m.state]
 	if screen == nil {
 		return m
 	}

@@ -23,8 +23,6 @@ func NewMode(size int, blackRatio float64) HitoriMode {
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []HitoriMode{
 	NewMode(5, 0.32),
 	NewMode(6, 0.32),

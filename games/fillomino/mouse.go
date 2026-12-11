@@ -2,8 +2,6 @@ package fillomino
 
 import "github.com/FelineStateMachine/puzzletea/game"
 
-// screenToGrid converts terminal coordinates to fillomino grid coordinates.
-// Returns false when the click lands on a border row/column or outside the grid.
 func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	ox, oy := m.cachedGridOrigin()
 	return game.DynamicGridScreenToCell(

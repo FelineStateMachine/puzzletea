@@ -62,9 +62,6 @@ func generateFastHitoriEloPuzzle(mode HitoriMode, rng *rand.Rand) grid {
 	return constructPuzzleSeeded(baseGrid, mask, rng)
 }
 
-// hitoriDifficultyReport grades puzzle with the technique solver. solutions
-// is 1 for a puzzle the generator proved unique, or -1 for the unchecked
-// fallback puzzle.
 func hitoriDifficultyReport(target difficulty.Elo, mode HitoriMode, puzzle grid, solutions int) difficulty.Report {
 	size := len(puzzle)
 	metrics := difficulty.Metrics{
@@ -87,9 +84,6 @@ func hitoriDifficultyReport(target difficulty.Elo, mode HitoriMode, puzzle grid,
 	}
 }
 
-// techniqueEffort is how much one filled cell adds to a puzzle's reasoning
-// load. The direct rules are near free; pattern spotting costs more, and a
-// contradiction is a whole chain of trial reasoning for one cell.
 var techniqueEffort = [techCount]float64{
 	techNeighbor:      0.05,
 	techDuplicate:     0.05,
@@ -115,10 +109,6 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 	metrics["logic_effort"] = effort
 }
 
-// hitoriActualElo rates a puzzle by its size and the log-scaled reasoning
-// effort the technique solver spent on it, the technique-based grading
-// Sudoku uses (Pelánek 2014). A puzzle the techniques cannot finish rates
-// as the most effort.
 func hitoriActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	effort := 1.0
 	if metrics["logic_solved"] == 1 {
@@ -129,12 +119,9 @@ func hitoriActualElo(metrics difficulty.Metrics) difficulty.Elo {
 }
 
 const (
-	// hitoriSizeWeight is the share of the rating that grid size alone sets.
 	hitoriSizeWeight = 0.4
-	// hitoriMinEffort is the reasoning effort of the easiest 5x5 puzzles.
-	hitoriMinEffort = 2.2
-	// hitoriMaxEffort is the reasoning effort of the hardest 12x12 puzzles.
-	hitoriMaxEffort = 15.0
+	hitoriMinEffort  = 2.2
+	hitoriMaxEffort  = 15.0
 )
 
 func hitoriNormalize(value, low, high float64) float64 {
@@ -151,11 +138,6 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }
 
-// hitoriCandidateCount is how many puzzles generateElo builds for one
-// request. Effort varies in coarse steps on small grids, and small grids
-// are cheap to build, so each band builds about as many cells as the
-// largest band does: a 5x5 request builds almost six times as many
-// candidates as a 12x12 one.
 func hitoriCandidateCount(h HitoriMode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1].Size
 	scale := float64(largest*largest) / float64(h.Size*h.Size)

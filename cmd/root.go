@@ -25,7 +25,6 @@ var (
 	flagContinue   string
 	flagTheme      string
 	flagConfigPath string
-	// flagSetSeed is declared in new.go and shared across root and new commands.
 )
 
 var (
@@ -62,7 +61,6 @@ var RootCmd = &cobra.Command{
 		if flagContinue != "" {
 			return continueGameFn(flagContinue, cfg)
 		}
-		// Default: launch TUI menu.
 		s, err := openStoreFn(cfg.DBPath)
 		if err != nil {
 			return err
@@ -95,8 +93,6 @@ func activeConfigPath() string {
 	return flagConfigPath
 }
 
-// loadConfig reads the config file and applies the active theme. The --theme
-// flag takes precedence over the persisted setting.
 func loadConfig(configPath string) *config.Config {
 	cfg, err := config.Load(configPath)
 	if err != nil {

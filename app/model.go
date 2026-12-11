@@ -152,7 +152,7 @@ type spawnRequest struct {
 
 type model struct {
 	state   viewState
-	screens map[viewState]screenModel // persistent screen instances
+	screens map[viewState]screenModel
 
 	nav     navigationState
 	cont    continueState
@@ -167,12 +167,11 @@ type model struct {
 
 	spinner spinner.Model
 
-	width  int // available content width (terminal - rootStyle frame)
-	height int // available content height (terminal - rootStyle frame)
+	width  int
+	height int
 
 	store *store.Store
 
-	// Config
 	cfg        *config.Config
 	configPath string
 
@@ -225,7 +224,6 @@ func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string,
 			returnState:     mainMenuView,
 		},
 	}
-	// Pre-cache the main menu screen so back-navigation from game works.
 	return m.initScreen(mainMenuView)
 }
 

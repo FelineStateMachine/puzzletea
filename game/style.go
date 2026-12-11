@@ -9,9 +9,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/theme"
 )
 
-// Shared cursor / conflict color accessors. Puzzle packages that compose
-// styles on top of the cursor colors read these at render time.
-
 func CursorFG() color.Color   { return theme.Current().AccentText }
 func CursorBG() color.Color   { return theme.Current().AccentBG }
 func ConflictFG() color.Color { return theme.Current().Error }
@@ -48,8 +45,8 @@ func CursorSolvedStyle() lipgloss.Style {
 // Bracket markers for cursor identification. These are prepended/appended
 // to cell content so the cursor is identifiable independent of BG contrast.
 const (
-	CursorLeft  = "\u25b8" // ▸
-	CursorRight = "\u25c2" // ◂
+	CursorLeft  = "\u25b8"
+	CursorRight = "\u25c2"
 )
 
 // StatusBarStyle returns the shared style for the status/help bar below each puzzle grid.
