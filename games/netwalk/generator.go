@@ -58,58 +58,96 @@ type activeBounds struct {
 	maxY int
 }
 
+type treeGrid struct {
+	size   int
+	active []bool
+	adj    []directionMask
+	bounds activeBounds
+	count  int
+}
+
+func newTreeGrid(size int) *treeGrid {
+	return &treeGrid{
+		size:   size,
+		active: make([]bool, size*size),
+		adj:    make([]directionMask, size*size),
+		bounds: activeBounds{minX: size, maxX: -1, minY: size, maxY: -1},
+	}
+}
+
+func (g *treeGrid) isActive(p point) bool {
+	return inBounds(g.size, p) && g.active[p.Y*g.size+p.X]
+}
+
+func (g *treeGrid) degree(p point) int {
+	return degree(g.adj[p.Y*g.size+p.X])
+}
+
+func (g *treeGrid) add(p point) {
+	g.active[p.Y*g.size+p.X] = true
+	g.count++
+	g.bounds.minX = min(g.bounds.minX, p.X)
+	g.bounds.maxX = max(g.bounds.maxX, p.X)
+	g.bounds.minY = min(g.bounds.minY, p.Y)
+	g.bounds.maxY = max(g.bounds.maxY, p.Y)
+}
+
+func (g *treeGrid) link(from, to point) {
+	dir := directionBetween(from, to)
+	g.adj[from.Y*g.size+from.X] |= dir
+	g.adj[to.Y*g.size+to.X] |= opposite(dir)
+}
+
 func buildTreePuzzle(size, targetActive int, profile generateProfile, rng *rand.Rand) Puzzle {
 	puzzle := newPuzzle(size)
 	root := point{X: size / 2, Y: size / 2}
 	puzzle.Root = root
 
-	active := map[point]struct{}{root: {}}
-	adjacency := map[point]directionMask{root: 0}
+	grid := newTreeGrid(size)
+	grid.add(root)
 
-	for len(active) < targetActive {
-		bounds := measureActiveBounds(active)
-		frontier := collectFrontier(size, active)
+	frontier := make([]frontierEdge, 0, size*size*2)
+	weights := make([]int, 0, size*size*2)
+	for grid.count < targetActive {
+		frontier = collectFrontier(grid, frontier[:0])
 		if len(frontier) == 0 {
 			break
 		}
 
-		edge := frontier[weightedFrontierIndex(size, frontier, active, adjacency, bounds, profile, rng)]
-		active[edge.to] = struct{}{}
-		adjacency[edge.to] = 0
-
-		dir := directionBetween(edge.from, edge.to)
-		adjacency[edge.from] |= dir
-		adjacency[edge.to] |= opposite(dir)
+		edge := frontier[weightedFrontierIndex(grid, frontier, &weights, profile, rng)]
+		grid.add(edge.to)
+		grid.link(edge.from, edge.to)
 	}
 
-	for p := range active {
-		kind := nodeCell
-		if p == root {
-			kind = serverCell
-		}
-		puzzle.Tiles[p.Y][p.X] = tile{
-			BaseMask: adjacency[p],
-			Kind:     kind,
+	for y := range size {
+		for x := range size {
+			if !grid.active[y*size+x] {
+				continue
+			}
+			kind := nodeCell
+			if (point{X: x, Y: y}) == root {
+				kind = serverCell
+			}
+			puzzle.Tiles[y][x] = tile{
+				BaseMask: grid.adj[y*size+x],
+				Kind:     kind,
+			}
 		}
 	}
 
 	return puzzle
 }
 
-func collectFrontier(size int, active map[point]struct{}) []frontierEdge {
-	frontier := make([]frontierEdge, 0, len(active)*2)
-	for y := range size {
-		for x := range size {
-			cell := point{X: x, Y: y}
-			if _, ok := active[cell]; !ok {
+func collectFrontier(grid *treeGrid, frontier []frontierEdge) []frontierEdge {
+	for y := range grid.size {
+		for x := range grid.size {
+			if !grid.active[y*grid.size+x] {
 				continue
 			}
+			cell := point{X: x, Y: y}
 			for _, dir := range directions {
-				next := point{X: cell.X + dir.dx, Y: cell.Y + dir.dy}
-				if next.X < 0 || next.X >= size || next.Y < 0 || next.Y >= size {
-					continue
-				}
-				if _, ok := active[next]; ok {
+				next := point{X: x + dir.dx, Y: y + dir.dy}
+				if !inBounds(grid.size, next) || grid.active[next.Y*grid.size+next.X] {
 					continue
 				}
 				frontier = append(frontier, frontierEdge{from: cell, to: next})
@@ -133,31 +171,6 @@ func targetActiveFromFillRatio(size int, fillRatio float64) int {
 	return target
 }
 
-func measureActiveBounds(active map[point]struct{}) activeBounds {
-	first := true
-	bounds := activeBounds{}
-	for p := range active {
-		if first {
-			bounds = activeBounds{minX: p.X, maxX: p.X, minY: p.Y, maxY: p.Y}
-			first = false
-			continue
-		}
-		if p.X < bounds.minX {
-			bounds.minX = p.X
-		}
-		if p.X > bounds.maxX {
-			bounds.maxX = p.X
-		}
-		if p.Y < bounds.minY {
-			bounds.minY = p.Y
-		}
-		if p.Y > bounds.maxY {
-			bounds.maxY = p.Y
-		}
-	}
-	return bounds
-}
-
 func (b activeBounds) spanX() int {
 	return b.maxX - b.minX + 1
 }
@@ -167,11 +180,9 @@ func (b activeBounds) spanY() int {
 }
 
 func weightedFrontierIndex(
-	size int,
+	grid *treeGrid,
 	frontier []frontierEdge,
-	active map[point]struct{},
-	adjacency map[point]directionMask,
-	bounds activeBounds,
+	weights *[]int,
 	profile generateProfile,
 	rng *rand.Rand,
 ) int {
@@ -179,17 +190,17 @@ func weightedFrontierIndex(
 		return 0
 	}
 
-	weights := make([]int, len(frontier))
+	*weights = (*weights)[:0]
 	total := 0
-	for i, edge := range frontier {
-		weight := frontierWeight(size, edge, active, adjacency, bounds, profile)
-		weights[i] = weight
+	for _, edge := range frontier {
+		weight := frontierWeight(grid, edge, profile)
+		*weights = append(*weights, weight)
 		total += weight
 	}
 
 	pick := rng.IntN(total)
 	running := 0
-	for i, weight := range weights {
+	for i, weight := range *weights {
 		running += weight
 		if pick < running {
 			return i
@@ -198,53 +209,32 @@ func weightedFrontierIndex(
 	return len(frontier) - 1
 }
 
-func frontierWeight(
-	size int,
-	edge frontierEdge,
-	active map[point]struct{},
-	adjacency map[point]directionMask,
-	bounds activeBounds,
-	profile generateProfile,
-) int {
-	deg := degree(adjacency[edge.from])
-	if deg >= len(profile.ParentDegreeWeights) {
-		deg = len(profile.ParentDegreeWeights) - 1
-	}
+func frontierWeight(grid *treeGrid, edge frontierEdge, profile generateProfile) int {
+	deg := min(grid.degree(edge.from), len(profile.ParentDegreeWeights)-1)
 
 	weight := 64 + profile.ParentDegreeWeights[deg]
-	orthogonal, diagonal := packedNeighborCounts(size, edge, active)
+	orthogonal, diagonal := packedNeighborCounts(grid, edge)
 	weight += orthogonal * profile.OrthogonalPackedWeight
 	weight += diagonal * profile.DiagonalPackedWeight
-	weight += spanGrowthScore(size, edge.to, bounds, profile)
+	weight += spanGrowthScore(grid.size, edge.to, grid.bounds, profile)
 	if weight < 1 {
 		return 1
 	}
 	return weight
 }
 
-func packedNeighborCounts(
-	size int,
-	edge frontierEdge,
-	active map[point]struct{},
-) (int, int) {
+func packedNeighborCounts(grid *treeGrid, edge frontierEdge) (int, int) {
 	orthogonal := 0
 	diagonal := 0
 	for _, dir := range directions {
 		next := point{X: edge.to.X + dir.dx, Y: edge.to.Y + dir.dy}
-		if next == edge.from || !inBounds(size, next) {
-			continue
-		}
-		if _, ok := active[next]; ok {
+		if next != edge.from && grid.isActive(next) {
 			orthogonal++
 		}
 	}
 
-	for _, delta := range [][2]int{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
-		next := point{X: edge.to.X + delta[0], Y: edge.to.Y + delta[1]}
-		if !inBounds(size, next) {
-			continue
-		}
-		if _, ok := active[next]; ok {
+	for _, delta := range [4][2]int{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+		if grid.isActive(point{X: edge.to.X + delta[0], Y: edge.to.Y + delta[1]}) {
 			diagonal++
 		}
 	}
