@@ -2,11 +2,7 @@ package rippleeffect
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -17,7 +13,7 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 		return nil, difficulty.Report{}, err
 	}
 
-	rng := rippleEffectEloRNG(seed, elo)
+	rng := difficulty.EloRNG("rippleeffect", seed, elo)
 	lo, hi := min(m.MinGivenRatio, m.GivenRatio), m.GivenRatio
 	profile := m.profile.withDefaults(m.MaxCage)
 	var l layout
@@ -60,14 +56,6 @@ func rippleEffectCandidateCount(m Mode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1].Size
 	scale := float64(largest*largest) / float64(m.Size*m.Size)
 	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(3, max(1, scale))))
-}
-
-func rippleEffectEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("rippleeffect\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
 }
 
 func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, ratio float64, puzzle Puzzle) difficulty.Report {
@@ -154,11 +142,11 @@ func rippleEffectDifficultyMetrics(puzzle Puzzle, ratio float64) difficulty.Metr
 		"cells":           float64(cells),
 		"actual_max_cage": float64(maxCageSize),
 		"cage_count":      float64(cageCount),
-		"avg_cage_size":   rippleEffectRatio(totalCageSize, cageCount),
+		"avg_cage_size":   difficulty.Ratio(totalCageSize, cageCount),
 		"singleton_cages": float64(singletons),
 		"given_count":     float64(givens),
 		"empty_count":     float64(cells - givens),
-		"given_density":   rippleEffectRatio(givens, cells),
+		"given_density":   difficulty.Ratio(givens, cells),
 		"given_ratio":     ratio,
 	}
 }
@@ -186,28 +174,11 @@ func rippleEffectActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	effort := math.Log(max(metrics["logic_effort"], knots[0]))
 	for i := 1; i < len(knots); i++ {
 		if high := math.Log(knots[i]); effort <= high || i == len(knots)-1 {
-			frac := rippleEffectNormalize(effort, math.Log(knots[i-1]), high)
+			frac := difficulty.Normalize(effort, math.Log(knots[i-1]), high)
 			return difficulty.ClampElo(difficulty.Elo(math.Round((float64(i-1) + frac) * step)))
 		}
 	}
 	return difficulty.SoftCapElo
-}
-
-func rippleEffectRatio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
-}
-
-func rippleEffectNormalize(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {

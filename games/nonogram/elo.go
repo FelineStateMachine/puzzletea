@@ -2,12 +2,8 @@ package nonogram
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -30,10 +26,10 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 		if err := ctx.Err(); err != nil {
 			return nil, difficulty.Report{}, err
 		}
-		candidateSeed := nonogramCandidateSeed(seed, candidate)
+		candidateSeed := difficulty.CandidateSeed(seed, candidate)
 		candidateMode := mode
 		candidateMode.Density = density
-		hints, grade := generateLineSolvableContext(ctx, candidateMode, nonogramEloRNG(candidateSeed, elo))
+		hints, grade := generateLineSolvableContext(ctx, candidateMode, difficulty.EloRNG("nonogram", candidateSeed, elo))
 		if len(hints.rows) == 0 || len(hints.cols) == 0 {
 			continue
 		}
@@ -101,21 +97,6 @@ const (
 	nonogramMaxCandidates = 16
 	nonogramTolerance     = 15
 )
-
-func nonogramEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("nonogram\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func nonogramCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
-}
 
 func nonogramDifficultyReport(ctx context.Context, target difficulty.Elo, mode NonogramMode, hints Hints, grade lineGrade) difficulty.Report {
 	metrics := nonogramDifficultyMetrics(mode, hints)
@@ -193,14 +174,14 @@ func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metric
 		"width":                  float64(mode.Width),
 		"height":                 float64(mode.Height),
 		"cells":                  float64(cells),
-		"density":                nonogramRatio(filled, cells),
+		"density":                difficulty.Ratio(filled, cells),
 		"target_density":         mode.Density,
 		"row_runs":               float64(rowRuns),
 		"col_runs":               float64(colRuns),
 		"total_runs":             float64(rowRuns + colRuns),
-		"avg_runs_per_line":      nonogramRatio(rowRuns+colRuns, totalLines),
+		"avg_runs_per_line":      difficulty.Ratio(rowRuns+colRuns, totalLines),
 		"line_possibilities":     float64(totalPossibilities),
-		"avg_line_possibilities": nonogramRatio(totalPossibilities, totalLines),
+		"avg_line_possibilities": difficulty.Ratio(totalPossibilities, totalLines),
 		"max_line_possibilities": float64(maxLinePossibilities),
 	}
 }
@@ -208,8 +189,8 @@ func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metric
 func nonogramActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	score := 1.0
 	if metrics["logic_solved"] == 1 {
-		effort := normalizeNonogramMetric(math.Log(metrics["logic_effort"]), math.Log(nonogramMinEffort), math.Log(nonogramMaxEffort))
-		depth := normalizeNonogramMetric(metrics["logic_rounds"], 2, nonogramMaxRounds)
+		effort := difficulty.Normalize(math.Log(metrics["logic_effort"]), math.Log(nonogramMinEffort), math.Log(nonogramMaxEffort))
+		depth := difficulty.Normalize(metrics["logic_rounds"], 2, nonogramMaxRounds)
 		score = nonogramEffortWeight*effort + (1-nonogramEffortWeight)*depth
 	}
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
@@ -235,23 +216,6 @@ func nonzeroHintCount(hint []int) int {
 		return 0
 	}
 	return len(hint)
-}
-
-func nonogramRatio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
-}
-
-func normalizeNonogramMetric(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
 
 func countLinePossibilities(n int, hint []int) int {

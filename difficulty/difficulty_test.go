@@ -84,3 +84,50 @@ func TestCandidateCountRange(t *testing.T) {
 		t.Fatalf("CandidateCount(SoftCapElo) = %d, want 8", got)
 	}
 }
+
+func TestCandidateSeed(t *testing.T) {
+	if got := CandidateSeed("seed", 0); got != "seed" {
+		t.Fatalf("CandidateSeed(seed, 0) = %q", got)
+	}
+	if got := CandidateSeed("seed", 3); got != "seed\x00candidate:3" {
+		t.Fatalf("CandidateSeed(seed, 3) = %q", got)
+	}
+}
+
+func TestEloRNGIsSeededByGameSeedAndElo(t *testing.T) {
+	a := EloRNG("game", "seed", 1200).Uint64()
+	if b := EloRNG("game", "seed", 1200).Uint64(); a != b {
+		t.Fatalf("EloRNG not deterministic: %d != %d", a, b)
+	}
+	if b := EloRNG("other", "seed", 1200).Uint64(); a == b {
+		t.Fatal("EloRNG ignores game")
+	}
+	if b := EloRNG("game", "seed", 1250).Uint64(); a == b {
+		t.Fatal("EloRNG ignores elo")
+	}
+}
+
+func TestNormalize(t *testing.T) {
+	tests := []struct{ value, low, high, want float64 }{
+		{-1, 0, 10, 0},
+		{0, 0, 10, 0},
+		{5, 0, 10, 0.5},
+		{10, 0, 10, 1},
+		{20, 0, 10, 1},
+		{5, 10, 10, 0},
+	}
+	for _, tt := range tests {
+		if got := Normalize(tt.value, tt.low, tt.high); got != tt.want {
+			t.Fatalf("Normalize(%v, %v, %v) = %v, want %v", tt.value, tt.low, tt.high, got, tt.want)
+		}
+	}
+}
+
+func TestRatio(t *testing.T) {
+	if got := Ratio(3, 0); got != 0 {
+		t.Fatalf("Ratio(3, 0) = %v, want 0", got)
+	}
+	if got := Ratio(3, 4); got != 0.75 {
+		t.Fatalf("Ratio(3, 4) = %v, want 0.75", got)
+	}
+}

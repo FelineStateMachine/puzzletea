@@ -2,12 +2,8 @@ package shikaku
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -33,7 +29,7 @@ func generateShikakuElo(_ context.Context, seed string, elo difficulty.Elo, mode
 		for i := range count {
 			mode := base
 			mode.MaxRectSize = shikakuCandidateRectSize(base.MaxRectSize, i, count)
-			rng := shikakuEloRNG(shikakuCandidateSeed(seed, candidate), elo)
+			rng := difficulty.EloRNG("shikaku", difficulty.CandidateSeed(seed, candidate), elo)
 			candidate++
 			puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
 			if err != nil {
@@ -69,21 +65,6 @@ func shikakuCandidateRectSize(maxRectSize, candidate, count int) int {
 		return maxRectSize
 	}
 	return maxRectSize - candidate*(maxRectSize-shikakuMinRectSize)/(count-1)
-}
-
-func shikakuEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("shikaku\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func shikakuCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
 }
 
 func scoreShikakuElo(target difficulty.Elo, mode ShikakuMode, puzzle Puzzle) difficulty.Report {
@@ -161,9 +142,9 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 func shikakuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	effort := 1.0
 	if metrics["logic_solved"] == 1 {
-		effort = normalizeShikakuMetric(math.Log(metrics["logic_effort"]), math.Log(shikakuMinEffort), math.Log(shikakuMaxEffort))
+		effort = difficulty.Normalize(math.Log(metrics["logic_effort"]), math.Log(shikakuMinEffort), math.Log(shikakuMaxEffort))
 	}
-	size := normalizeShikakuMetric(math.Sqrt(metrics["cells"]), 5, 12)
+	size := difficulty.Normalize(math.Sqrt(metrics["cells"]), 5, 12)
 	score := shikakuSizeWeight*size + (1-shikakuSizeWeight)*effort
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
@@ -180,16 +161,6 @@ func shikakuCandidateCount(mode ShikakuMode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1]
 	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
 	return int(math.Round(float64(difficulty.CandidateCount(elo)) * max(1, scale)))
-}
-
-func normalizeShikakuMetric(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {

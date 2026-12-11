@@ -2,11 +2,8 @@ package lightsout
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
 	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -23,7 +20,7 @@ func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (g
 	}
 
 	spec := lightsOutSpecForMode(m)
-	rng := lightsOutRandForElo(seed, elo)
+	rng := difficulty.EloRNG("lightsout", seed, elo)
 	grid, report := generateLightsOutEloGrid(spec, rng, elo)
 
 	mode := m
@@ -34,14 +31,6 @@ func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (g
 
 func lightsOutSpecForMode(mode Mode) eloSpec {
 	return eloSpec{width: mode.Width, height: mode.Height}
-}
-
-func lightsOutRandForElo(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("lightsout\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
 }
 
 func generateLightsOutEloGrid(spec eloSpec, rng *rand.Rand, target difficulty.Elo) ([][]bool, difficulty.Report) {
@@ -119,7 +108,7 @@ func lightsOutEloRange(width, height int) (difficulty.Elo, int) {
 func scoreLightsOutGrid(target difficulty.Elo, grid [][]bool) difficulty.Report {
 	metrics := lightsOutMetrics(grid)
 	low, capMoves := lightsOutEloRange(int(metrics["width"]), int(metrics["height"]))
-	frac := normalizeLightsOut(metrics["min_solution_moves"], 1, float64(capMoves))
+	frac := difficulty.Normalize(metrics["min_solution_moves"], 1, float64(capMoves))
 	elo := float64(low) + frac*lightsOutBandWidth
 
 	return difficulty.Report{
@@ -215,13 +204,6 @@ func copyBoolGrid(grid [][]bool) [][]bool {
 		copy(copied[y], grid[y])
 	}
 	return copied
-}
-
-func normalizeLightsOut(value, minValue, maxValue float64) float64 {
-	if maxValue <= minValue {
-		return 0
-	}
-	return math.Max(0, math.Min(1, (value-minValue)/(maxValue-minValue)))
 }
 
 func ratio(numerator, denominator int) float64 {

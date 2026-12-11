@@ -58,7 +58,7 @@ func TestLogicSolverIsSound(t *testing.T) {
 	for _, elo := range []difficulty.Elo{1800, 2400, 3000} {
 		givens := providedCountForElo(elo)
 		for i := range seeds {
-			provided := GenerateProvidedCellsSeeded(givens, sudokuEloRNG(fmt.Sprint("sound", i), elo))
+			provided := GenerateProvidedCellsSeeded(givens, difficulty.EloRNG("sudoku", fmt.Sprint("sound", i), elo))
 			g := newGrid(provided)
 			grade, state := solveLogic(&g, techCount-1)
 			if !grade.Solved {
@@ -93,7 +93,7 @@ func TestGeneratorRespectsTechniqueCeiling(t *testing.T) {
 			continue
 		}
 		for i := range seeds {
-			provided := GenerateProvidedCellsSeeded(givens, sudokuEloRNG(fmt.Sprint("ceiling", i), 0))
+			provided := GenerateProvidedCellsSeeded(givens, difficulty.EloRNG("sudoku", fmt.Sprint("ceiling", i), 0))
 			g := newGrid(provided)
 			grade := gradeLogic(&g)
 			if !grade.Solved || grade.Hardest > ceiling {

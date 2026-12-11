@@ -2,12 +2,8 @@ package netwalk
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -27,7 +23,7 @@ func (band eloBand) generateElo(_ context.Context, seed string, elo difficulty.E
 	for candidate := range difficulty.CandidateCount(elo) {
 		candidateMode := mode
 		candidateMode.FillRatio += candidateFillOffset(candidate)
-		puzzle, err := GenerateSeededWithDensity(candidateMode.Size, candidateMode.FillRatio, candidateMode.Profile, netwalkEloRNG(netwalkCandidateSeed(seed, candidate), elo))
+		puzzle, err := GenerateSeededWithDensity(candidateMode.Size, candidateMode.FillRatio, candidateMode.Profile, difficulty.EloRNG("netwalk", difficulty.CandidateSeed(seed, candidate), elo))
 		if err != nil {
 			lastErr = err
 			continue
@@ -71,21 +67,6 @@ func (band eloBand) modeForElo(elo difficulty.Elo) NetwalkMode {
 	return NewMode(band.Size, band.MinFill+pos*(band.MaxFill-band.MinFill), band.Profile)
 }
 
-func netwalkEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("netwalk\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func netwalkCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
-}
-
 func netwalkDifficultyReport(target difficulty.Elo, mode NetwalkMode, puzzle Puzzle) difficulty.Report {
 	metrics := netwalkDifficultyMetrics(mode, puzzle)
 	return difficulty.Report{
@@ -103,7 +84,7 @@ func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metric
 		"size":              float64(puzzle.Size),
 		"cells":             float64(puzzle.Size * puzzle.Size),
 		"active_tiles":      float64(state.nonEmpty),
-		"density":           safeFloatRatio(state.nonEmpty, puzzle.Size*puzzle.Size),
+		"density":           difficulty.Ratio(state.nonEmpty, puzzle.Size*puzzle.Size),
 		"target_density":    mode.FillRatio,
 		"connected_tiles":   float64(state.connected),
 		"dangling_edges":    float64(state.dangling),
@@ -140,28 +121,11 @@ func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metric
 }
 
 func netwalkActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	score := 0.66*math.Sqrt(normalizeFloat(metrics["free_orientations"], 0, 240)) +
-		0.20*normalizeFloat(metrics["deduction_passes"], 0, 10) +
-		0.14*normalizeFloat(metrics["unresolved_tiles"], 0, 5)
+	score := 0.66*math.Sqrt(difficulty.Normalize(metrics["free_orientations"], 0, 240)) +
+		0.20*difficulty.Normalize(metrics["deduction_passes"], 0, 10) +
+		0.14*difficulty.Normalize(metrics["unresolved_tiles"], 0, 5)
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
-}
-
-func normalizeFloat(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
-}
-
-func safeFloatRatio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {

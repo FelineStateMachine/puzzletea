@@ -2,11 +2,8 @@ package sudokurgb
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
 	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -23,7 +20,7 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	haveBest := false
 	for candidate := range difficulty.CandidateCount(elo) {
 		count := min(max(providedCount+candidateProvidedOffset(candidate), minProvided), maxProvided)
-		provided := GenerateProvidedCellsSeeded(count, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, candidate), elo))
+		provided := GenerateProvidedCellsSeeded(count, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, candidate), elo))
 		report := scoreSudokuRGBElo(elo, provided)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestProvided = provided
@@ -32,7 +29,7 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 		}
 	}
 	if int(elo)-int(bestReport.ActualElo) > climbTolerance {
-		bestProvided, bestReport = climbTowardElo(elo, bestProvided, bestReport, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, -1), elo))
+		bestProvided, bestReport = climbTowardElo(elo, bestProvided, bestReport, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, -1), elo))
 	}
 	g, err := New(bestProvided)
 	if err != nil {
@@ -121,21 +118,6 @@ func candidateProvidedOffset(candidate int) int {
 	return step
 }
 
-func sudokuRGBEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("sudokurgb\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func sudokuRGBCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
-}
-
 func scoreSudokuRGBElo(target difficulty.Elo, provided []cell) difficulty.Report {
 	g := newGrid(provided)
 	solutions := countSolutions(&g, 2)
@@ -198,20 +180,10 @@ func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
 			technique = techniqueWeight[hardest]
 		}
 	}
-	score := 0.82*normalizeSudokuRGBMetric(metrics["unknown_count"], 21, 57) +
+	score := 0.82*difficulty.Normalize(metrics["unknown_count"], 21, 57) +
 		0.10*technique +
-		0.08*normalizeSudokuRGBMetric(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(30))
+		0.08*difficulty.Normalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(30))
 	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
-}
-
-func normalizeSudokuRGBMetric(value, low, high float64) float64 {
-	if value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
 
 func abs(v int) int {

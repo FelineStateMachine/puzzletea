@@ -2,11 +2,8 @@ package hitori
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
 	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -20,7 +17,7 @@ func (h HitoriMode) generateElo(ctx context.Context, seed string, elo difficulty
 		return nil, difficulty.Report{}, err
 	}
 
-	rng := hitoriEloRNG(seed, elo)
+	rng := difficulty.EloRNG("hitori", seed, elo)
 	var best grid
 	var bestReport difficulty.Report
 	for candidate := range hitoriCandidateCount(h, elo) {
@@ -30,7 +27,7 @@ func (h HitoriMode) generateElo(ctx context.Context, seed string, elo difficulty
 				return nil, difficulty.Report{}, err
 			}
 			if candidate == 0 {
-				best = generateFastHitoriEloPuzzle(h, hitoriEloRNG(seed+"\x00fallback", elo))
+				best = generateFastHitoriEloPuzzle(h, difficulty.EloRNG("hitori", seed+"\x00fallback", elo))
 				bestReport = hitoriDifficultyReport(elo, h, best, -1)
 			}
 			break
@@ -46,14 +43,6 @@ func (h HitoriMode) generateElo(ctx context.Context, seed string, elo difficulty
 		return nil, difficulty.Report{}, err
 	}
 	return gamer, bestReport, nil
-}
-
-func hitoriEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("hitori\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
 }
 
 func generateFastHitoriEloPuzzle(mode HitoriMode, rng *rand.Rand) grid {
@@ -112,9 +101,9 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 func hitoriActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	effort := 1.0
 	if metrics["logic_solved"] == 1 {
-		effort = hitoriNormalize(math.Log(metrics["logic_effort"]), math.Log(hitoriMinEffort), math.Log(hitoriMaxEffort))
+		effort = difficulty.Normalize(math.Log(metrics["logic_effort"]), math.Log(hitoriMinEffort), math.Log(hitoriMaxEffort))
 	}
-	score := hitoriSizeWeight*hitoriNormalize(metrics["size"], 5, 12) + (1-hitoriSizeWeight)*effort
+	score := hitoriSizeWeight*difficulty.Normalize(metrics["size"], 5, 12) + (1-hitoriSizeWeight)*effort
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
 
@@ -123,16 +112,6 @@ const (
 	hitoriMinEffort  = 2.2
 	hitoriMaxEffort  = 15.0
 )
-
-func hitoriNormalize(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
-}
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
