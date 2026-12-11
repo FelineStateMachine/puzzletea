@@ -71,21 +71,17 @@ func TestGeneratePuzzleSeededDeterministic(t *testing.T) {
 }
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode(7, 6, 4)
-
-	if _, _, err := mode.generateElo(context.Background(), "seed", difficulty.SoftCapElo+1); err == nil {
+	if _, _, err := spawnElo(context.Background(), "seed", difficulty.SoftCapElo+1); err == nil {
 		t.Fatal("SpawnElo returned nil error for invalid Elo")
 	}
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode(7, 6, 4)
-
-	gameA, reportA, err := mode.generateElo(context.Background(), "same-seed", 1200)
+	gameA, reportA, err := spawnElo(context.Background(), "same-seed", 1200)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gameB, reportB, err := mode.generateElo(context.Background(), "same-seed", 1200)
+	gameB, reportB, err := spawnElo(context.Background(), "same-seed", 1200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +104,7 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloReportPopulated(t *testing.T) {
-	mode := NewMode(7, 6, 4)
-	_, report, err := mode.generateElo(context.Background(), "report-seed", 1800)
+	_, report, err := spawnElo(context.Background(), "report-seed", 1800)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,5 +559,55 @@ func TestImportModelEmptyData(t *testing.T) {
 	}
 	if len(got.bank) != 0 {
 		t.Fatalf("len(bank) = %d, want 0", len(got.bank))
+	}
+}
+
+func TestSpawnEloEasiestTargetRatesNearFloor(t *testing.T) {
+	for _, seed := range []string{"floor-a", "floor-b", "floor-c", "floor-d"} {
+		_, report, err := spawnElo(context.Background(), seed, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.ActualElo > 150 {
+			t.Fatalf("seed %q: ActualElo = %d at target 0, want at most 150 (metrics %+v)", seed, report.ActualElo, report.Metrics)
+		}
+	}
+}
+
+func TestGeneratedPuzzleRespectsMaxBonusWords(t *testing.T) {
+	mode := spellPuzzleModeForElo(0)
+	if mode.MaxBonusWords == 0 {
+		t.Fatal("easiest mode has no bonus word cap")
+	}
+	for seed := range uint64(8) {
+		puzzle, err := GeneratePuzzleSeeded(mode, newTestRNG(seed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(puzzle.BonusWords); got > mode.MaxBonusWords {
+			t.Fatalf("seed %d: bonus words = %d, want at most %d", seed, got, mode.MaxBonusWords)
+		}
+	}
+}
+
+func TestEloScoreCountsBonusWordsOnce(t *testing.T) {
+	base := GeneratedPuzzle{
+		Bank: "ABCDE",
+		Placements: []WordPlacement{
+			{Text: "ABC", Start: Position{X: 0, Y: 0}, Orientation: Horizontal},
+			{Text: "BAD", Start: Position{X: 1, Y: 0}, Orientation: Vertical},
+		},
+	}
+	withBonus := base
+	withBonus.BonusWords = []string{"CAB", "DAB", "BED"}
+	withBonus.AllowedWord = []string{"ABC", "BAD", "CAB", "DAB", "BED"}
+	withAllowedOnly := base
+	withAllowedOnly.AllowedWord = withBonus.AllowedWord
+
+	if a, b := scoreEloPuzzle(0, withAllowedOnly).ActualElo, scoreEloPuzzle(0, base).ActualElo; a != b {
+		t.Fatalf("allowed words alone changed the rating: %d vs %d", a, b)
+	}
+	if a, b := scoreEloPuzzle(0, withBonus).ActualElo, scoreEloPuzzle(0, base).ActualElo; a <= b {
+		t.Fatalf("bonus words did not raise the rating: %d vs %d", a, b)
 	}
 }
