@@ -2,12 +2,8 @@ package hashiwokakero
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -30,7 +26,7 @@ func generateHashiElo(_ context.Context, seed string, elo difficulty.Elo, modes 
 	candidate := 0
 	for _, mode := range modes {
 		for range difficulty.CandidateCount(elo) {
-			rng := hashiEloRNG(hashiCandidateSeed(seed, candidate), elo)
+			rng := difficulty.EloRNG("hashiwokakero", difficulty.CandidateSeed(seed, candidate), elo)
 			candidate++
 			puzzle, err := GeneratePuzzleSeeded(mode, rng)
 			if err != nil {
@@ -59,25 +55,6 @@ func generateHashiElo(_ context.Context, seed string, elo difficulty.Elo, modes 
 func hashiCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
 	delta := report.ActualElo - elo
 	return report.Confidence == difficulty.ConfidenceHigh && delta >= -hashiEloTolerance && delta <= hashiEloTolerance
-}
-
-func hashiEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	gameID := string(Definition.ID)
-	if gameID == "" {
-		gameID = "hashiwokakero"
-	}
-	sum := sha256.Sum256([]byte(gameID + "\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func hashiCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
 }
 
 func hashiDifficultyReport(target difficulty.Elo, puzzle Puzzle) difficulty.Report {
@@ -114,9 +91,9 @@ func hashiDifficultyMetrics(puzzle Puzzle, solutions int) difficulty.Metrics {
 		"height":            float64(puzzle.Height),
 		"cells":             float64(cells),
 		"islands":           float64(islands),
-		"island_density":    hashiRatio(islands, cells),
+		"island_density":    difficulty.Ratio(islands, cells),
 		"total_required":    float64(totalRequired),
-		"avg_required":      hashiRatio(totalRequired, islands),
+		"avg_required":      difficulty.Ratio(totalRequired, islands),
 		"max_required":      float64(maxRequired),
 		"connectable_pairs": float64(len(connectableIslandPairs(&puzzle))),
 		"solution_count":    float64(solutions),
@@ -149,9 +126,9 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 func hashiActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	effort := 1.0
 	if metrics["logic_solved"] == 1 {
-		effort = normalizeHashi(math.Log(metrics["logic_effort"]), math.Log(hashiMinEffort), math.Log(hashiMaxEffort))
+		effort = difficulty.Normalize(math.Log(metrics["logic_effort"]), math.Log(hashiMinEffort), math.Log(hashiMaxEffort))
 	}
-	size := normalizeHashi(math.Sqrt(metrics["cells"]), 7, 13)
+	size := difficulty.Normalize(math.Sqrt(metrics["cells"]), 7, 13)
 	score := hashiSizeWeight*size + (1-hashiSizeWeight)*effort
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
@@ -162,23 +139,6 @@ const (
 	hashiMaxEffort    = 150.0
 	hashiEloTolerance = 20
 )
-
-func normalizeHashi(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
-}
-
-func hashiRatio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
-}
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	return generateHashiElo(ctx, seed, elo, hashiModesForElo(elo))

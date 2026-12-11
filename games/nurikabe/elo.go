@@ -2,11 +2,7 @@ package nurikabe
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
-	"math/rand/v2"
-	"strconv"
 	"sync"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
@@ -18,7 +14,7 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 		return nil, difficulty.Report{}, err
 	}
 
-	puzzles, err := generateUniquePuzzles(ctx, n, nurikabeEloRNG(seed, elo), nurikabeCandidateCount(n, elo))
+	puzzles, err := generateUniquePuzzles(ctx, n, difficulty.EloRNG("nurikabe", seed, elo), nurikabeCandidateCount(n, elo))
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -51,14 +47,6 @@ func nurikabeCandidateCount(mode NurikabeMode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1]
 	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
 	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(4, max(1, scale))))
-}
-
-func nurikabeEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("nurikabe\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
 }
 
 func scoreNurikabeElo(ctx context.Context, target difficulty.Elo, puzzle Puzzle) difficulty.Report {
@@ -160,7 +148,7 @@ func nurikabeActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	frac := 1.0
 	if metrics["logic_solved"] == 1 {
 		effort := max(metrics["logic_effort"], knot.effortLow)
-		frac = normalizeNurikabeMetric(math.Log(effort), math.Log(knot.effortLow), math.Log(knot.effortHigh))
+		frac = difficulty.Normalize(math.Log(effort), math.Log(knot.effortLow), math.Log(knot.effortHigh))
 	}
 	return difficulty.ClampElo(difficulty.Elo(math.Round(knot.low + frac*nurikabeBandWidth)))
 }
@@ -194,16 +182,6 @@ func nurikabeKnotAt(cells float64) nurikabeKnot {
 		}
 	}
 	return nurikabeKnots[len(nurikabeKnots)-1]
-}
-
-func normalizeNurikabeMetric(value, low, high float64) float64 {
-	if value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {

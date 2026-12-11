@@ -2,11 +2,8 @@ package takuzuplus
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
 	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -22,7 +19,7 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 	}
 
 	target := takuzuPlusPrefilledForElo(t, elo)
-	rng := takuzuPlusEloRNG(seed, elo)
+	rng := difficulty.EloRNG("takuzuplus", seed, elo)
 	var bestComplete, bestPuzzle grid
 	var bestProvided [][]bool
 	var bestRels relations
@@ -132,14 +129,6 @@ func takuzuPlusPrefilledForElo(base TakuzuPlusMode, elo difficulty.Elo) float64 
 
 const takuzuPlusBandDensitySpan = 0.10
 
-func takuzuPlusEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("takuzuplus\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
 func scoreTakuzuPlusElo(
 	target difficulty.Elo,
 	puzzle grid,
@@ -193,7 +182,7 @@ func takuzuPlusDifficultyMetrics(
 		"cells":              float64(cells),
 		"clue_count":         float64(clues),
 		"empty_count":        float64(empties),
-		"clue_density":       takuzuPlusRatio(clues, cells),
+		"clue_density":       difficulty.Ratio(clues, cells),
 		"target_prefilled":   targetPrefilled,
 		"solution_count":     float64(solutions),
 		"relation_count":     float64(relationCount),
@@ -209,31 +198,14 @@ func takuzuPlusDifficultyMetrics(
 
 func takuzuPlusActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	technique, effort := takuzu.LogicDifficulty(metrics)
-	score := 0.25*takuzuPlusNormalize(metrics["size"], 6, 14) +
-		0.08*(1-takuzuPlusNormalize(metrics["clue_density"], 0.28, 0.52)) +
+	score := 0.25*difficulty.Normalize(metrics["size"], 6, 14) +
+		0.08*(1-difficulty.Normalize(metrics["clue_density"], 0.28, 0.52)) +
 		0.10*technique +
 		0.50*effort +
-		0.04*takuzuPlusNormalize(metrics["relation_count"], 2, 18) +
-		0.03*takuzuPlusNormalize(metrics["occupied_regions"], 1, 4)
+		0.04*difficulty.Normalize(metrics["relation_count"], 2, 18) +
+		0.03*difficulty.Normalize(metrics["occupied_regions"], 1, 4)
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
-}
-
-func takuzuPlusNormalize(value, low, high float64) float64 {
-	if high <= low || value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
-}
-
-func takuzuPlusRatio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {

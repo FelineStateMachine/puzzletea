@@ -2,12 +2,8 @@ package spellpuzzle
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -24,7 +20,7 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	haveBest := false
 	var lastErr error
 	for candidate := range difficulty.CandidateCount(elo) {
-		puzzle, err := GeneratePuzzleSeeded(mode, randForElo(spellPuzzleCandidateSeed(seed, candidate), elo))
+		puzzle, err := GeneratePuzzleSeeded(mode, difficulty.EloRNG("spellpuzzle", difficulty.CandidateSeed(seed, candidate), elo))
 		if err != nil {
 			lastErr = err
 			continue
@@ -80,28 +76,13 @@ func bonusWordsAt(band eloBand, t float64) float64 {
 	return math.Expm1(lo + t*(hi-lo))
 }
 
-func randForElo(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("spellpuzzle\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func spellPuzzleCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
-}
-
 func scoreEloPuzzle(target difficulty.Elo, puzzle GeneratedPuzzle) difficulty.Report {
 	metrics := spellPuzzleMetrics(puzzle)
-	score := normalizedMetric(metrics["bank_size"], 5, 9)*0.25 +
-		normalizedMetric(metrics["board_word_count"], 3, 9)*0.20 +
-		normalizedMetric(metrics["crossing_count"], 2, 9)*0.10 +
-		normalizedMetric(metrics["average_word_length"], 3.5, 7)*0.15 +
-		normalizedMetric(math.Log2(1+metrics["bonus_word_count"]), 1, 8)*0.30
+	score := difficulty.Normalize(metrics["bank_size"], 5, 9)*0.25 +
+		difficulty.Normalize(metrics["board_word_count"], 3, 9)*0.20 +
+		difficulty.Normalize(metrics["crossing_count"], 2, 9)*0.10 +
+		difficulty.Normalize(metrics["average_word_length"], 3.5, 7)*0.15 +
+		difficulty.Normalize(math.Log2(1+metrics["bonus_word_count"]), 1, 8)*0.30
 
 	return difficulty.Report{
 		TargetElo:  target,
@@ -192,16 +173,6 @@ func occupiedCellCount(board board) int {
 		}
 	}
 	return count
-}
-
-func normalizedMetric(value, low, high float64) float64 {
-	if value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
 
 func countBoardSolutions(slots []WordPlacement, words []string, limit int) int {
