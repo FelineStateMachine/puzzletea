@@ -9,14 +9,16 @@ const (
 	techQuotaFill
 	techQuotaLock
 	techContradiction
+	techDeepContradiction
 	techCount
 )
 
 var techniqueNames = [techCount]string{
-	techSingle:        "single",
-	techQuotaFill:     "quota_fill",
-	techQuotaLock:     "quota_lock",
-	techContradiction: "contradiction",
+	techSingle:            "single",
+	techQuotaFill:         "quota_fill",
+	techQuotaLock:         "quota_lock",
+	techContradiction:     "contradiction",
+	techDeepContradiction: "deep_contradiction",
 }
 
 const (
@@ -164,7 +166,9 @@ func (s *logicState) apply(t technique) int {
 	case techQuotaLock:
 		return s.applyQuotaLock()
 	case techContradiction:
-		return s.applyContradiction()
+		return s.applyContradiction(techQuotaFill)
+	case techDeepContradiction:
+		return s.applyContradiction(techContradiction)
 	}
 	return 0
 }
@@ -250,7 +254,7 @@ func inHouse(c, h int) bool {
 	return false
 }
 
-func (s *logicState) applyContradiction() int {
+func (s *logicState) applyContradiction(depth technique) int {
 	for c := range cellCount {
 		if s.value[c] != 0 || bits.OnesCount8(s.cand[c]) < 2 {
 			continue
@@ -261,7 +265,7 @@ func (s *logicState) applyContradiction() int {
 			}
 			trial := *s
 			trial.assign(c, v)
-			if trial.propagate() {
+			if trial.propagate(depth) {
 				continue
 			}
 			s.cand[c] &^= 1 << v
@@ -271,13 +275,13 @@ func (s *logicState) applyContradiction() int {
 	return 0
 }
 
-func (s *logicState) propagate() bool {
+func (s *logicState) propagate(depth technique) bool {
 	for s.open > 0 {
 		if !s.consistent() {
 			return false
 		}
 		progressed := false
-		for t := range techContradiction {
+		for t := range depth {
 			if s.apply(t) > 0 {
 				progressed = true
 				break

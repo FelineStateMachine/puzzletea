@@ -31,11 +31,76 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 			haveBest = true
 		}
 	}
+	if int(elo)-int(bestReport.ActualElo) > climbTolerance {
+		bestProvided, bestReport = climbTowardElo(elo, bestProvided, bestReport, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, -1), elo))
+	}
 	g, err := New(bestProvided)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
 	return g, bestReport, nil
+}
+
+const (
+	climbSteps     = 400
+	climbSlack     = 60
+	climbTolerance = 30
+)
+
+func climbTowardElo(target difficulty.Elo, provided []cell, report difficulty.Report, rng *rand.Rand) ([]cell, difficulty.Report) {
+	solution := newGrid(provided)
+	if !fillGridSeeded(&solution, rng) {
+		return provided, report
+	}
+	best, bestReport := provided, report
+	current := provided
+	for range climbSteps {
+		if int(target)-int(bestReport.ActualElo) <= climbTolerance {
+			break
+		}
+		next := redig(current, min(len(current), providedCountForElo(target)), &solution, rng)
+		nextReport := scoreSudokuRGBElo(target, next)
+		if eloGap(nextReport, target) > eloGap(report, target)+climbSlack {
+			continue
+		}
+		current, report = next, nextReport
+		if eloGap(report, target) < eloGap(bestReport, target) {
+			best, bestReport = current, report
+		}
+	}
+	return best, bestReport
+}
+
+func eloGap(report difficulty.Report, target difficulty.Elo) int {
+	return abs(int(report.ActualElo) - int(target))
+}
+
+func redig(provided []cell, floor int, solution *grid, rng *rand.Rand) []cell {
+	g := newGrid(provided)
+	for range 1 + rng.IntN(3) {
+		c := provided[rng.IntN(len(provided))]
+		g[c.y][c.x].v = 0
+	}
+	for countSolutions(&g, 2) != 1 {
+		x, y := rng.IntN(gridSize), rng.IntN(gridSize)
+		g[y][x].v = solution[y][x].v
+	}
+	positions := make([]pos, 0, cellCount)
+	var empties emptyCounts
+	filled := 0
+	for y := range gridSize {
+		for x := range gridSize {
+			if g[y][x].v == 0 {
+				empties.add(x, y)
+				continue
+			}
+			positions = append(positions, pos{x: x, y: y})
+			filled++
+		}
+	}
+	rng.Shuffle(len(positions), func(i, j int) { positions[i], positions[j] = positions[j], positions[i] })
+	digClues(&g, positions, &empties, filled, floor, rng)
+	return collectFilledCells(&g)
 }
 
 const (
@@ -95,17 +160,19 @@ func scoreSudokuRGBElo(target difficulty.Elo, provided []cell) difficulty.Report
 }
 
 var techniqueWeight = [techCount]float64{
-	techSingle:        0,
-	techQuotaFill:     0.3,
-	techQuotaLock:     0.6,
-	techContradiction: 0.9,
+	techSingle:            0,
+	techQuotaFill:         0.3,
+	techQuotaLock:         0.6,
+	techContradiction:     0.9,
+	techDeepContradiction: 1,
 }
 
 var techniqueEffort = [techCount]float64{
-	techSingle:        0,
-	techQuotaFill:     0.5,
-	techQuotaLock:     1,
-	techContradiction: 3,
+	techSingle:            0,
+	techQuotaFill:         0.5,
+	techQuotaLock:         1,
+	techContradiction:     3,
+	techDeepContradiction: 4,
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
@@ -145,4 +212,11 @@ func normalizeSudokuRGBMetric(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
