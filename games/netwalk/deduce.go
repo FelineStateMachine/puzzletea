@@ -7,6 +7,35 @@ type deductionResult struct {
 }
 
 func deducePuzzle(p Puzzle) deductionResult {
+	domains := initialDomains(p)
+
+	var result deductionResult
+	for y := range p.Size {
+		for x := range p.Size {
+			result.initialChoices += len(domains[y][x])
+		}
+	}
+
+	previous := newDomainGrid(p.Size)
+	for {
+		changed, _ := pruneDomains(p, previous, domains)
+		if !changed {
+			break
+		}
+		result.passes++
+	}
+
+	for y := range p.Size {
+		for x := range p.Size {
+			if len(domains[y][x]) > 1 {
+				result.unresolved++
+			}
+		}
+	}
+	return result
+}
+
+func initialDomains(p Puzzle) [][][]directionMask {
 	domains := make([][][]directionMask, p.Size)
 	for y := range p.Size {
 		domains[y] = make([][]directionMask, p.Size)
@@ -31,49 +60,38 @@ func deducePuzzle(p Puzzle) deductionResult {
 			domains[y][x] = options
 		}
 	}
+	return domains
+}
 
-	var result deductionResult
+func newDomainGrid(size int) [][][]directionMask {
+	grid := make([][][]directionMask, size)
+	for y := range size {
+		grid[y] = make([][]directionMask, size)
+	}
+	return grid
+}
+
+func pruneDomains(p Puzzle, previous, domains [][][]directionMask) (changed, ok bool) {
 	for y := range p.Size {
 		for x := range p.Size {
-			result.initialChoices += len(domains[y][x])
+			previous[y][x] = append(previous[y][x][:0], domains[y][x]...)
 		}
 	}
-
-	previous := make([][][]directionMask, p.Size)
-	for y := range p.Size {
-		previous[y] = make([][]directionMask, p.Size)
-	}
-	for {
-		for y := range p.Size {
-			for x := range p.Size {
-				previous[y][x] = append(previous[y][x][:0], domains[y][x]...)
-			}
-		}
-		changed := false
-		for y := range p.Size {
-			for x := range p.Size {
-				if len(domains[y][x]) < 2 {
-					continue
-				}
-				if pruneDomain(p, previous, domains, x, y) {
-					changed = true
-				}
-			}
-		}
-		if !changed {
-			break
-		}
-		result.passes++
-	}
-
+	ok = true
 	for y := range p.Size {
 		for x := range p.Size {
-			if len(domains[y][x]) > 1 {
-				result.unresolved++
+			if len(domains[y][x]) < 2 {
+				continue
+			}
+			if pruneDomain(p, previous, domains, x, y) {
+				changed = true
+				if len(domains[y][x]) == 0 {
+					ok = false
+				}
 			}
 		}
 	}
-	return result
+	return changed, ok
 }
 
 func pruneDomain(p Puzzle, previous, domains [][][]directionMask, x, y int) bool {
