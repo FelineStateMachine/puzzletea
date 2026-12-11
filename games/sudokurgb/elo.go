@@ -12,12 +12,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-type eloSolveStats struct {
-	Nodes    int
-	Branches int
-	MaxDepth int
-}
-
 func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
@@ -28,7 +22,8 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	var bestReport difficulty.Report
 	haveBest := false
 	for candidate := range difficulty.CandidateCount(elo) {
-		provided := GenerateProvidedCellsSeeded(providedCount, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, candidate), elo))
+		count := min(max(providedCount+candidateProvidedOffset(candidate), minProvided), maxProvided)
+		provided := GenerateProvidedCellsSeeded(count, sudokuRGBEloRNG(sudokuRGBCandidateSeed(seed, candidate), elo))
 		report := scoreSudokuRGBElo(elo, provided)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestProvided = provided
@@ -43,9 +38,24 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	return g, bestReport, nil
 }
 
+const (
+	minProvided = 24
+	maxProvided = 60
+)
+
 func providedCountForElo(elo difficulty.Elo) int {
 	score := difficulty.Score01(elo)
-	return max(60-int(math.Round(score*36)), 24)
+	return max(maxProvided-int(math.Round(score*(maxProvided-minProvided))), minProvided)
+}
+
+// candidateProvidedOffset spreads candidates over nearby clue counts, 0, -2,
+// +2, -4, +4 and so on, so the closest can absorb what the techniques add.
+func candidateProvidedOffset(candidate int) int {
+	step := 2 * ((candidate + 1) / 2)
+	if candidate%2 == 1 {
+		return -step
+	}
+	return step
 }
 
 func sudokuRGBEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -65,17 +75,14 @@ func sudokuRGBCandidateSeed(seed string, candidate int) string {
 
 func scoreSudokuRGBElo(target difficulty.Elo, provided []cell) difficulty.Report {
 	g := newGrid(provided)
-	solutions, stats := countSolutionsWithEloStats(&g, 2)
+	solutions := countSolutions(&g, 2)
 	metrics := difficulty.Metrics{
 		"clue_count":     float64(len(provided)),
 		"unknown_count":  float64(gridSize*gridSize - len(provided)),
 		"solution_count": float64(solutions),
-		"solver_nodes":   float64(stats.Nodes),
-		"branches":       float64(stats.Branches),
-		"max_depth":      float64(stats.MaxDepth),
 	}
+	addLogicMetrics(metrics, gradeLogic(&g))
 
-	actual := sudokuRGBActualElo(metrics)
 	confidence := difficulty.ConfidenceHigh
 	if solutions != 1 {
 		confidence = difficulty.ConfidenceLow
@@ -83,70 +90,58 @@ func scoreSudokuRGBElo(target difficulty.Elo, provided []cell) difficulty.Report
 
 	return difficulty.Report{
 		TargetElo:  target,
-		ActualElo:  actual,
+		ActualElo:  sudokuRGBActualElo(metrics),
 		Confidence: confidence,
 		Metrics:    metrics,
 	}
 }
 
-func countSolutionsWithEloStats(g *grid, limit int) (int, eloSolveStats) {
-	if limit <= 0 {
-		return 0, eloSolveStats{}
-	}
-
-	state, ok := buildQuotaState(g)
-	if !ok {
-		return 0, eloSolveStats{}
-	}
-
-	var stats eloSolveStats
-	count := countSolutionsRecWithEloStats(g, limit, &state, 0, &stats)
-	return count, stats
+// techniqueWeight places each technique on a 0..1 difficulty scale. Puzzles
+// the technique solver cannot finish score 1.
+var techniqueWeight = [techCount]float64{
+	techSingle:        0,
+	techQuotaFill:     0.3,
+	techQuotaLock:     0.6,
+	techContradiction: 0.9,
 }
 
-func countSolutionsRecWithEloStats(g *grid, limit int, state *quotaState, depth int, stats *eloSolveStats) int {
-	if limit <= 0 {
-		return 0
-	}
-
-	stats.Nodes++
-	if depth > stats.MaxDepth {
-		stats.MaxDepth = depth
-	}
-
-	x, y, candidates, found := findMostConstrainedEmptyCell(g, state)
-	if !found {
-		return 1
-	}
-	if candidates == 0 {
-		return 0
-	}
-
-	count := 0
-	candidateCount := countCandidateBits(candidates)
-	if candidateCount > 1 {
-		stats.Branches++
-	}
-	for value := 1; value <= valueCount; value++ {
-		if candidates&(1<<value) == 0 {
-			continue
-		}
-		placeValue(g, state, value, x, y)
-		count += countSolutionsRecWithEloStats(g, limit-count, state, depth+1, stats)
-		clearValue(g, state, value, x, y)
-		if count >= limit {
-			return count
-		}
-	}
-	return count
+// techniqueEffort is how much one use adds to a puzzle's reasoning load.
+var techniqueEffort = [techCount]float64{
+	techSingle:        0,
+	techQuotaFill:     0.5,
+	techQuotaLock:     1,
+	techContradiction: 3,
 }
 
-// sudokuRGBActualElo rates open cells and how often the solver must guess.
-// Search depth is left out because it always equals the open-cell count.
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
+}
+
+// sudokuRGBActualElo rates open cells, the hardest human technique the
+// puzzle needs and the total reasoning effort, following Pelánek (2014).
 func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	score := 0.75*normalizeSudokuRGBMetric(metrics["unknown_count"], 21, 57) +
-		0.25*normalizeSudokuRGBMetric(math.Log1p(metrics["branches"]), 0, math.Log1p(60))
-	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
+	technique := 1.0
+	if metrics["logic_solved"] == 1 {
+		technique = 0
+		if hardest := int(metrics["hardest_technique"]); hardest >= 0 {
+			technique = techniqueWeight[hardest]
+		}
+	}
+	score := 0.82*normalizeSudokuRGBMetric(metrics["unknown_count"], 21, 57) +
+		0.10*technique +
+		0.08*normalizeSudokuRGBMetric(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(30))
+	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
 }
 
 func normalizeSudokuRGBMetric(value, low, high float64) float64 {

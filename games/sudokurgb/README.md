@@ -47,7 +47,10 @@ Givens fall from 60 at Elo 0 to 24 at Elo 3000.
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-sets the clue count shown above.
+sets the clue count shown above, and the generator picks the closest of
+several nearby clue counts. Puzzles are rated by open cells and by the
+techniques a player needs: singles, filling a house's last copies of a
+value, quota locks between a box and a line, and contradiction steps.
 The default is 1800.
 
 ## Quick Start
