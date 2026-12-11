@@ -48,8 +48,19 @@ island for completion.
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
-The default is 1400.
+picks a row of the difficulty bands table and builds several unique puzzles
+of that size, then keeps the one whose rating is closest to the target. Small
+grids are cheap, so they get more tries. The default is 1400.
+
+A puzzle's rating comes from its grid size and from how much reasoning a
+human-style solver needs to finish it. The solver always uses the easiest
+rule that makes progress: sea around a finished island, sea between two
+clued islands, sea where no island can reach, island to break a 2x2 sea,
+extend an island or sea region through its only exit, sea on the corner
+shared by every last cell of an island, sea where an island would cut the
+sea in two, and, last, rule out a value that leads to a broken rule. Later
+rules cost more effort, and the effort is log-scaled within the grid size's
+band. A puzzle the solver can't finish rates at the top of its band.
 
 ## Quick Start
 
