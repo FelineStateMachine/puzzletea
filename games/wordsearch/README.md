@@ -26,19 +26,19 @@ The puzzle is solved when all words are found.
 | `Ctrl+H` | Toggle full help |
 | `Escape` | Return to main menu |
 
-## Difficulty bands
-
-| Elo | Grid | Words | Directions |
-|---|---|---|---|
-| 0–1000 | 10x10 | 6 | 3 |
-| 1001–2000 | 15x15 | 10 | 6 |
-| 2001–3000 | 20x20 | 15 | 8 |
-
 ## Elo Difficulty
 
-Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
-The default is 1500.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The
+default is 1500. Every setting scales smoothly with the Elo:
+
+| Elo | Grid | Words | Word length | Directions |
+|---|---|---|---|---|
+| 0 | 10x10 | 4 | 3 | left to right only |
+| 1500 | 16x16 | 12 | 5-7 | 5 (adds down, diagonals, right to left) |
+| 3000 | 20x20 | 20 | 8-10 | all 8 (adds up and up-diagonals) |
+
+The reported Elo rates the finished grid: its size, filler letters, word
+count, average word length, and how many words run backward or diagonally.
 
 ## Quick Start
 
