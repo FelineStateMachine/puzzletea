@@ -189,7 +189,8 @@ func normalizePlacements(placements []WordPlacement) []WordPlacement {
 		Orientation Orientation
 	}
 
-	merged := make(map[placementKey]WordPlacement, len(placements))
+	index := make(map[placementKey]int, len(placements))
+	normalized := make([]WordPlacement, 0, len(placements))
 	for _, placement := range placements {
 		placement.Start.X -= minX
 		placement.Start.Y -= minY
@@ -198,17 +199,11 @@ func normalizePlacements(placements []WordPlacement) []WordPlacement {
 			Start:       placement.Start,
 			Orientation: placement.Orientation,
 		}
-		existing, ok := merged[key]
-		if ok {
-			existing.Found = existing.Found || placement.Found
-			merged[key] = existing
+		if i, ok := index[key]; ok {
+			normalized[i].Found = normalized[i].Found || placement.Found
 			continue
 		}
-		merged[key] = placement
-	}
-
-	normalized := make([]WordPlacement, 0, len(merged))
-	for _, placement := range merged {
+		index[key] = len(normalized)
 		normalized = append(normalized, placement)
 	}
 
@@ -219,7 +214,13 @@ func normalizePlacements(placements []WordPlacement) []WordPlacement {
 		if normalized[i].Start.Y != normalized[j].Start.Y {
 			return normalized[i].Start.Y < normalized[j].Start.Y
 		}
-		return normalized[i].Start.X < normalized[j].Start.X
+		if normalized[i].Start.X != normalized[j].Start.X {
+			return normalized[i].Start.X < normalized[j].Start.X
+		}
+		if normalized[i].Orientation != normalized[j].Orientation {
+			return normalized[i].Orientation < normalized[j].Orientation
+		}
+		return normalized[i].Text < normalized[j].Text
 	})
 
 	return normalized
