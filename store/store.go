@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS games (
     target_difficulty_elo INTEGER,
     actual_difficulty_elo INTEGER,
     difficulty_confidence TEXT,
+    active_play_ms INTEGER NOT NULL DEFAULT 0,
     created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at  DATETIME
@@ -75,7 +76,7 @@ type Store struct {
 const gameSelectColumns = `id, name, game_id, game_type, variant_id, variant, mode_id, mode, initial_state, save_state,
         status, run_kind, run_date, week_year, week_number, week_index, seed_text,
         target_difficulty_elo, actual_difficulty_elo, difficulty_confidence,
-        created_at, updated_at, completed_at`
+        active_play_ms, created_at, updated_at, completed_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -92,12 +93,13 @@ func scanGameRecord(scanner rowScanner) (GameRecord, error) {
 	var actualDifficultyElo sql.NullInt64
 	var difficultyConfidence sql.NullString
 	var completedAt sql.NullTime
+	var activePlayMS int64
 	if err := scanner.Scan(
 		&g.ID, &g.Name, &g.GameID, &g.GameType, &g.VariantID, &g.Variant, &g.ModeID, &g.Mode,
 		&g.InitialState, &g.SaveState, &g.Status,
 		&g.RunKind, &runDate, &weekYear, &weekNumber, &weekIndex, &seedText,
 		&targetDifficultyElo, &actualDifficultyElo, &difficultyConfidence,
-		&g.CreatedAt, &g.UpdatedAt, &completedAt,
+		&activePlayMS, &g.CreatedAt, &g.UpdatedAt, &completedAt,
 	); err != nil {
 		return GameRecord{}, err
 	}
@@ -131,6 +133,7 @@ func scanGameRecord(scanner rowScanner) (GameRecord, error) {
 	if completedAt.Valid {
 		g.CompletedAt = &completedAt.Time
 	}
+	g.ActivePlay = time.Duration(activePlayMS) * time.Millisecond
 	return g, nil
 }
 
@@ -253,6 +256,50 @@ func (s *Store) UpdateStatus(id int64, status GameStatus) error {
 		status, time.Now().UTC(), id,
 	)
 	return err
+}
+
+// AddActivePlay adds d to the game's recorded active play time.
+func (s *Store) AddActivePlay(id int64, d time.Duration) error {
+	ms := d.Milliseconds()
+	if ms <= 0 {
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE games SET active_play_ms = active_play_ms + ? WHERE id = ?`, ms, id)
+	return err
+}
+
+// TimedSolve is one completed game with a graded Elo and recorded play time.
+type TimedSolve struct {
+	GameType   string
+	Elo        int
+	ActivePlay time.Duration
+}
+
+// ListTimedSolves returns completed games that have both a graded Elo and
+// recorded active play time.
+func (s *Store) ListTimedSolves() ([]TimedSolve, error) {
+	rows, err := s.db.Query(`SELECT game_type, actual_difficulty_elo, active_play_ms
+		 FROM games
+		 WHERE status = ?
+		   AND actual_difficulty_elo IS NOT NULL
+		   AND active_play_ms > 0
+		 ORDER BY game_type, actual_difficulty_elo`, StatusCompleted)
+	if err != nil {
+		return nil, fmt.Errorf("querying timed solves: %w", err)
+	}
+	defer rows.Close()
+
+	var solves []TimedSolve
+	for rows.Next() {
+		var t TimedSolve
+		var ms int64
+		if err := rows.Scan(&t.GameType, &t.Elo, &ms); err != nil {
+			return nil, fmt.Errorf("scanning timed solve: %w", err)
+		}
+		t.ActivePlay = time.Duration(ms) * time.Millisecond
+		solves = append(solves, t)
+	}
+	return solves, rows.Err()
 }
 
 // NameExists checks whether a game with the given name already exists.

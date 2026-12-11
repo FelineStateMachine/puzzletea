@@ -31,6 +31,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	m = m.trackPlay(msg)
 	next, cmd, handled := m.handleGlobalKey(msg)
 	if handled {
 		return next, cmd

@@ -102,6 +102,7 @@ type sessionState struct {
 	spawnJobID      int64
 	spawnCancel     context.CancelFunc
 	spawn           *spawnRequest
+	clock           playClock
 }
 
 type helpState struct {
@@ -176,6 +177,7 @@ type model struct {
 	configPath string
 
 	createRandIndex func(int) int
+	now             func() time.Time
 }
 
 func newSpinner() spinner.Model {
@@ -222,6 +224,7 @@ func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string,
 			activeGameID:    activeGameID,
 			completionSaved: completionSaved,
 			returnState:     mainMenuView,
+			clock:           playClock{last: time.Now()},
 		},
 	}
 	return m.initScreen(mainMenuView)
