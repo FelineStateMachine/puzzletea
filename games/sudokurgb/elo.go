@@ -49,13 +49,14 @@ func climbTowardElo(target difficulty.Elo, provided []cell, report difficulty.Re
 	if !fillGridSeeded(&solution, rng) {
 		return provided, report
 	}
+	swaps := newSwapIndex(&solution)
 	best, bestReport := provided, report
 	current := provided
 	for range climbSteps {
 		if int(target)-int(bestReport.ActualElo) <= climbTolerance {
 			break
 		}
-		next := redig(current, min(len(current), providedCountForElo(target)), &solution, rng)
+		next := redig(current, min(len(current), providedCountForElo(target)), &solution, swaps, rng)
 		nextReport := scoreSudokuRGBElo(target, next)
 		if eloGap(nextReport, target) > eloGap(report, target)+climbSlack {
 			continue
@@ -72,15 +73,18 @@ func eloGap(report difficulty.Report, target difficulty.Elo) int {
 	return abs(int(report.ActualElo) - int(target))
 }
 
-func redig(provided []cell, floor int, solution *grid, rng *rand.Rand) []cell {
+func redig(provided []cell, floor int, solution *grid, swaps swapIndex, rng *rand.Rand) []cell {
 	g := newGrid(provided)
 	for range 1 + rng.IntN(3) {
 		c := provided[rng.IntN(len(provided))]
 		g[c.y][c.x].v = 0
 	}
-	for countSolutions(&g, 2) != 1 {
+	for unique := isUnique(&g, swaps); !unique; {
 		x, y := rng.IntN(gridSize), rng.IntN(gridSize)
-		g[y][x].v = solution[y][x].v
+		if g[y][x].v == 0 {
+			g[y][x].v = solution[y][x].v
+			unique = isUnique(&g, swaps)
+		}
 	}
 	positions := make([]pos, 0, cellCount)
 	var empties emptyCounts
@@ -96,8 +100,18 @@ func redig(provided []cell, floor int, solution *grid, rng *rand.Rand) []cell {
 		}
 	}
 	rng.Shuffle(len(positions), func(i, j int) { positions[i], positions[j] = positions[j], positions[i] })
-	digClues(&g, positions, &empties, filled, floor, rng)
+	digClues(&g, swaps, positions, &empties, filled, floor, rng)
 	return collectFilledCells(&g)
+}
+
+func isUnique(g *grid, swaps swapIndex) bool {
+	clues := clueSet(g)
+	for _, swap := range swaps {
+		if swap.and(clues) == (cellSet{}) {
+			return false
+		}
+	}
+	return countSolutions(g, 2) == 1
 }
 
 const (

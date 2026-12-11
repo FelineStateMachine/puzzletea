@@ -173,6 +173,63 @@ var cellRowColBox = func() (rcb [cellCount][3]uint8) {
 	return rcb
 }()
 
+type cellSet [2]uint64
+
+func (s *cellSet) add(c int)            { s[c>>6] |= 1 << (c & 63) }
+func (s *cellSet) remove(c int)         { s[c>>6] &^= 1 << (c & 63) }
+func (s cellSet) and(o cellSet) cellSet { return cellSet{s[0] & o[0], s[1] & o[1]} }
+
+func clueSet(g *grid) cellSet {
+	var clues cellSet
+	for y := range gridSize {
+		for x := range gridSize {
+			if g[y][x].v != 0 {
+				clues.add(y*gridSize + x)
+			}
+		}
+	}
+	return clues
+}
+
+type swapIndex []cellSet
+
+func newSwapIndex(solution *grid) swapIndex {
+	var swaps swapIndex
+	for y1 := range gridSize {
+		for y2 := y1 + 1; y2 < gridSize; y2++ {
+			for x1 := range gridSize {
+				for x2 := x1 + 1; x2 < gridSize; x2++ {
+					if y1/3 != y2/3 && x1/3 != x2/3 {
+						continue
+					}
+					a, b := solution[y1][x1].v, solution[y1][x2].v
+					if a == b || solution[y2][x1].v != b || solution[y2][x2].v != a {
+						continue
+					}
+					var swap cellSet
+					swap.add(y1*gridSize + x1)
+					swap.add(y1*gridSize + x2)
+					swap.add(y2*gridSize + x1)
+					swap.add(y2*gridSize + x2)
+					swaps = append(swaps, swap)
+				}
+			}
+		}
+	}
+	return swaps
+}
+
+func (swaps swapIndex) freeWithout(c int, clues cellSet) bool {
+	var want cellSet
+	want.add(c)
+	for _, swap := range swaps {
+		if swap.and(clues) == want {
+			return true
+		}
+	}
+	return false
+}
+
 type searcher struct {
 	state quotaState
 	empty [cellCount]uint8
@@ -311,8 +368,9 @@ func pickRemovalCandidateIndex(empties *emptyCounts, positions []pos, rng *rand.
 	return bestIndex
 }
 
-func digClues(g *grid, positions []pos, empties *emptyCounts, filled, providedCount int, rng *rand.Rand) {
+func digClues(g *grid, swaps swapIndex, positions []pos, empties *emptyCounts, filled, providedCount int, rng *rand.Rand) {
 	search, _ := newSearcher(g)
+	clues := clueSet(g)
 	for len(positions) > 0 && filled > providedCount {
 		idx := pickRemovalCandidateIndex(empties, positions, rng)
 		p := positions[idx]
@@ -320,9 +378,10 @@ func digClues(g *grid, positions []pos, empties *emptyCounts, filled, providedCo
 		positions = positions[:len(positions)-1]
 
 		saved := g[p.y][p.x].v
-		if search.removalBreaksUniqueness(p, saved) {
+		if swaps.freeWithout(p.y*gridSize+p.x, clues) || search.removalBreaksUniqueness(p, saved) {
 			continue
 		}
+		clues.remove(p.y*gridSize + p.x)
 		g[p.y][p.x].v = 0
 		search.give(uint8(p.y*gridSize+p.x), saved)
 		search.addEmpty(p.x, p.y)
@@ -363,7 +422,7 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 			positions[i], positions[j] = positions[j], positions[i]
 		})
 
-		digClues(&g, positions, &emptyCounts{}, gridSize*gridSize, providedCount, rng)
+		digClues(&g, newSwapIndex(&g), positions, &emptyCounts{}, gridSize*gridSize, providedCount, rng)
 
 		cells := collectFilledCells(&g)
 		if len(cells) == providedCount {

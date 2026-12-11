@@ -58,6 +58,41 @@ func sameSearchState(a, b *searcher) bool {
 	return inA == inB
 }
 
+func TestSwapIndexFindsAlternateSolutions(t *testing.T) {
+	total := 0
+	for i := range 16 {
+		solution := newGrid(nil)
+		if !fillGridSeeded(&solution, rand.New(rand.NewPCG(uint64(i), 5))) {
+			t.Fatalf("grid %d: fill failed", i)
+		}
+		for _, swap := range newSwapIndex(&solution) {
+			var cells []int
+			for c := range cellCount {
+				var only cellSet
+				only.add(c)
+				if swap.and(only) == only {
+					cells = append(cells, c)
+				}
+			}
+			if len(cells) != 4 {
+				t.Fatalf("grid %d: swap covers %d cells, want 4", i, len(cells))
+			}
+			sum := solution[cells[0]/gridSize][cells[0]%gridSize].v + solution[cells[1]/gridSize][cells[1]%gridSize].v
+			alt := solution
+			for _, c := range cells {
+				alt[c/gridSize][c%gridSize].v = sum - solution[c/gridSize][c%gridSize].v
+			}
+			if alt == solution || !isSolvedWith(alt, analyzeGrid(alt)) {
+				t.Fatalf("grid %d: swap %v does not give another solution", i, cells)
+			}
+			total++
+		}
+	}
+	if total == 0 {
+		t.Fatal("no swaps found")
+	}
+}
+
 func TestCountSolutionsCapsAtLimit(t *testing.T) {
 	var g grid
 	for _, limit := range []int{1, 2, 5} {
