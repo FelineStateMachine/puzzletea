@@ -8,6 +8,8 @@ import (
 
 var errNodeLimit = errors.New("solver node limit exceeded")
 
+var errAltFound = errors.New("alternate solution found")
+
 type SolveStats struct {
 	Nodes    int
 	Branches int
@@ -81,7 +83,10 @@ func solvePuzzle(
 			root[i] = islandCell
 		}
 	}
-	err := s.dfs(0)
+	err := s.dfs(0, -1)
+	if errors.Is(err, errAltFound) {
+		err = nil
+	}
 	return s.solutionCount, s.solutions, s.stats, err
 }
 
@@ -113,6 +118,7 @@ type flatSolver struct {
 	reach         []int
 	reachGen      int
 	exitMark      []int
+	regionSeen    []int
 	adjComps      [4]int
 
 	compStart []int
@@ -120,23 +126,25 @@ type flatSolver struct {
 
 	toSea    []int
 	toIsland []int
+	dirty    []int
 }
 
 func newFlatSolver(p Puzzle) *flatSolver {
 	w, h := p.Width, p.Height
 	n := w * h
 	s := &flatSolver{
-		w:        w,
-		h:        h,
-		n:        n,
-		clue:     make([]int, n),
-		nbr:      make([][4]int, n),
-		comp:     make([]int, n),
-		queue:    make([]int, 0, n),
-		dist:     make([]int, n),
-		mark:     make([]int, n),
-		reach:    make([]int, n),
-		exitMark: make([]int, n),
+		w:          w,
+		h:          h,
+		n:          n,
+		clue:       make([]int, n),
+		nbr:        make([][4]int, n),
+		comp:       make([]int, n),
+		queue:      make([]int, 0, n),
+		dist:       make([]int, n),
+		mark:       make([]int, n),
+		reach:      make([]int, n),
+		exitMark:   make([]int, n),
+		regionSeen: make([]int, n),
 	}
 	for y := range h {
 		for x := range w {
@@ -180,7 +188,7 @@ func (s *flatSolver) stopErr() error {
 	return nil
 }
 
-func (s *flatSolver) dfs(depth int) error {
+func (s *flatSolver) dfs(depth, changed int) error {
 	if err := s.stopErr(); err != nil {
 		return err
 	}
@@ -188,7 +196,7 @@ func (s *flatSolver) dfs(depth int) error {
 	s.stats.MaxDepth = max(s.stats.MaxDepth, depth)
 
 	g := s.levels[depth]
-	if !s.propagate(g) {
+	if !s.propagate(g, changed) {
 		return nil
 	}
 
@@ -197,6 +205,9 @@ func (s *flatSolver) dfs(depth int) error {
 		if s.isComplete(g) {
 			s.solutionCount++
 			s.solutions = append(s.solutions, append([]cellState(nil), g...))
+			if s.prefer != nil && !equalCells(g, s.prefer) {
+				return errAltFound
+			}
 		}
 		return nil
 	}
@@ -213,7 +224,7 @@ func (s *flatSolver) dfs(depth int) error {
 	for _, v := range [2]cellState{first, second} {
 		copy(next, g)
 		next[cell] = v
-		if err := s.dfs(depth + 1); err != nil {
+		if err := s.dfs(depth+1, cell); err != nil {
 			return err
 		}
 		if s.solutionCount >= s.limit {
@@ -272,23 +283,28 @@ func (s *flatSolver) cellsOf(c int) []int {
 	return s.compCells[s.compStart[c]:s.compStart[c+1]]
 }
 
-func (s *flatSolver) propagate(g []cellState) bool {
+func (s *flatSolver) propagate(g []cellState, changed int) bool {
 	seaTarget := s.n - s.totalIsland
 	if seaTarget <= 0 {
 		return false
 	}
+	var dirty []int
+	if changed >= 0 {
+		s.dirty = append(s.dirty[:0], changed)
+		dirty = s.dirty
+	}
+	islandCount, seaCount := 0, 0
+	for _, v := range g {
+		switch v {
+		case islandCell:
+			islandCount++
+		case seaCell:
+			seaCount++
+		}
+	}
 	for {
 		if !s.computeIslands(g) {
 			return false
-		}
-		islandCount, seaCount := 0, 0
-		for _, v := range g {
-			switch v {
-			case islandCell:
-				islandCount++
-			case seaCell:
-				seaCount++
-			}
 		}
 		if islandCount > s.totalIsland || seaCount > seaTarget {
 			return false
@@ -296,66 +312,97 @@ func (s *flatSolver) propagate(g []cellState) bool {
 
 		s.toSea = s.toSea[:0]
 		s.toIsland = s.toIsland[:0]
-		s.markJoinConflicts(g)
+		s.markJoinConflicts(g, dirty)
 		if !s.markUnreachable(g) ||
-			!s.extendTrappedSea(g, seaCount, seaTarget) ||
-			!s.fillPoolCorners(g) ||
+			!s.extendTrappedSea(g, dirty, seaCount, seaTarget) ||
+			!s.fillPoolCorners(g, dirty) ||
 			!s.extendSingleExitIslands(g) {
 			return false
 		}
 		if len(s.toSea) == 0 && len(s.toIsland) == 0 {
 			return true
 		}
+		s.dirty = s.dirty[:0]
 		for _, i := range s.toSea {
+			if g[i] == unknownCell {
+				seaCount++
+			}
 			g[i] = seaCell
+			s.dirty = append(s.dirty, i)
 		}
 		for _, i := range s.toIsland {
-			if g[i] == seaCell {
+			switch g[i] {
+			case seaCell:
 				return false
+			case unknownCell:
+				islandCount++
 			}
 			g[i] = islandCell
+			s.dirty = append(s.dirty, i)
+		}
+		dirty = s.dirty
+	}
+}
+
+func (s *flatSolver) markJoinConflicts(g []cellState, near []int) {
+	if near == nil {
+		for i, v := range g {
+			if v == unknownCell {
+				s.joinConflict(g, i)
+			}
+		}
+		return
+	}
+	mark := s.nextMark()
+	for _, d := range near {
+		if g[d] != islandCell || s.mark[s.compCells[s.compStart[s.comp[d]]]] == mark {
+			continue
+		}
+		for _, i := range s.cellsOf(s.comp[d]) {
+			s.mark[i] = mark
+			for _, q := range s.nbr[i] {
+				if q >= 0 && g[q] == unknownCell && s.mark[q] != mark {
+					s.mark[q] = mark
+					s.joinConflict(g, q)
+				}
+			}
 		}
 	}
 }
 
-func (s *flatSolver) markJoinConflicts(g []cellState) {
-	for i, v := range g {
-		if v != unknownCell {
+func (s *flatSolver) joinConflict(g []cellState, i int) {
+	n := 0
+	for _, q := range s.nbr[i] {
+		if q < 0 || g[q] != islandCell {
 			continue
 		}
-		n := 0
-		for _, q := range s.nbr[i] {
-			if q < 0 || g[q] != islandCell {
-				continue
-			}
-			c := s.comp[q]
-			dup := false
-			for k := range n {
-				if s.adjComps[k] == c {
-					dup = true
-					break
-				}
-			}
-			if !dup {
-				s.adjComps[n] = c
-				n++
-			}
-		}
-		if n == 0 {
-			continue
-		}
-		clued, clue, size := 0, 0, 1
+		c := s.comp[q]
+		dup := false
 		for k := range n {
-			c := s.adjComps[k]
-			size += s.compSize[c]
-			if s.compClueCount[c] > 0 {
-				clued++
-				clue = s.compClue[c]
+			if s.adjComps[k] == c {
+				dup = true
+				break
 			}
 		}
-		if clued > 1 || (clued == 1 && size > clue) {
-			s.toSea = append(s.toSea, i)
+		if !dup {
+			s.adjComps[n] = c
+			n++
 		}
+	}
+	if n == 0 {
+		return
+	}
+	clued, clue, size := 0, 0, 1
+	for k := range n {
+		c := s.adjComps[k]
+		size += s.compSize[c]
+		if s.compClueCount[c] > 0 {
+			clued++
+			clue = s.compClue[c]
+		}
+	}
+	if clued > 1 || (clued == 1 && size > clue) {
+		s.toSea = append(s.toSea, i)
 	}
 }
 
@@ -437,75 +484,120 @@ func (s *flatSolver) touchesOtherClue(g []cellState, cell, comp int) bool {
 	return false
 }
 
-func (s *flatSolver) extendTrappedSea(g []cellState, seaCount, seaTarget int) bool {
+func (s *flatSolver) extendTrappedSea(g []cellState, near []int, seaCount, seaTarget int) bool {
 	if seaCount == 0 {
 		return true
 	}
-
 	regionMark := s.nextMark()
-	for start := range g {
-		if g[start] != seaCell || s.mark[start] == regionMark {
-			continue
-		}
-		s.queue = append(s.queue[:0], start)
-		s.mark[start] = regionMark
-		exits, exit := 0, -1
-		exitMark := s.nextMark()
-		for head := 0; head < len(s.queue); head++ {
-			for _, q := range s.nbr[s.queue[head]] {
-				if q < 0 {
-					continue
-				}
-				switch g[q] {
-				case seaCell:
-					if s.mark[q] != regionMark {
-						s.mark[q] = regionMark
-						s.queue = append(s.queue, q)
-					}
-				case unknownCell:
-					if s.exitMark[q] != exitMark {
-						s.exitMark[q] = exitMark
-						exits++
-						exit = q
-					}
-				}
+	if near == nil {
+		for start := range g {
+			if !s.checkSeaRegion(g, start, regionMark, seaCount, seaTarget) {
+				return false
 			}
 		}
-		if len(s.queue) == seaCount && seaCount == seaTarget {
-			continue
-		}
-		switch exits {
-		case 0:
+		return true
+	}
+	for _, c := range near {
+		if !s.checkSeaRegion(g, c, regionMark, seaCount, seaTarget) {
 			return false
-		case 1:
-			s.toSea = append(s.toSea, exit)
+		}
+		for _, q := range s.nbr[c] {
+			if !s.checkSeaRegion(g, q, regionMark, seaCount, seaTarget) {
+				return false
+			}
 		}
 	}
 	return true
 }
 
-func (s *flatSolver) fillPoolCorners(g []cellState) bool {
-	for y := 0; y+1 < s.h; y++ {
-		for x := 0; x+1 < s.w; x++ {
-			i := y*s.w + x
-			block := [4]int{i, i + 1, i + s.w, i + s.w + 1}
-			sea, unknown, unknownCount := 0, -1, 0
-			for _, c := range block {
-				switch g[c] {
-				case seaCell:
-					sea++
-				case unknownCell:
-					unknownCount++
-					unknown = c
+func (s *flatSolver) checkSeaRegion(g []cellState, start, regionMark, seaCount, seaTarget int) bool {
+	if start < 0 || g[start] != seaCell || s.regionSeen[start] == regionMark {
+		return true
+	}
+	exits, exit := s.seaRegionExits(g, start)
+	for _, c := range s.queue {
+		s.regionSeen[c] = regionMark
+	}
+	if exits > 1 || (len(s.queue) == seaCount && seaCount == seaTarget) {
+		return true
+	}
+	if exits == 0 {
+		return false
+	}
+	s.toSea = append(s.toSea, exit)
+	return true
+}
+
+func (s *flatSolver) seaRegionExits(g []cellState, start int) (int, int) {
+	visit := s.nextMark()
+	s.mark[start] = visit
+	s.queue = append(s.queue[:0], start)
+	exits, exit := 0, -1
+	for head := 0; head < len(s.queue); head++ {
+		for _, q := range s.nbr[s.queue[head]] {
+			if q < 0 {
+				continue
+			}
+			switch g[q] {
+			case seaCell:
+				if s.mark[q] != visit {
+					s.mark[q] = visit
+					s.queue = append(s.queue, q)
+				}
+			case unknownCell:
+				if s.exitMark[q] != visit {
+					if exits == 1 {
+						return 2, exit
+					}
+					s.exitMark[q] = visit
+					exits, exit = 1, q
 				}
 			}
-			if sea == 4 {
-				return false
-			}
-			if sea == 3 && unknownCount == 1 {
-				s.toIsland = append(s.toIsland, unknown)
+		}
+	}
+	return exits, exit
+}
+
+func (s *flatSolver) fillPoolCorners(g []cellState, near []int) bool {
+	if near == nil {
+		for y := 0; y+1 < s.h; y++ {
+			for x := 0; x+1 < s.w; x++ {
+				if !s.poolBlock(g, y*s.w+x) {
+					return false
+				}
 			}
 		}
+		return true
+	}
+	for _, c := range near {
+		cx, cy := c%s.w, c/s.w
+		for y := max(cy-1, 0); y <= min(cy, s.h-2); y++ {
+			for x := max(cx-1, 0); x <= min(cx, s.w-2); x++ {
+				if !s.poolBlock(g, y*s.w+x) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func (s *flatSolver) poolBlock(g []cellState, i int) bool {
+	sea, unknown, unknownCount := 0, -1, 0
+	for _, c := range [4]int{i, i + 1, i + s.w, i + s.w + 1} {
+		switch g[c] {
+		case seaCell:
+			sea++
+		case unknownCell:
+			unknownCount++
+			unknown = c
+		}
+	}
+	if sea == 4 {
+		return false
+	}
+	if sea == 3 && unknownCount == 1 {
+		s.toIsland = append(s.toIsland, unknown)
 	}
 	return true
 }

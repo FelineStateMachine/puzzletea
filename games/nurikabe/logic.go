@@ -96,15 +96,15 @@ func (s *flatSolver) logicStep(g []cellState) (technique, int, bool) {
 		case techComplete:
 			s.surroundComplete(g)
 		case techSeparate:
-			s.markJoinConflicts(g)
+			s.markJoinConflicts(g, nil)
 		case techUnreachable:
 			ok = s.markUnreachable(g)
 		case techPool:
-			ok = s.fillPoolCorners(g)
+			ok = s.fillPoolCorners(g, nil)
 		case techIslandExit:
 			ok = s.extendSingleExitIslands(g)
 		case techSeaExit:
-			ok = s.extendTrappedSea(g, seaCount, seaTarget)
+			ok = s.extendTrappedSea(g, nil, seaCount, seaTarget)
 		case techCorner:
 			s.markSharedCorners(g)
 		case techSeaCut:
@@ -159,7 +159,7 @@ func (s *flatSolver) findContradiction(g, trial []cellState) (int, cellState) {
 		for _, guess := range [2]cellState{islandCell, seaCell} {
 			copy(trial, g)
 			trial[i] = guess
-			if !s.propagate(trial) || (!slices.Contains(trial, unknownCell) && !s.isComplete(trial)) {
+			if !s.propagate(trial, -1) || (!slices.Contains(trial, unknownCell) && !s.isComplete(trial)) {
 				if guess == islandCell {
 					return i, seaCell
 				}

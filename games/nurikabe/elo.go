@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"strconv"
+	"sync"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -21,12 +22,21 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
+	reports := make([]difficulty.Report, len(puzzles))
+	var wg sync.WaitGroup
+	for i, puzzle := range puzzles {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			reports[i] = scoreNurikabeElo(ctx, elo, puzzle)
+		}()
+	}
+	wg.Wait()
 	var best Puzzle
 	var bestReport difficulty.Report
-	for i, puzzle := range puzzles {
-		report := scoreNurikabeElo(ctx, elo, puzzle)
+	for i, report := range reports {
 		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
-			best, bestReport = puzzle, report
+			best, bestReport = puzzles[i], report
 		}
 	}
 

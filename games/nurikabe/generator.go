@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -117,41 +118,7 @@ func generateUniquePuzzles(ctx context.Context, mode NurikabeMode, rng *rand.Ran
 
 	candidates := buildRankedCandidates(timeboxedCtx, mode, clueTarget, budget.attempts, workers, masterA, masterB)
 
-	var found []Puzzle
-	batchSize := max(workers, want)
-	for start := 0; start < len(candidates) && len(found) < want; start += batchSize {
-		if timeboxedCtx.Err() != nil {
-			break
-		}
-		batch := candidates[start:min(start+batchSize, len(candidates))]
-		results := make([]Puzzle, len(batch))
-		unique := make([]bool, len(batch))
-		var next atomic.Int64
-		var wg sync.WaitGroup
-		for range min(workers, len(batch)) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for {
-					i := int(next.Add(1) - 1)
-					if i >= len(batch) {
-						return
-					}
-					c := batch[i]
-					seedA, seedB := deriveAttemptSeeds(masterB, masterA, c.attemptID)
-					repairRNG := rand.New(rand.NewPCG(seedA, seedB))
-					p, ok, err := makeUnique(timeboxedCtx, c.puzzle, c.solution, budget.uniquenessNodes, maxClueRepairs, repairRNG)
-					results[i], unique[i] = p, ok && err == nil
-				}
-			}()
-		}
-		wg.Wait()
-		for i := range batch {
-			if unique[i] && len(found) < want {
-				found = append(found, results[i])
-			}
-		}
-	}
+	found := repairInRankOrder(timeboxedCtx, candidates, want, workers, budget.uniquenessNodes, masterA, masterB)
 	if len(found) > 0 {
 		return found, nil
 	}
@@ -163,6 +130,57 @@ func generateUniquePuzzles(ctx context.Context, mode NurikabeMode, rng *rand.Ran
 		return nil, fmt.Errorf("nurikabe generation timed out: %w", err)
 	}
 	return nil, fmt.Errorf("unable to generate unique %dx%d nurikabe puzzle within constraints", mode.Width, mode.Height)
+}
+
+func repairInRankOrder(
+	ctx context.Context,
+	candidates []candidateResult,
+	want, workers, nodeLimit int,
+	masterA, masterB uint64,
+) []Puzzle {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	results := make([]Puzzle, len(candidates))
+	state := make([]int8, len(candidates))
+	var mu sync.Mutex
+	var found []Puzzle
+	scanned := 0
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(workers, len(candidates)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= len(candidates) || ctx.Err() != nil {
+					return
+				}
+				c := candidates[i]
+				seedA, seedB := deriveAttemptSeeds(masterB, masterA, c.attemptID)
+				p, ok, err := makeUnique(ctx, c.puzzle, c.solution, nodeLimit, maxClueRepairs, rand.New(rand.NewPCG(seedA, seedB)))
+
+				mu.Lock()
+				results[i], state[i] = p, -1
+				if ok && err == nil {
+					state[i] = 1
+				}
+				for scanned < len(candidates) && state[scanned] != 0 && len(found) < want {
+					if state[scanned] == 1 {
+						found = append(found, results[scanned])
+					}
+					scanned++
+				}
+				if len(found) >= want {
+					cancel()
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return found
 }
 
 func buildRankedCandidates(
@@ -356,7 +374,7 @@ func (s *candidateState) carve(p point) bool {
 	case 1:
 		s.setComponent(oldLabel, oldSize-1)
 	default:
-		s.relabelSplit(oldLabel, neighbors)
+		s.relabelSplit(oldLabel, oldSize, neighbors)
 	}
 
 	for _, d := range dirs {
@@ -397,7 +415,7 @@ func (s *candidateState) landNeighborsWithLabel(p point, label int) []point {
 	return neighbors
 }
 
-func (s *candidateState) relabelSplit(oldLabel int, seeds []point) {
+func (s *candidateState) relabelSplit(oldLabel, oldSize int, seeds []point) {
 	if s.visited == nil {
 		s.visited = make([][]int, s.height)
 		for y := range s.height {
@@ -422,6 +440,10 @@ func (s *candidateState) relabelSplit(oldLabel int, seeds []point) {
 
 		cells := append(s.cells[:0], seed)
 		visited[seed.y][seed.x] = gen
+		pending := 0
+		if componentIndex == 0 {
+			pending = len(seeds) - 1
+		}
 		for head := 0; head < len(cells); head++ {
 			cell := cells[head]
 			for _, d := range dirs {
@@ -431,6 +453,14 @@ func (s *candidateState) relabelSplit(oldLabel int, seeds []point) {
 				}
 				visited[n.y][n.x] = gen
 				cells = append(cells, n)
+				if pending > 0 && slices.Contains(seeds, n) {
+					pending--
+					if pending == 0 {
+						s.cells = cells
+						s.setComponent(oldLabel, oldSize-1)
+						return
+					}
+				}
 			}
 		}
 		s.cells = cells
