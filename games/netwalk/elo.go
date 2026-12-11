@@ -19,30 +19,35 @@ func (band eloBand) generateElo(_ context.Context, seed string, elo difficulty.E
 	var bestPuzzle Puzzle
 	var bestReport difficulty.Report
 	haveBest := false
-	var lastErr error
-	for candidate := range difficulty.CandidateCount(elo) {
+	for candidate := range candidatesPerRequest * difficulty.CandidateCount(elo) {
 		candidateMode := mode
 		candidateMode.FillRatio += candidateFillOffset(candidate)
-		puzzle, err := GenerateSeededWithDensity(candidateMode.Size, candidateMode.FillRatio, candidateMode.Profile, difficulty.EloRNG("netwalk", difficulty.CandidateSeed(seed, candidate), elo))
-		if err != nil {
-			lastErr = err
+		rng := difficulty.EloRNG("netwalk", difficulty.CandidateSeed(seed, candidate), elo)
+		puzzle := buildTreePuzzle(candidateMode.Size, targetActiveFromFillRatio(candidateMode.Size, candidateMode.FillRatio), candidateMode.Profile, rng)
+		scramblePuzzle(&puzzle, rng)
+		if analyzePuzzle(puzzle).solved {
 			continue
 		}
 		report := netwalkDifficultyReport(elo, candidateMode, puzzle)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestMode = candidateMode
-			bestPuzzle = puzzle
-			bestReport = report
-			haveBest = true
+		if !difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+			continue
+		}
+		if report.Metrics["unresolved_tiles"] > 0 && countSolutions(puzzle, 2) != 1 {
+			continue
+		}
+		bestMode = candidateMode
+		bestPuzzle = puzzle
+		bestReport = report
+		haveBest = true
+		if report.ActualElo == elo {
+			break
 		}
 	}
 	if !haveBest {
-		if lastErr == nil {
-			lastErr = errors.New("unable to generate Elo netwalk")
-		}
-		return nil, difficulty.Report{}, lastErr
+		return nil, difficulty.Report{}, errors.New("unable to generate Elo netwalk")
 	}
 
+	bestReport.Metrics["solution_count"] = 1
 	gamer, err := New(bestMode, bestPuzzle)
 	if err != nil {
 		return nil, difficulty.Report{}, err
@@ -51,6 +56,7 @@ func (band eloBand) generateElo(_ context.Context, seed string, elo difficulty.E
 }
 
 func candidateFillOffset(candidate int) float64 {
+	candidate %= fillOffsetCycle
 	step := float64((candidate+1)/2) * candidateFillStep
 	if candidate%2 == 1 {
 		return -step
@@ -58,7 +64,11 @@ func candidateFillOffset(candidate int) float64 {
 	return step
 }
 
-const candidateFillStep = 0.03
+const (
+	candidatesPerRequest = 3
+	fillOffsetCycle      = 5
+	candidateFillStep    = 0.03
+)
 
 func (band eloBand) modeForElo(elo difficulty.Elo) NetwalkMode {
 	n := float64(len(eloBands))
@@ -92,7 +102,6 @@ func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metric
 		"free_orientations": float64(deduction.initialChoices - state.nonEmpty),
 		"deduction_passes":  float64(deduction.passes),
 		"unresolved_tiles":  float64(deduction.unresolved),
-		"solution_count":    float64(countSolutions(puzzle, 2)),
 	}
 
 	for y := range puzzle.Size {

@@ -71,11 +71,11 @@ type eloBand struct {
 }
 
 var eloBands = []eloBand{
-	{Size: 5, MinFill: 0.12, MaxFill: 0.54, Profile: miniProfile},
-	{Size: 7, MinFill: 0.35, MaxFill: 0.67, Profile: easyProfile},
-	{Size: 9, MinFill: 0.45, MaxFill: 0.73, Profile: mediumProfile},
-	{Size: 11, MinFill: 0.47, MaxFill: 0.74, Profile: hardProfile},
-	{Size: 13, MinFill: 0.61, MaxFill: 0.90, Profile: expertProfile},
+	{Size: 5, MinFill: 0.12, MaxFill: 0.60, Profile: miniProfile},
+	{Size: 7, MinFill: 0.33, MaxFill: 0.76, Profile: easyProfile},
+	{Size: 9, MinFill: 0.49, MaxFill: 0.78, Profile: mediumProfile},
+	{Size: 11, MinFill: 0.50, MaxFill: 0.78, Profile: hardProfile},
+	{Size: 13, MinFill: 0.50, MaxFill: 0.86, Profile: expertProfile},
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{
