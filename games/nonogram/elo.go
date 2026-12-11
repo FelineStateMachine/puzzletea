@@ -22,16 +22,21 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 	var bestHints Hints
 	var bestReport difficulty.Report
 	haveBest := false
+	density, step := mode.Density, nonogramDensityStep
 	for candidate := range difficulty.CandidateCount(elo) {
 		if err := ctx.Err(); err != nil {
 			return nil, difficulty.Report{}, err
 		}
 		candidateSeed := nonogramCandidateSeed(seed, candidate)
-		hints, grade := generateLineSolvableContext(ctx, mode, nonogramEloRNG(candidateSeed, elo))
+		candidateMode := mode
+		candidateMode.Density = density
+		hints, grade := generateLineSolvableContext(ctx, candidateMode, nonogramEloRNG(candidateSeed, elo))
 		if len(hints.rows) == 0 || len(hints.cols) == 0 {
 			continue
 		}
-		report := nonogramDifficultyReport(ctx, elo, mode, hints, grade)
+		report := nonogramDifficultyReport(ctx, elo, candidateMode, hints, grade)
+		density = steerDensity(density, step, report.ActualElo, elo)
+		step *= nonogramStepDecay
 		if haveBest && grade.Solved != (bestReport.Confidence == difficulty.ConfidenceHigh) {
 			if grade.Solved {
 				bestHints, bestReport = hints, report
@@ -59,14 +64,31 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 }
 
 func nonogramModeForElo(base NonogramMode, elo difficulty.Elo) NonogramMode {
-	score := difficulty.Score01(elo)
-
-	density := 0.66 - score*0.26
-
+	n := float64(len(eloBands))
+	pos := difficulty.Score01(elo)*n - float64(difficulty.Band(elo, len(eloBands)))
 	mode := base
-	mode.Density = density
+	mode.Density = nonogramEasyDensity - math.Min(1, math.Max(0, pos))*nonogramDensitySpan
 	return mode
 }
+
+func steerDensity(density, step float64, actual, target difficulty.Elo) float64 {
+	switch {
+	case actual < target:
+		density -= step
+	case actual > target:
+		density += step
+	}
+	return math.Min(nonogramMaxDensity, math.Max(nonogramMinDensity, density))
+}
+
+const (
+	nonogramEasyDensity = 0.70
+	nonogramDensitySpan = 0.25
+	nonogramDensityStep = 0.08
+	nonogramStepDecay   = 0.7
+	nonogramMinDensity  = 0.30
+	nonogramMaxDensity  = 0.85
+)
 
 func nonogramEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
 	sum := sha256.Sum256([]byte("nonogram\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
@@ -93,7 +115,13 @@ func nonogramDifficultyReport(ctx context.Context, target difficulty.Elo, mode N
 	}
 	metrics["line_solvable"] = solved
 	metrics["line_rounds"] = float64(grade.Rounds)
-	metrics["solution_count"] = float64(nonogramSolutionCount(ctx, mode, hints, grade))
+	logic := gradeLogic(hints, mode.Width, mode.Height)
+	addLogicMetrics(metrics, logic)
+	if logic.Solved {
+		metrics["solution_count"] = 1
+	} else {
+		metrics["solution_count"] = float64(countSolutions(hints, mode.Width, mode.Height, 2, ctx))
+	}
 	return difficulty.Report{
 		TargetElo:  target,
 		ActualElo:  nonogramActualElo(metrics),
@@ -102,11 +130,26 @@ func nonogramDifficultyReport(ctx context.Context, target difficulty.Elo, mode N
 	}
 }
 
-func nonogramSolutionCount(ctx context.Context, mode NonogramMode, hints Hints, grade lineGrade) int {
+var techniqueEffort = [techCount]float64{
+	techOverlap: 1,
+	techLine:    3,
+	techProbe:   12,
+}
+
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
 	if grade.Solved {
-		return 1
+		solved = 1
 	}
-	return countSolutions(hints, mode.Width, mode.Height, 2, ctx)
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Lines[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Lines[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_rounds"] = float64(grade.Rounds)
+	metrics["logic_effort"] = effort
 }
 
 func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metrics {
@@ -151,16 +194,21 @@ func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metric
 }
 
 func nonogramActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	metricScore := 0.34*normalizeNonogramMetric(metrics["cells"], 25, 225) +
-		0.24*normalizeNonogramMetric(metrics["avg_line_possibilities"], 1, 120) +
-		0.18*normalizeNonogramMetric(metrics["max_line_possibilities"], 1, 600) +
-		0.14*(1-normalizeNonogramMetric(metrics["density"], 0.35, 0.72)) +
-		0.10*normalizeNonogramMetric(metrics["avg_runs_per_line"], 1, 5)
-	targetScore := normalizeNonogramMetric(0.66-metrics["target_density"], 0, 0.26)
-	score := 0.70*targetScore + 0.30*metricScore
-
+	score := 1.0
+	if metrics["logic_solved"] == 1 {
+		effort := normalizeNonogramMetric(math.Log(metrics["logic_effort"]), math.Log(nonogramMinEffort), math.Log(nonogramMaxEffort))
+		depth := normalizeNonogramMetric(metrics["logic_rounds"], 2, nonogramMaxRounds)
+		score = nonogramEffortWeight*effort + (1-nonogramEffortWeight)*depth
+	}
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
+
+const (
+	nonogramEffortWeight = 0.75
+	nonogramMinEffort    = 10.0
+	nonogramMaxEffort    = 180.0
+	nonogramMaxRounds    = 12.0
+)
 
 func hintSum(hint []int) int {
 	total := 0
