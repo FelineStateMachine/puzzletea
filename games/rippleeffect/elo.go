@@ -3,6 +3,7 @@ package rippleeffect
 import (
 	"context"
 	"math"
+	"math/rand/v2"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -14,7 +15,6 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 	}
 
 	rng := difficulty.EloRNG("rippleeffect", seed, elo)
-	lo, hi := min(m.MinGivenRatio, m.GivenRatio), m.GivenRatio
 	profile := m.profile.withDefaults(m.MaxCage)
 	var l layout
 	var best Puzzle
@@ -30,16 +30,13 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 			}
 			l = next
 		}
-		ratio := (lo + hi) / 2
-		puzzle := l.carve(ratio, profile, rng)
-		report := rippleEffectDifficultyReport(ctx, elo, ratio, puzzle)
+		puzzle := l.carveTowardElo(m, elo, profile, rng)
+		report := rippleEffectDifficultyReport(ctx, elo, puzzle)
 		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
 			best, bestReport = puzzle, report
 		}
-		if report.ActualElo < elo {
-			hi = ratio
-		} else {
-			lo = ratio
+		if bestReport.Confidence == difficulty.ConfidenceHigh && absElo(bestReport.ActualElo-elo) <= rippleEffectEloTolerance {
+			break
 		}
 	}
 
@@ -50,7 +47,60 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 	return gamer, bestReport, nil
 }
 
-const rippleEffectCarvesPerLayout = 2
+const (
+	rippleEffectCarvesPerLayout = 2
+	rippleEffectEloTolerance    = 15
+	rippleEffectMaxReverts      = 3
+)
+
+// carveTowardElo digs the layout from the mode's GivenRatio toward its
+// MinGivenRatio, grading the puzzle after every unique removal and keeping the
+// step closest to target. A removal that overshoots the target is undone and
+// the dig tries other cells, so one dig can settle between two coarse steps.
+func (l layout) carveTowardElo(m Mode, target difficulty.Elo, profile generationProfile, rng *rand.Rand) Puzzle {
+	ceiling := int(float64(m.Size*m.Size) * m.GivenRatio)
+	var best grid
+	bestDelta, reverts := -1, 0
+	givens := removeClues(l.geo, l.solution, min(m.MinGivenRatio, m.GivenRatio), profile, rng, func(g grid, remaining int) (bool, bool) {
+		if remaining > ceiling {
+			return true, true
+		}
+		actual := givensElo(l.geo, g)
+		if delta := absElo(actual - target); bestDelta < 0 || delta < bestDelta {
+			best, bestDelta = cloneGrid(g), delta
+		}
+		switch {
+		case actual > target+rippleEffectEloTolerance:
+			reverts++
+			return false, reverts < rippleEffectMaxReverts
+		case actual >= target-rippleEffectEloTolerance:
+			return true, false
+		}
+		return true, true
+	})
+	if bestDelta < 0 {
+		best = givens
+	}
+	return Puzzle{
+		Width:    l.geo.width,
+		Height:   l.geo.height,
+		Cages:    l.cages,
+		Givens:   best,
+		Solution: cloneGrid(l.solution),
+	}
+}
+
+// givensElo rates givens from their logic grade alone, which is all
+// rippleEffectActualElo reads.
+func givensElo(geo *geometry, givens grid) difficulty.Elo {
+	metrics := difficulty.Metrics{}
+	addLogicMetrics(metrics, gradeLogic(geo, givens))
+	return rippleEffectActualElo(metrics)
+}
+
+func absElo(e difficulty.Elo) int {
+	return int(max(e, -e))
+}
 
 func rippleEffectCandidateCount(m Mode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1].Size
@@ -58,7 +108,7 @@ func rippleEffectCandidateCount(m Mode, elo difficulty.Elo) int {
 	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(3, max(1, scale))))
 }
 
-func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, ratio float64, puzzle Puzzle) difficulty.Report {
+func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, puzzle Puzzle) difficulty.Report {
 	geo, err := buildGeometry(puzzle.Width, puzzle.Height, puzzle.Cages)
 	if err != nil {
 		return difficulty.Report{
@@ -72,7 +122,7 @@ func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, ra
 		}
 	}
 
-	metrics := rippleEffectDifficultyMetrics(puzzle, ratio)
+	metrics := rippleEffectDifficultyMetrics(puzzle)
 	grade := gradeLogic(geo, puzzle.Givens)
 	addLogicMetrics(metrics, grade)
 	confidence := difficulty.ConfidenceHigh
@@ -120,7 +170,7 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 	metrics["logic_effort"] = effort
 }
 
-func rippleEffectDifficultyMetrics(puzzle Puzzle, ratio float64) difficulty.Metrics {
+func rippleEffectDifficultyMetrics(puzzle Puzzle) difficulty.Metrics {
 	cells := puzzle.Width * puzzle.Height
 	givens := countFilledCells(puzzle.Givens)
 	cageCount := len(puzzle.Cages)
@@ -147,7 +197,6 @@ func rippleEffectDifficultyMetrics(puzzle Puzzle, ratio float64) difficulty.Metr
 		"given_count":     float64(givens),
 		"empty_count":     float64(cells - givens),
 		"given_density":   difficulty.Ratio(givens, cells),
-		"given_ratio":     ratio,
 	}
 }
 
