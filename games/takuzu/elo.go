@@ -118,6 +118,7 @@ func takuzuDifficultyMetrics(puzzle [][]rune, provided [][]bool, targetPrefilled
 // techniqueWeight places each technique on a 0..1 difficulty scale. Puzzles
 // the technique solver cannot finish score 1.
 var techniqueWeight = [techCount]float64{
+	techRelation:      0,
 	techPair:          0,
 	techSandwich:      0,
 	techBalance:       0,
@@ -130,6 +131,7 @@ var techniqueWeight = [techCount]float64{
 // load. Contradiction steps fill one cell each but take a chain of trial
 // reasoning, so they weigh most.
 var techniqueEffort = [techCount]float64{
+	techRelation:      0.02,
 	techPair:          0.02,
 	techSandwich:      0.02,
 	techBalance:       0.02,
@@ -158,23 +160,32 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 // grading Sudoku uses (Pelánek 2014). Effort carries more weight than the
 // hardest technique so one hard step does not jump a band.
 func takuzuActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	technique := 1.0
-	if metrics["logic_solved"] == 1 {
-		technique = 0
-		if hardest := int(metrics["hardest_technique"]); hardest >= 0 {
-			technique = techniqueWeight[hardest]
-		}
-	}
+	technique, effort := LogicDifficulty(metrics)
 	score := 0.25*takuzuNormalize(metrics["size"], 6, 14) +
 		0.10*(1-takuzuNormalize(metrics["clue_density"], 0.28, 0.52)) +
 		0.10*technique +
-		0.55*takuzuNormalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(takuzuMaxEffort))
+		0.55*effort
 
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
 
 // takuzuMaxEffort is the reasoning effort of the hardest 14x14 puzzles.
 const takuzuMaxEffort = 150
+
+// LogicDifficulty reads the metrics addLogicMetrics wrote and returns the
+// hardest technique's weight and the log-scaled reasoning effort, both on a
+// 0..1 scale. A puzzle the techniques cannot finish rates 1 on technique.
+func LogicDifficulty(metrics difficulty.Metrics) (technique, effort float64) {
+	technique = 1
+	if metrics["logic_solved"] == 1 {
+		technique = 0
+		if hardest := int(metrics["hardest_technique"]); hardest >= 0 {
+			technique = techniqueWeight[hardest]
+		}
+	}
+	effort = takuzuNormalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(takuzuMaxEffort))
+	return technique, effort
+}
 
 func takuzuNormalize(value, low, high float64) float64 {
 	if high <= low || value <= low {

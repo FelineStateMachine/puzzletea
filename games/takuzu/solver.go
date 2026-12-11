@@ -1,6 +1,10 @@
 package takuzu
 
-import "math/bits"
+import (
+	"math/bits"
+
+	"github.com/FelineStateMachine/puzzletea/difficulty"
+)
 
 // lineSolver counts Takuzu solutions using bitmask line patterns.
 //
@@ -308,4 +312,10 @@ func boolMask(on bool, bit uint16) uint16 {
 		return bit
 	}
 	return 0
+}
+
+// AddLogicMetrics grades g with human techniques, signs included, and adds
+// the logic_* and uses_* metrics that LogicDifficulty reads.
+func (p *PairSolver) AddLogicMetrics(g [][]rune, metrics difficulty.Metrics) {
+	addLogicMetrics(metrics, p.s.gradeLogic(grid(g)))
 }
