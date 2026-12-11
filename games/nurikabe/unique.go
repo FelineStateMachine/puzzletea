@@ -2,6 +2,7 @@ package nurikabe
 
 import (
 	"context"
+	"errors"
 	"math/rand/v2"
 )
 
@@ -27,6 +28,9 @@ func makeUnique(
 	moved := make([]bool, len(sizes))
 	for round := 0; ; round++ {
 		alt, _, err := findAlternateSolution(ctx, current, solution, nodeLimit)
+		if errors.Is(err, errNodeLimit) && gradeLogic(current).Solved {
+			return current, true, nil
+		}
 		if err != nil {
 			return Puzzle{}, false, err
 		}

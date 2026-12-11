@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
-	"errors"
 	"math"
 	"math/rand/v2"
 	"strconv"
@@ -18,54 +17,30 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := nurikabeModeForElo(n, elo)
+	puzzles, err := generateUniquePuzzles(ctx, n, nurikabeEloRNG(seed, elo), nurikabeCandidateCount(n, elo))
+	if err != nil {
+		return nil, difficulty.Report{}, err
+	}
 	var best Puzzle
 	var bestReport difficulty.Report
-	haveBest := false
-	var lastErr error
-	for candidate := range nurikabeEloCandidates {
-		puzzle, err := GenerateSeededWithContext(ctx, mode, nurikabeEloRNG(nurikabeCandidateSeed(seed, candidate), elo))
-		if err != nil {
-			lastErr = err
-			if ctx.Err() != nil {
-				break
-			}
-			continue
-		}
+	for i, puzzle := range puzzles {
 		report := scoreNurikabeElo(ctx, elo, puzzle)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			best, bestReport, haveBest = puzzle, report, true
+		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
+			best, bestReport = puzzle, report
 		}
-	}
-	if !haveBest {
-		return nil, difficulty.Report{}, lastErr
 	}
 
-	gamer, err := New(mode, best)
+	gamer, err := New(n, best)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
 	return gamer, bestReport, nil
 }
 
-const nurikabeEloCandidates = 4
-
-func nurikabeCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
-}
-
-func nurikabeModeForElo(base NurikabeMode, elo difficulty.Elo) NurikabeMode {
-	score := difficulty.Score01(elo)
-	clueDensity := 0.28 - score*0.08
-	maxIslandSize := max(1, min(base.Width*base.Height, max(base.Width, base.Height)+int(math.Round(score*5))))
-
-	mode := base
-	mode.ClueDensity = clueDensity
-	mode.MaxIslandSize = maxIslandSize
-	return mode
+func nurikabeCandidateCount(mode NurikabeMode, elo difficulty.Elo) int {
+	largest := eloBands[len(eloBands)-1]
+	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
+	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(4, max(1, scale))))
 }
 
 func nurikabeEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -78,24 +53,20 @@ func nurikabeEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
 
 func scoreNurikabeElo(ctx context.Context, target difficulty.Elo, puzzle Puzzle) difficulty.Report {
 	metrics := nurikabeDifficultyMetrics(puzzle)
-	metrics["target_clue_density"] = puzzleClueDensity(puzzle)
-
-	solutions, stats, err := CountSolutionsContext(ctx, puzzle, 2, 200000)
-	metrics["solution_count"] = float64(solutions)
-	metrics["solver_nodes"] = float64(stats.Nodes)
-	metrics["branches"] = float64(stats.Branches)
-	metrics["max_depth"] = float64(stats.MaxDepth)
+	grade := gradeLogic(puzzle)
+	addLogicMetrics(metrics, grade)
 
 	confidence := difficulty.ConfidenceHigh
-	if err != nil {
-		confidence = difficulty.ConfidenceLow
-		if errors.Is(err, errNodeLimit) ||
-			errors.Is(err, context.Canceled) ||
-			errors.Is(err, context.DeadlineExceeded) {
-			metrics["solver_limited"] = 1
+	if grade.Solved {
+		metrics["solution_count"] = 1
+	} else {
+		solutions, _, err := CountSolutionsContext(ctx, puzzle, 2, 200000)
+		metrics["solution_count"] = float64(solutions)
+		if err != nil {
+			confidence = difficulty.ConfidenceLow
+		} else if solutions != 1 {
+			confidence = difficulty.ConfidenceMedium
 		}
-	} else if solutions != 1 {
-		confidence = difficulty.ConfidenceMedium
 	}
 
 	return difficulty.Report{
@@ -104,6 +75,33 @@ func scoreNurikabeElo(ctx context.Context, target difficulty.Elo, puzzle Puzzle)
 		Confidence: confidence,
 		Metrics:    metrics,
 	}
+}
+
+var techniqueEffort = [techCount]float64{
+	techComplete:      0.05,
+	techSeparate:      0.05,
+	techUnreachable:   0.05,
+	techPool:          0.05,
+	techIslandExit:    0.05,
+	techSeaExit:       0.05,
+	techCorner:        0.3,
+	techSeaCut:        0.5,
+	techContradiction: 1,
+}
+
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
 }
 
 func nurikabeDifficultyMetrics(puzzle Puzzle) difficulty.Metrics {
@@ -148,49 +146,44 @@ func nurikabeDifficultyMetrics(puzzle Puzzle) difficulty.Metrics {
 }
 
 func nurikabeActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	cells := metrics["cells"]
-	low := nurikabeBandLow(cells)
-	maxBranches := math.Max(8, 0.4*cells)
-	guessFrac := normalizeNurikabeMetric(math.Log1p(metrics["branches"]), 0, math.Log1p(maxBranches))
-	sparseFrac := 1 - normalizeNurikabeMetric(metrics["clue_density"], 0.15, 0.20)
-	frac := 0.75*guessFrac + 0.25*sparseFrac
-
-	if metrics["solution_count"] != 1 && metrics["solver_limited"] == 0 {
-		frac *= 0.85
+	knot := nurikabeKnotAt(metrics["cells"])
+	frac := 1.0
+	if metrics["logic_solved"] == 1 {
+		effort := max(metrics["logic_effort"], knot.effortLow)
+		frac = normalizeNurikabeMetric(math.Log(effort), math.Log(knot.effortLow), math.Log(knot.effortHigh))
 	}
-	return difficulty.ClampElo(difficulty.Elo(math.Round(low + frac*nurikabeBandWidth)))
+	return difficulty.ClampElo(difficulty.Elo(math.Round(knot.low + frac*nurikabeBandWidth)))
+}
+
+type nurikabeKnot struct{ cells, low, effortLow, effortHigh float64 }
+
+var nurikabeKnots = [...]nurikabeKnot{
+	{25, 0, 1.6, 6.5},
+	{49, 600, 3.8, 12.5},
+	{81, 1200, 7.3, 17.5},
+	{121, 1800, 8.5, 21},
+	{144, 2400, 8.7, 20},
 }
 
 const nurikabeBandWidth = 600
 
-func nurikabeBandLow(cells float64) float64 {
-	knots := [...]struct{ cells, low float64 }{{25, 0}, {49, 600}, {81, 1200}, {121, 1800}, {144, 2400}}
-	if cells <= knots[0].cells {
-		return 0
+func nurikabeKnotAt(cells float64) nurikabeKnot {
+	if cells <= nurikabeKnots[0].cells {
+		return nurikabeKnots[0]
 	}
-	for i := 1; i < len(knots); i++ {
-		if cells <= knots[i].cells {
-			a, b := knots[i-1], knots[i]
-			return a.low + (cells-a.cells)/(b.cells-a.cells)*(b.low-a.low)
-		}
-	}
-	return knots[len(knots)-1].low
-}
-
-func puzzleClueDensity(puzzle Puzzle) float64 {
-	cells := puzzle.Width * puzzle.Height
-	if cells == 0 {
-		return 0
-	}
-	clues := 0
-	for y := range puzzle.Height {
-		for x := range puzzle.Width {
-			if puzzle.Clues[y][x] > 0 {
-				clues++
+	for i := 1; i < len(nurikabeKnots); i++ {
+		a, b := nurikabeKnots[i-1], nurikabeKnots[i]
+		if cells <= b.cells {
+			f := (cells - a.cells) / (b.cells - a.cells)
+			return nurikabeKnot{
+				cells:      cells,
+				low:        a.low + f*(b.low-a.low),
+				effortLow:  a.effortLow + f*(b.effortLow-a.effortLow),
+				effortHigh: a.effortHigh + f*(b.effortHigh-a.effortHigh),
 			}
 		}
 	}
-	return float64(clues) / float64(cells)
+	return nurikabeKnots[len(nurikabeKnots)-1]
 }
 
 func normalizeNurikabeMetric(value, low, high float64) float64 {
