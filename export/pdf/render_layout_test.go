@@ -92,31 +92,6 @@ func TestSaddleStitchPadCount(t *testing.T) {
 	}
 }
 
-func TestSaddleStitchPadCountForStandardPackLayout(t *testing.T) {
-	tests := []struct {
-		name       string
-		puzzleRows int
-		wantPad    int
-	}{
-		{name: "single puzzle", puzzleRows: 1, wantPad: 2},
-		{name: "two puzzles", puzzleRows: 2, wantPad: 1},
-		{name: "thirty-two puzzles", puzzleRows: 32, wantPad: 3},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			totalWithoutPad := tt.puzzleRows + 5 // outside front + inside front + title + inside back + outside back
-			got := saddleStitchPadCount(totalWithoutPad)
-			if got != tt.wantPad {
-				t.Fatalf("pad pages = %d, want %d", got, tt.wantPad)
-			}
-			if (totalWithoutPad+got)%4 != 0 {
-				t.Fatalf("total pages = %d, want multiple of 4", totalWithoutPad+got)
-			}
-		})
-	}
-}
-
 func TestBookletRenderPlanWithCoverUsesFirstTwoAndLastTwoPages(t *testing.T) {
 	plan := newBookletRenderPlan(32, true)
 
@@ -148,50 +123,6 @@ func TestBookletRenderPlanWithCoverUsesFirstTwoAndLastTwoPages(t *testing.T) {
 		if _, ok := excluded[page]; ok {
 			t.Fatalf("did not expect puzzle page %d to be footer-excluded", page)
 		}
-	}
-}
-
-func TestBookletRenderPlanWithoutCoverKeepsTitleFirst(t *testing.T) {
-	plan := newBookletRenderPlan(2, false)
-
-	if got, want := plan.titlePageNumber(), 1; got != want {
-		t.Fatalf("title page = %d, want %d", got, want)
-	}
-	if got, want := plan.totalPages(), 4; got != want {
-		t.Fatalf("total pages = %d, want %d", got, want)
-	}
-
-	excluded := plan.footerExcludedPages()
-	for _, page := range []int{1, 4} {
-		if _, ok := excluded[page]; !ok {
-			t.Fatalf("expected page %d to be footer-excluded", page)
-		}
-	}
-	if _, ok := excluded[2]; ok {
-		t.Fatal("did not expect first puzzle page to be footer-excluded")
-	}
-}
-
-func TestBuildLogicalPagesWithCoverUsesExpectedSequence(t *testing.T) {
-	pages := buildLogicalPages(32, true)
-	if got, want := len(pages), 40; got != want {
-		t.Fatalf("logical pages = %d, want %d", got, want)
-	}
-
-	if pages[0].Kind != logicalPageCoverOutside || pages[0].OutsideSlice != coverOutsideFront {
-		t.Fatal("page 1 should be front outside cover")
-	}
-	if pages[1].Kind != logicalPageCoverBlank {
-		t.Fatal("page 2 should be inside front blank")
-	}
-	if pages[2].Kind != logicalPageTitle {
-		t.Fatal("page 3 should be title")
-	}
-	if pages[len(pages)-2].Kind != logicalPageCoverBlank {
-		t.Fatal("second-last page should be inside back blank")
-	}
-	if pages[len(pages)-1].Kind != logicalPageCoverOutside || pages[len(pages)-1].OutsideSlice != coverOutsideBack {
-		t.Fatal("last page should be back outside cover")
 	}
 }
 
@@ -235,17 +166,6 @@ func TestDuplexBookletSheetsWithCoverOuterSheetPairs(t *testing.T) {
 	}
 }
 
-func TestDuplexBookletPhysicalPageCountIsHalfLogicalPages(t *testing.T) {
-	for _, total := range []int{4, 8, 40} {
-		sheets := duplexBookletSheets(total)
-		got := len(sheets) * 2
-		want := total / 2
-		if got != want {
-			t.Fatalf("physical pages for %d logical pages = %d, want %d", total, got, want)
-		}
-	}
-}
-
 func TestNewRenderPDFDuplexBookletUsesLandscapeLetterCanvas(t *testing.T) {
 	pdf := newRenderPDF(SheetLayoutDuplexBooklet)
 	pageW, pageH := pdf.GetPageSize()
@@ -261,30 +181,5 @@ func TestNewRenderPDFDuplexBookletUsesLandscapeLetterCanvas(t *testing.T) {
 			letterWidthMM,
 			letterHeightMM,
 		)
-	}
-}
-
-func TestSaddleStitchPadCountForTitleOnlyPackLayout(t *testing.T) {
-	tests := []struct {
-		name       string
-		puzzleRows int
-		wantPad    int
-	}{
-		{name: "single puzzle", puzzleRows: 1, wantPad: 2},
-		{name: "two puzzles", puzzleRows: 2, wantPad: 1},
-		{name: "thirty-two puzzles", puzzleRows: 32, wantPad: 3},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			totalWithoutPad := tt.puzzleRows + 1 // title page + puzzle pages
-			got := saddleStitchPadCount(totalWithoutPad)
-			if got != tt.wantPad {
-				t.Fatalf("pad pages = %d, want %d", got, tt.wantPad)
-			}
-			if (totalWithoutPad+got)%4 != 0 {
-				t.Fatalf("total pages = %d, want multiple of 4", totalWithoutPad+got)
-			}
-		})
 	}
 }

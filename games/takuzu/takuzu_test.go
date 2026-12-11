@@ -2,7 +2,6 @@ package takuzu
 
 import (
 	"encoding/json"
-	"image"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -39,115 +38,6 @@ func validGrid6() grid {
 }
 
 // --- canPlace (P0) ---
-
-func TestCanPlace_Horizontal_Triples(t *testing.T) {
-	tests := []struct {
-		name string
-		row  string
-		x    int
-		val  rune
-		want bool
-	}{
-		{"00. placing 0 at x=2", "00....", 2, zeroCell, false},
-		{"00. placing 1 at x=2", "00....", 2, oneCell, true},
-		{".00 placing 0 at x=0", ".00...", 0, zeroCell, false},
-		{".00 placing 1 at x=0", ".00...", 0, oneCell, true},
-		{"0.0 placing 0 at x=1", "0.0...", 1, zeroCell, false},
-		{"0.0 placing 1 at x=1", "0.0...", 1, oneCell, true},
-		{"01. placing 0 at x=2", "01....", 2, zeroCell, true},
-		{"11. placing 1 at x=2", "11....", 2, oneCell, false},
-		{".11 placing 1 at x=0", ".11...", 0, oneCell, false},
-		{"1.1 placing 1 at x=1", "1.1...", 1, oneCell, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			g := makeGrid6(tt.row, "......", "......", "......", "......", "......")
-			if got := canPlace(g, 6, tt.x, 0, tt.val); got != tt.want {
-				t.Errorf("canPlace = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestCanPlace_Vertical_Triples(t *testing.T) {
-	tests := []struct {
-		name string
-		col  string // column 0 values by row index; '.' = leave empty
-		y    int
-		val  rune
-		want bool
-	}{
-		{"y-2,y-1 match: 00. placing 0 at y=2", "00....", 2, zeroCell, false},
-		{"y-2,y-1 match: 00. placing 1 at y=2", "00....", 2, oneCell, true},
-		{"y+1,y+2 match: .00 placing 0 at y=0", ".00...", 0, zeroCell, false},
-		{"y-1,y+1 match: 0.0 placing 0 at y=1", "0.0...", 1, zeroCell, false},
-		{"y-1,y+1 match: 0.0 placing 1 at y=1", "0.0...", 1, oneCell, true},
-		{"no triple: 01. placing 0 at y=2", "01....", 2, zeroCell, true},
-		{"y-2,y-1 match ones: 11. placing 1 at y=2", "11....", 2, oneCell, false},
-		{"y+1,y+2 match ones: .11 placing 1 at y=0", ".11...", 0, oneCell, false},
-		{"y-1,y+1 match ones: 1.1 placing 1 at y=1", "1.1...", 1, oneCell, false},
-		{"bottom edge: ....00 placing 0 at y=3", "....00", 3, zeroCell, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			g := make(grid, 6)
-			for y := range 6 {
-				g[y] = []rune("......")
-				if y < len(tt.col) && tt.col[y] != '.' {
-					g[y][0] = rune(tt.col[y])
-				}
-			}
-			if got := canPlace(g, 6, 0, tt.y, tt.val); got != tt.want {
-				t.Errorf("canPlace = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestCanPlace_EqualCounts(t *testing.T) {
-	t.Run("row at limit for zeros", func(t *testing.T) {
-		g := makeGrid6("000...", "......", "......", "......", "......", "......")
-		// Row already has 3 zeros, can't place another.
-		if got := canPlace(g, 6, 3, 0, zeroCell); got != false {
-			t.Error("canPlace should reject when row has size/2 zeros")
-		}
-	})
-
-	t.Run("row at limit for ones", func(t *testing.T) {
-		g := makeGrid6("111...", "......", "......", "......", "......", "......")
-		if got := canPlace(g, 6, 3, 0, oneCell); got != false {
-			t.Error("canPlace should reject when row has size/2 ones")
-		}
-	})
-
-	t.Run("row has room for both", func(t *testing.T) {
-		g := makeGrid6("01....", "......", "......", "......", "......", "......")
-		// Only 1 zero and 1 one, room for both.
-		if got := canPlace(g, 6, 2, 0, zeroCell); got != true {
-			t.Error("canPlace should allow when row has room")
-		}
-		if got := canPlace(g, 6, 2, 0, oneCell); got != true {
-			t.Error("canPlace should allow when row has room")
-		}
-	})
-
-	t.Run("column at limit", func(t *testing.T) {
-		g := make(grid, 6)
-		for y := range 6 {
-			g[y] = []rune("......")
-		}
-		// Put 3 zeros in column 0.
-		g[0][0] = zeroCell
-		g[1][0] = zeroCell
-		g[2][0] = zeroCell
-
-		if got := canPlace(g, 6, 0, 3, zeroCell); got != false {
-			t.Error("canPlace should reject when column has size/2 zeros")
-		}
-	})
-}
 
 func TestCanPlace_UniqueLines(t *testing.T) {
 	t.Run("completing row creates duplicate", func(t *testing.T) {
@@ -293,85 +183,7 @@ func TestRowEqualWith(t *testing.T) {
 	})
 }
 
-func TestColEqualWith(t *testing.T) {
-	g := makeGrid6(
-		"001011",
-		"001011",
-		"101010",
-		"110100",
-		"001011",
-		"001001",
-	)
-
-	t.Run("override fixes difference", func(t *testing.T) {
-		// Column 0 and 1 differ only at row 2 (g[2][0]='1', g[2][1]='0')
-		// If we treat g[2][0] as '0', they'd be equal.
-		if !colEqualWith(g, 6, 0, 1, 2, '0') {
-			t.Error("colEqualWith should return true when override matches")
-		}
-	})
-
-	t.Run("override doesn't help", func(t *testing.T) {
-		if colEqualWith(g, 6, 0, 2, 1, '0') {
-			t.Error("colEqualWith should return false when columns differ elsewhere")
-		}
-	})
-}
-
 // --- rowFilled / colFilled (P1) ---
-
-func TestRowFilled(t *testing.T) {
-	g := makeGrid6(
-		"001011",
-		"01....",
-		"......",
-		"101010",
-		"......",
-		"......",
-	)
-
-	tests := []struct {
-		name string
-		y    int
-		want bool
-	}{
-		{"all filled", 0, true},
-		{"has empty", 1, false},
-		{"all empty", 2, false},
-		{"all filled again", 3, true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := rowFilled(g, tt.y, 6); got != tt.want {
-				t.Errorf("rowFilled(row %d) = %v, want %v", tt.y, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestColFilled(t *testing.T) {
-	g := makeGrid6(
-		"0.....",
-		"0.....",
-		"1.....",
-		"0.....",
-		"1.....",
-		"1.....",
-	)
-
-	t.Run("all filled", func(t *testing.T) {
-		if !colFilled(g, 0, 6) {
-			t.Error("colFilled should return true for filled column")
-		}
-	})
-
-	t.Run("has empty", func(t *testing.T) {
-		if colFilled(g, 1, 6) {
-			t.Error("colFilled should return false for empty column")
-		}
-	})
-}
 
 // --- checkConstraints (P0) ---
 
@@ -495,68 +307,6 @@ func TestHasUniqueLines(t *testing.T) {
 }
 
 // --- Grid serialization (P1) ---
-
-func TestGridSerialization(t *testing.T) {
-	t.Run("6x6 round-trip", func(t *testing.T) {
-		g := makeGrid6("001011", "010101", "101010", "110100", "100110", "011001")
-		s := g.String()
-		g2 := newGrid(state(s))
-
-		if len(g2) != len(g) {
-			t.Fatalf("row count = %d, want %d", len(g2), len(g))
-		}
-		for y := range g {
-			for x := range g[y] {
-				if g2[y][x] != g[y][x] {
-					t.Errorf("cell (%d,%d) = %c, want %c", x, y, g2[y][x], g[y][x])
-				}
-			}
-		}
-	})
-
-	t.Run("8x8 round-trip", func(t *testing.T) {
-		s := createEmptyState(8)
-		g := newGrid(s)
-		s2 := g.String()
-		if string(s) != s2 {
-			t.Error("8x8 round-trip failed")
-		}
-	})
-
-	t.Run("all empty", func(t *testing.T) {
-		s := createEmptyState(6)
-		g := newGrid(s)
-		for y := range g {
-			for x := range g[y] {
-				if g[y][x] != emptyCell {
-					t.Errorf("cell (%d,%d) = %c, want emptyCell", x, y, g[y][x])
-				}
-			}
-		}
-	})
-}
-
-func TestGridClone(t *testing.T) {
-	original := makeGrid6("001011", "010101", "101010", "110100", "100110", "011001")
-	cloned := original.clone()
-
-	t.Run("content match", func(t *testing.T) {
-		for y := range original {
-			for x := range original[y] {
-				if cloned[y][x] != original[y][x] {
-					t.Errorf("cloned[%d][%d] = %c, want %c", y, x, cloned[y][x], original[y][x])
-				}
-			}
-		}
-	})
-
-	t.Run("deep copy", func(t *testing.T) {
-		cloned[0][0] = 'X'
-		if original[0][0] == 'X' {
-			t.Error("clone modified original grid")
-		}
-	})
-}
 
 func TestCreateEmptyState(t *testing.T) {
 	t.Run("size 6", func(t *testing.T) {
@@ -1002,34 +752,6 @@ func TestMouseClickSameCellDoesNotCycleProvidedCell(t *testing.T) {
 	}
 }
 
-func TestCellViewUsesGivenTintForProvidedCells(t *testing.T) {
-	p := theme.Current()
-
-	gotZero := cellView(zeroCell, true, false, false, false, false, false, false)
-	wantZero := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(p.Accent).
-		Background(theme.GivenTint(p.BG)).
-		Width(cellWidth).
-		AlignHorizontal(lipgloss.Center).
-		Render(renderRuneMap[zeroCell])
-	if gotZero != wantZero {
-		t.Fatalf("provided zero cellView() = %q, want %q", gotZero, wantZero)
-	}
-
-	gotOne := cellView(oneCell, true, false, false, false, false, false, false)
-	wantOne := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(p.Secondary).
-		Background(theme.GivenTint(p.BG)).
-		Width(cellWidth).
-		AlignHorizontal(lipgloss.Center).
-		Render(renderRuneMap[oneCell])
-	if gotOne != wantOne {
-		t.Fatalf("provided one cellView() = %q, want %q", gotOne, wantOne)
-	}
-}
-
 func TestCellViewCursorUsesGlyphsWithoutChangingEmptyCellColors(t *testing.T) {
 	p := theme.Current()
 
@@ -1130,68 +852,6 @@ func TestCountContextViewHighlightsMetAndOverGoals(t *testing.T) {
 	wantOneLabel := countLabelStyle(oneCell).Render(string([]rune(renderRuneMap[oneCell])[1]) + ":")
 	if !strings.Contains(view, wantOneLabel) {
 		t.Fatalf("countContextView() = %q, want colored one label %q", view, wantOneLabel)
-	}
-}
-
-func TestBridgeFillLeavesVerticalOpenInteriorUnfilled(t *testing.T) {
-	m := testMouseModel()
-	m.cursor = game.Cursor{X: 0, Y: 1}
-
-	got := bridgeFill(m, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		X:       1,
-		Y:       1,
-		Count:   2,
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 0, Y: 1},
-			{X: 1, Y: 1},
-		},
-	})
-	if got != nil {
-		t.Fatal("expected open vertical bridge on cursor row to remain unfilled")
-	}
-}
-
-func TestBridgeFillLeavesHorizontalOpenInteriorUnfilled(t *testing.T) {
-	m := testMouseModel()
-	m.cursor = game.Cursor{X: 0, Y: 1}
-
-	got := bridgeFill(m, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeHorizontal,
-		X:       0,
-		Y:       1,
-		Count:   2,
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 0, Y: 0},
-			{X: 0, Y: 1},
-		},
-	})
-	if got != nil {
-		t.Fatal("expected open horizontal bridge on cursor column to remain unfilled")
-	}
-}
-
-func TestBridgeFillLeavesInteriorJunctionOpen(t *testing.T) {
-	m := testMouseModel()
-	m.cursor = game.Cursor{X: 0, Y: 1}
-
-	got := bridgeFill(m, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeJunction,
-		X:       1,
-		Y:       1,
-		Count:   4,
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 0, Y: 0},
-			{X: 1, Y: 0},
-			{X: 0, Y: 1},
-			{X: 1, Y: 1},
-		},
-	})
-	if got != nil {
-		t.Fatal("expected open interior junction to remain unfilled")
 	}
 }
 

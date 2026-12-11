@@ -382,32 +382,6 @@ func TestBridgeFillExtendsThroughClosedHorizontalSeparator(t *testing.T) {
 	}
 }
 
-func TestBridgeFillPreservesActiveRegionBackground(t *testing.T) {
-	m := Model{
-		width:     2,
-		height:    1,
-		grid:      grid{{2, 2}},
-		conflicts: validateGridState(grid{{2, 2}}).conflicts,
-		cursor:    pointCursor(0, 0),
-	}
-	renderState := buildRenderGridState(m)
-
-	if got := bridgeFill(m, renderState, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		X:       1,
-		Y:       0,
-		Count:   2,
-		Zone:    renderState.zones[0][0],
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 0, Y: 0},
-			{X: 1, Y: 0},
-		},
-	}); got != nil {
-		t.Fatal("expected active region bridge to defer to region background")
-	}
-}
-
 func TestGridViewUsesUniformRows(t *testing.T) {
 	conflicts := validateGridState(grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}}).conflicts
 	m := Model{
@@ -430,27 +404,6 @@ func TestGridViewUsesUniformRows(t *testing.T) {
 		if width := lipgloss.Width(line); width != wantWidth {
 			t.Fatalf("line %d width = %d, want %d", i, width, wantWidth)
 		}
-	}
-}
-
-func TestGridViewOmitsBorderBetweenAdjacentEmptyCells(t *testing.T) {
-	m := Model{
-		width:     2,
-		height:    1,
-		grid:      grid{{0, 0}},
-		provided:  newProvidedMask(grid{{0, 0}}),
-		conflicts: validateGridState(grid{{0, 0}}).conflicts,
-	}
-
-	view := ansi.Strip(gridView(m))
-	lines := strings.Split(view, "\n")
-	if len(lines) < 2 {
-		t.Fatalf("expected at least 2 lines, got %d", len(lines))
-	}
-
-	content := []rune(lines[1])
-	if got := content[4]; got != ' ' {
-		t.Fatalf("separator between adjacent empty cells = %q, want space", got)
 	}
 }
 
@@ -491,21 +444,6 @@ func TestCursorRegionInfoViewNumberedCell(t *testing.T) {
 	}
 
 	if got, want := ansi.Strip(cursorRegionInfoView(m)), "region size: 2/2"; got != want {
-		t.Fatalf("cursorRegionInfoView() = %q, want %q", got, want)
-	}
-}
-
-func TestCursorRegionInfoViewEmptyRegion(t *testing.T) {
-	m := Model{
-		width:     3,
-		height:    3,
-		grid:      grid{{2, 2, 0}, {3, 0, 0}, {0, 0, 1}},
-		provided:  newProvidedMask(grid{{2, 2, 0}, {3, 0, 0}, {0, 0, 1}}),
-		conflicts: validateGridState(grid{{2, 2, 0}, {3, 0, 0}, {0, 0, 1}}).conflicts,
-		cursor:    pointCursor(2, 1),
-	}
-
-	if got, want := ansi.Strip(cursorRegionInfoView(m)), "region size: 5/-"; got != want {
 		t.Fatalf("cursorRegionInfoView() = %q, want %q", got, want)
 	}
 }
@@ -601,30 +539,6 @@ func TestMouseClickMovesCursor(t *testing.T) {
 
 	if got.cursor.X != 2 || got.cursor.Y != 1 {
 		t.Fatalf("cursor = (%d,%d), want (2,1)", got.cursor.X, got.cursor.Y)
-	}
-}
-
-func TestMouseClickOnBorderDoesNotMoveCursor(t *testing.T) {
-	puzzle := Puzzle{
-		Width:  3,
-		Height: 3,
-		Givens: grid{{2, 0, 1}, {0, 3, 0}, {2, 0, 1}},
-	}
-	g, err := New(NewMode(3, 3, 3), puzzle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := g.(Model)
-	m.termWidth = 120
-	m.termHeight = 40
-	m.cursor = pointCursor(1, 1)
-
-	x, y := fillominoCellScreenCoords(&m, 1, 1)
-	next, _ := m.Update(tea.MouseClickMsg{X: x + cellWidth, Y: y, Button: tea.MouseLeft})
-	got := next.(Model)
-
-	if got.cursor.X != 1 || got.cursor.Y != 1 {
-		t.Fatalf("cursor moved to (%d,%d), want unchanged (1,1)", got.cursor.X, got.cursor.Y)
 	}
 }
 

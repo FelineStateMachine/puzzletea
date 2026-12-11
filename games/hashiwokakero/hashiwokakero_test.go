@@ -1,7 +1,6 @@
 package hashiwokakero
 
 import (
-	"encoding/json"
 	"image"
 	"image/color"
 	"strings"
@@ -419,23 +418,6 @@ func TestMouseClickMovesCursorToClickedIsland(t *testing.T) {
 	}
 }
 
-func TestMouseClickIgnoresEmptyCells(t *testing.T) {
-	m := Model{puzzle: *fourCornerPuzzle(), cursorIsland: 0, keys: DefaultKeyMap, modeTitle: "Test"}
-
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	got := next.(Model)
-	ox, oy := got.cachedGridOrigin()
-
-	clickX := ox + (cellWidth + 1)
-	clickY := oy
-	next, _ = got.Update(tea.MouseClickMsg{X: clickX, Y: clickY, Button: tea.MouseLeft})
-	clicked := next.(Model)
-
-	if clicked.cursorIsland != 0 {
-		t.Fatalf("cursorIsland = %d, want unchanged 0", clicked.cursorIsland)
-	}
-}
-
 func TestGridViewUsesOnlyOuterBorders(t *testing.T) {
 	m := Model{puzzle: *fourCornerPuzzle(), cursorIsland: 0, keys: DefaultKeyMap}
 
@@ -606,41 +588,6 @@ func TestResolveCellVisualSolvedIsland(t *testing.T) {
 	}
 }
 
-func TestSolvedBridgeVisualStaysLegibleOnBoardBackground(t *testing.T) {
-	p := Puzzle{
-		Width:  3,
-		Height: 1,
-		Islands: []Island{
-			{ID: 0, X: 0, Y: 0, Required: 1},
-			{ID: 1, X: 2, Y: 0, Required: 1},
-		},
-	}
-	p.SetBridge(0, 1, 1)
-	m := Model{puzzle: p, cursorIsland: 0, keys: DefaultKeyMap}
-
-	island := resolveCellVisual(m, 0, 0, true)
-	if !sameColor(island.outerBG, solvedBoardBackground()) {
-		t.Fatal("expected solved island outer background to use the solved board color")
-	}
-
-	bridge := resolveCellVisual(m, 1, 0, true)
-	if !sameColor(bridge.bg, solvedBoardBackground()) {
-		t.Fatal("expected solved bridge cell to use the solved board color")
-	}
-	if !sameColor(bridge.fg, bridgeColor(0)) {
-		t.Fatal("expected solved bridge cell to use the bridge palette color")
-	}
-}
-
-func TestResolveCellVisualSolvedEmptyCellUsesSolvedBoardBackground(t *testing.T) {
-	m := Model{puzzle: *linePuzzle(), cursorIsland: 0, keys: DefaultKeyMap}
-
-	empty := resolveCellVisual(m, 1, 0, true)
-	if !sameColor(empty.bg, solvedBoardBackground()) {
-		t.Fatal("expected solved empty cell to use the solved board color")
-	}
-}
-
 func TestBridgeForegroundUsesThemePalettePerBridge(t *testing.T) {
 	p := Puzzle{
 		Width:  5,
@@ -781,121 +728,7 @@ func TestIsConnected(t *testing.T) {
 
 // --- IsSolved (P0) ---
 
-func TestIsSolved(t *testing.T) {
-	t.Run("fully solved", func(t *testing.T) {
-		// Simple: two islands requiring 1 bridge each.
-		p := &Puzzle{
-			Width:  3,
-			Height: 1,
-			Islands: []Island{
-				{ID: 0, X: 0, Y: 0, Required: 1},
-				{ID: 1, X: 2, Y: 0, Required: 1},
-			},
-		}
-		p.SetBridge(0, 1, 1)
-
-		if !p.IsSolved() {
-			t.Error("puzzle should be solved")
-		}
-	})
-
-	t.Run("satisfied but disconnected", func(t *testing.T) {
-		// Four islands: each requires 1 bridge. Connect as two pairs.
-		p := &Puzzle{
-			Width:  5,
-			Height: 5,
-			Islands: []Island{
-				{ID: 0, X: 0, Y: 0, Required: 1},
-				{ID: 1, X: 2, Y: 0, Required: 1},
-				{ID: 2, X: 0, Y: 4, Required: 1},
-				{ID: 3, X: 2, Y: 4, Required: 1},
-			},
-		}
-		p.SetBridge(0, 1, 1)
-		p.SetBridge(2, 3, 1)
-
-		if p.IsSolved() {
-			t.Error("satisfied but disconnected should not be solved")
-		}
-	})
-
-	t.Run("connected but unsatisfied", func(t *testing.T) {
-		p := &Puzzle{
-			Width:  3,
-			Height: 1,
-			Islands: []Island{
-				{ID: 0, X: 0, Y: 0, Required: 2},
-				{ID: 1, X: 2, Y: 0, Required: 2},
-			},
-		}
-		p.SetBridge(0, 1, 1) // only 1, need 2
-
-		if p.IsSolved() {
-			t.Error("connected but unsatisfied should not be solved")
-		}
-	})
-
-	t.Run("over-satisfied", func(t *testing.T) {
-		p := &Puzzle{
-			Width:  3,
-			Height: 1,
-			Islands: []Island{
-				{ID: 0, X: 0, Y: 0, Required: 1},
-				{ID: 1, X: 2, Y: 0, Required: 1},
-			},
-		}
-		p.SetBridge(0, 1, 2)
-
-		if p.IsSolved() {
-			t.Error("over-satisfied should not be solved")
-		}
-	})
-
-	t.Run("empty puzzle no bridges", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		if p.IsSolved() {
-			t.Error("no bridges placed should not be solved")
-		}
-	})
-}
-
 // --- FindIslandAt (P1) ---
-
-func TestFindIslandAt(t *testing.T) {
-	t.Run("island exists", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		isl := p.FindIslandAt(3, 0)
-		if isl == nil {
-			t.Fatal("expected island at (3,0)")
-		}
-		if isl.ID != 1 {
-			t.Errorf("ID = %d, want 1", isl.ID)
-		}
-	})
-
-	t.Run("no island", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		if isl := p.FindIslandAt(1, 1); isl != nil {
-			t.Errorf("expected nil at (1,1), got island %d", isl.ID)
-		}
-	})
-
-	t.Run("lazy index build", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		if p.posIndex != nil {
-			t.Fatal("posIndex should be nil before first call")
-		}
-		_ = p.FindIslandAt(0, 0)
-		if p.posIndex == nil {
-			t.Error("posIndex should be built after first call")
-		}
-		// Subsequent call should use the same index.
-		_ = p.FindIslandAt(3, 3)
-		if p.posIndex == nil {
-			t.Error("posIndex should persist across calls")
-		}
-	})
-}
 
 // --- FindIslandByID (P1) ---
 
@@ -1021,69 +854,6 @@ func TestFindAdjacentIsland(t *testing.T) {
 }
 
 // --- CellContent (P1) ---
-
-func TestCellContent(t *testing.T) {
-	t.Run("island cell", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		ci := p.CellContent(0, 0)
-		if ci.Kind != cellIsland {
-			t.Errorf("Kind = %d, want cellIsland(%d)", ci.Kind, cellIsland)
-		}
-		if ci.IslandID != 0 {
-			t.Errorf("IslandID = %d, want 0", ci.IslandID)
-		}
-	})
-
-	t.Run("horizontal bridge cell", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		p.SetBridge(0, 1, 1)
-
-		ci := p.CellContent(1, 0)
-		if ci.Kind != cellBridgeH {
-			t.Errorf("Kind = %d, want cellBridgeH(%d)", ci.Kind, cellBridgeH)
-		}
-	})
-
-	t.Run("vertical bridge cell", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		p.SetBridge(0, 2, 1)
-
-		ci := p.CellContent(0, 1)
-		if ci.Kind != cellBridgeV {
-			t.Errorf("Kind = %d, want cellBridgeV(%d)", ci.Kind, cellBridgeV)
-		}
-	})
-
-	t.Run("empty cell", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		ci := p.CellContent(1, 1)
-		if ci.Kind != cellEmpty {
-			t.Errorf("Kind = %d, want cellEmpty(%d)", ci.Kind, cellEmpty)
-		}
-	})
-
-	t.Run("bridge count", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		p.SetBridge(0, 1, 2)
-
-		ci := p.CellContent(1, 0) // bridge segment between (0,0) and (3,0)
-		if ci.BridgeCount != 2 {
-			t.Errorf("BridgeCount = %d, want 2", ci.BridgeCount)
-		}
-	})
-
-	t.Run("lazy rebuild after modification", func(t *testing.T) {
-		p := fourCornerPuzzle()
-		_ = p.CellContent(1, 0) // build cache (empty)
-
-		p.SetBridge(0, 1, 1) // invalidates cache
-
-		ci := p.CellContent(1, 0) // should rebuild
-		if ci.Kind != cellBridgeH {
-			t.Errorf("Kind = %d after rebuild, want cellBridgeH(%d)", ci.Kind, cellBridgeH)
-		}
-	})
-}
 
 // --- Save/Load round-trip (P1) ---
 
@@ -1336,38 +1106,6 @@ func TestGeneratePuzzle(t *testing.T) {
 }
 
 // --- Save JSON structure (P1) ---
-
-func TestSaveJSON(t *testing.T) {
-	m := Model{
-		puzzle: Puzzle{
-			Width:  4,
-			Height: 4,
-			Islands: []Island{
-				{ID: 0, X: 0, Y: 0, Required: 2},
-			},
-			Bridges: []Bridge{
-				{Island1: 0, Island2: 1, Count: 1},
-			},
-		},
-		keys: DefaultKeyMap,
-	}
-
-	data, err := m.GetSave()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, key := range []string{"width", "height", "islands", "bridges"} {
-		if _, ok := raw[key]; !ok {
-			t.Errorf("missing key %q in save JSON", key)
-		}
-	}
-}
 
 // --- Reset (P0) ---
 

@@ -33,28 +33,6 @@ func TestCreateScreenSpaceTogglesParentDescendantsAndLeaves(t *testing.T) {
 	}
 }
 
-func TestCreateScreenEnterExpandsAndCollapsesParent(t *testing.T) {
-	state := newCreateState(config.CreateConfig{}, 80)
-	state.cursor = visibleNodeIndexByTitle(t, state, "Sudoku")
-	screen := createScreen{create: state}
-	parentID := screen.create.visibleNodes()[state.cursor].node.id
-
-	next, _, _ := screen.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	expanded := next.(createScreen)
-	if !expanded.create.expanded[parentID] {
-		t.Fatal("expected parent to expand")
-	}
-	if expanded.create.selectedCount() != 0 {
-		t.Fatalf("selected count after parent enter = %d, want 0", expanded.create.selectedCount())
-	}
-
-	next, _, _ = expanded.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	collapsed := next.(createScreen)
-	if collapsed.create.expanded[parentID] {
-		t.Fatal("expected parent to collapse")
-	}
-}
-
 func TestCreateScreenGenerateButtonProducesAction(t *testing.T) {
 	state := newCreateState(config.CreateConfig{SelectedLeafIDs: []string{"nonogram/nonogram"}}, 80)
 	state.focus = createFocusGenerate

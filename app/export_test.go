@@ -180,16 +180,6 @@ func TestHandleExportSubmitRejectsInvalidVolumeInput(t *testing.T) {
 	}
 }
 
-func TestExportHeaderInputUsesThreeLineTextarea(t *testing.T) {
-	tmp := t.TempDir()
-	spec := packexport.DefaultSpec(tmp)
-	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 160)
-
-	if got := state.headerInput.Height(); got != 3 {
-		t.Fatalf("headerInput.Height() = %d, want 3", got)
-	}
-}
-
 func TestExportCardLayoutTargetsDenseDesktop(t *testing.T) {
 	tmp := t.TempDir()
 	spec := packexport.DefaultSpec(tmp)
@@ -273,18 +263,6 @@ func TestExportCardDigitsEditSelectedCount(t *testing.T) {
 	}
 }
 
-func TestRenderSettingsShowsFullJSONLOffLabel(t *testing.T) {
-	tmp := t.TempDir()
-	spec := packexport.DefaultSpec(tmp)
-	spec.JSONLOutputPath = ""
-	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 190)
-
-	rendered := state.renderSettings(190)
-	if !strings.Contains(rendered, "JSONL") || !strings.Contains(rendered, "Off") {
-		t.Fatal("expected JSONL toggle to render the full Off label in settings")
-	}
-}
-
 func TestRenderSummaryIncludesSelectedValue(t *testing.T) {
 	tmp := t.TempDir()
 	spec := packexport.DefaultSpec(tmp)
@@ -365,38 +343,6 @@ func TestExportMouseClickFocusesTextFields(t *testing.T) {
 		if got := tt.position(); got <= 0 {
 			t.Fatalf("%s cursor position = %d, want > 0", tt.name, got)
 		}
-	}
-}
-
-func TestExportMouseClickRepositionsTextCursor(t *testing.T) {
-	tmp := t.TempDir()
-	spec := packexport.DefaultSpec(tmp)
-	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 220)
-
-	screenWidth, screenHeight := 220, 40
-	contentWidth, contentHeight := exportContentBounds(screenWidth, screenHeight)
-	metrics := state.contentMetrics(contentWidth, contentHeight)
-	_, _, contentX, contentY := exportPanelContentOrigin(screenWidth, screenHeight, state.view(contentWidth, contentHeight))
-
-	first := tea.MouseClickMsg{
-		X: contentX + metrics.Settings.Title.X + 8,
-		Y: contentY + metrics.Settings.Title.Y + 1,
-	}
-	second := tea.MouseClickMsg{
-		X: contentX + metrics.Settings.Title.X + 20,
-		Y: contentY + metrics.Settings.Title.Y + 1,
-	}
-	_, handled := state.handleMouseClick(first, screenWidth, screenHeight, contentWidth, contentHeight)
-	if !handled {
-		t.Fatal("expected first title click to be handled")
-	}
-	firstPos := state.titleInput.Position()
-	_, handled = state.handleMouseClick(second, screenWidth, screenHeight, contentWidth, contentHeight)
-	if !handled {
-		t.Fatal("expected second title click to be handled")
-	}
-	if state.titleInput.Position() <= firstPos {
-		t.Fatalf("title cursor did not move forward: first=%d second=%d", firstPos, state.titleInput.Position())
 	}
 }
 

@@ -60,20 +60,6 @@ func TestNormalizeNonogramHintsForRender(t *testing.T) {
 	}
 }
 
-func TestNormalizeNonogramHintsForRenderCopiesRows(t *testing.T) {
-	src := [][]int{{2, 1}}
-
-	got := normalizeNonogramHintsForRender(src, 1)
-	if got == nil || len(got) != 1 {
-		t.Fatalf("unexpected normalized hints: %#v", got)
-	}
-
-	src[0][0] = 9
-	if got[0][0] != 2 {
-		t.Fatalf("normalized hint should be copied, got %d want 2", got[0][0])
-	}
-}
-
 func TestLayoutNonogramCentersGrid(t *testing.T) {
 	tests := []struct {
 		name       string

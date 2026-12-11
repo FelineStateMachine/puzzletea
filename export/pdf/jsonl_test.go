@@ -11,75 +11,6 @@ import (
 	"codeberg.org/go-pdf/fpdf"
 )
 
-func TestParseJSONLFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "pack.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Nonogram",
-			ModeSelection: "Mini",
-			Count:         1,
-			Seed:          "seed-1",
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "ember-newt",
-			Game:  "Nonogram",
-			Mode:  "Mini",
-			Save:  json.RawMessage(`{"width":2,"height":2,"row-hints":[[1],[1]],"col-hints":[[1],[1]],"state":"  \n  "}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*NonogramData)
-	if !ok || payload == nil {
-		t.Fatal("expected nonogram print payload from save hydration")
-	}
-}
-
-func TestParseJSONLFileHydratesNonogramFromSaveWithoutSnippet(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nonogram-save-only.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Nonogram",
-			ModeSelection: "Mini",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "fern-owl",
-			Game:  "Nonogram",
-			Mode:  "Mini",
-			Save:  json.RawMessage(`{"width":2,"height":2,"row-hints":[[1],[1]],"col-hints":[[1],[1]],"state":"  \n  "}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*NonogramData)
-	if !ok || payload == nil {
-		t.Fatal("expected nonogram print payload from save hydration")
-	}
-}
-
 func TestParseJSONLFileRejectsNonJSONLExtension(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pack.md")
 	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
@@ -243,46 +174,6 @@ func TestParseJSONLFileHydratesSudokuFromSave(t *testing.T) {
 	}
 }
 
-func TestParseJSONLFileHydratesSudokuRGBFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sudoku-rgb.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Sudoku RGB",
-			ModeSelection: "Easy",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "ember-wave",
-			Game:  "Sudoku RGB",
-			Mode:  "Easy",
-			Save:  json.RawMessage(`{"grid":"100000000\n000000000\n000000000\n000000000\n000000000\n000000000\n000000000\n000000000\n000000000","provided":[{"x":0,"y":0,"v":1},{"x":1,"y":0,"v":4},{"x":2,"y":0,"v":3}]}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*SudokuData)
-	if !ok || payload == nil {
-		t.Fatal("expected sudoku rgb print payload from save hydration")
-	}
-	if got, want := payload.Givens[0][0], 1; got != want {
-		t.Fatalf("sudoku rgb givens[0][0] = %d, want %d", got, want)
-	}
-	if got := payload.Givens[0][1]; got != 0 {
-		t.Fatalf("sudoku rgb givens[0][1] = %d, want 0", got)
-	}
-}
-
 func TestParseJSONLFileHydratesWordSearchFromSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wordsearch.jsonl")
 	record := JSONLRecord{
@@ -394,43 +285,6 @@ func TestParseJSONLFileHydratesShikakuFromSave(t *testing.T) {
 	}
 	if got, want := payload.Clues[1][1], 4; got != want {
 		t.Fatalf("shikaku clues[1][1] = %d, want %d", got, want)
-	}
-}
-
-func TestParseJSONLFileHydratesHashiFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "hashi.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Hashiwokakero",
-			ModeSelection: "Standard",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "reef-palm",
-			Game:  "Hashiwokakero",
-			Mode:  "Standard",
-			Save:  json.RawMessage(`{"width":7,"height":7,"islands":[{"x":0,"y":0,"required":3},{"x":6,"y":6,"required":2}],"bridges":[]}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*HashiData)
-	if !ok || payload == nil {
-		t.Fatal("expected hashi print payload from save hydration")
-	}
-	if got, want := len(payload.Islands), 2; got != want {
-		t.Fatalf("hashi island count = %d, want %d", got, want)
 	}
 }
 

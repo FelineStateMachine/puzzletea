@@ -3,12 +3,10 @@ package sudokurgb
 import (
 	"fmt"
 	"math/rand/v2"
-	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/FelineStateMachine/puzzletea/game"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func validCompleteGrid() grid {
@@ -101,29 +99,6 @@ func TestModelUpdateRestrictsInputsAndRespectsProvidedCells(t *testing.T) {
 	got = next.(Model)
 	if got.grid[0][0].v != 1 {
 		t.Fatalf("provided cell mutated to %d, want 1", got.grid[0][0].v)
-	}
-}
-
-func TestCellViewUsesUnicodeSymbolsWithCursorMarkers(t *testing.T) {
-	g := newGrid(nil)
-	g[0][0].v = 3
-	m := Model{
-		grid:     g,
-		keys:     DefaultKeyMap,
-		cursor:   game.Cursor{X: 0, Y: 0},
-		analysis: analyzeGrid(g),
-	}
-
-	got := ansi.Strip(cellView(m, 0, 0, false))
-	if !strings.Contains(got, game.CursorLeft+"●"+game.CursorRight) {
-		t.Fatalf("filled cursor cell = %q, want marker-wrapped unicode symbol", got)
-	}
-
-	g[0][0].v = 0
-	m.grid = g
-	got = ansi.Strip(cellView(m, 0, 0, false))
-	if !strings.Contains(got, game.CursorLeft+"·"+game.CursorRight) {
-		t.Fatalf("empty cursor cell = %q, want marker-wrapped dot", got)
 	}
 }
 

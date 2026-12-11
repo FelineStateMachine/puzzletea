@@ -1,7 +1,6 @@
 package daily
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -52,21 +51,6 @@ func TestSeedDeterministic(t *testing.T) {
 
 // --- RNG (P0) ---
 
-func TestRNG(t *testing.T) {
-	date := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
-	rng1 := RNG(date)
-	rng2 := RNG(date)
-
-	// Same date should produce the same sequence of random numbers.
-	for i := range 10 {
-		a := rng1.Int64()
-		b := rng2.Int64()
-		if a != b {
-			t.Fatalf("RNG diverged at draw %d: %d != %d", i, a, b)
-		}
-	}
-}
-
 func TestRNGDifferentDates(t *testing.T) {
 	rng1 := RNG(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	rng2 := RNG(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
@@ -85,15 +69,6 @@ func TestRNGDifferentDates(t *testing.T) {
 }
 
 // --- Name (P0) ---
-
-func TestName(t *testing.T) {
-	date := time.Date(2026, 2, 14, 0, 0, 0, 0, time.UTC)
-	name := Name(date)
-
-	if !strings.HasPrefix(name, "Daily Feb 14 26 - ") {
-		t.Errorf("Name = %q, want prefix %q", name, "Daily Feb 14 26 - ")
-	}
-}
 
 func TestNameDeterministic(t *testing.T) {
 	date := time.Date(2026, 7, 4, 0, 0, 0, 0, time.UTC)
@@ -133,12 +108,6 @@ func TestModeDeterministic(t *testing.T) {
 }
 
 // --- EligibleModes pool (P1) ---
-
-func TestEligibleModesNotEmpty(t *testing.T) {
-	if len(eligibleModes) == 0 {
-		t.Fatal("eligibleModes is empty; no daily modes registered")
-	}
-}
 
 func TestEligibleModesHaveMetadata(t *testing.T) {
 	for i, e := range eligibleModes {

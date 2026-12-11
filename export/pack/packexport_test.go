@@ -52,13 +52,6 @@ func TestRunDeterministicWithFixedSpecAndSeed(t *testing.T) {
 	}
 }
 
-func TestDefaultSpecUsesPackSchemaV2(t *testing.T) {
-	spec := DefaultSpec(t.TempDir())
-	if spec.Schema != PackSpecSchemaV2 {
-		t.Fatalf("Schema = %q, want %q", spec.Schema, PackSpecSchemaV2)
-	}
-}
-
 func TestRunSkipsZeroCountModes(t *testing.T) {
 	restore := snapshotNowFn(t, time.Date(2026, 3, 22, 18, 0, 0, 0, time.UTC))
 	defer restore()

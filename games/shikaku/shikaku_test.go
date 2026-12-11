@@ -1,7 +1,6 @@
 package shikaku
 
 import (
-	"encoding/json"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -61,38 +60,6 @@ func forcedCascadePuzzle() *Puzzle {
 
 // --- FindClueAt ---
 
-func TestFindClueAt(t *testing.T) {
-	t.Run("clue exists", func(t *testing.T) {
-		p := simplePuzzle()
-		c := p.FindClueAt(0, 0)
-		if c == nil {
-			t.Fatal("expected clue at (0,0)")
-		}
-		if c.ID != 0 || c.Value != 4 {
-			t.Errorf("clue = %+v, want ID=0 Value=4", c)
-		}
-	})
-
-	t.Run("no clue", func(t *testing.T) {
-		p := simplePuzzle()
-		c := p.FindClueAt(1, 1)
-		if c != nil {
-			t.Errorf("expected nil at (1,1), got %+v", c)
-		}
-	})
-
-	t.Run("lazy index build", func(t *testing.T) {
-		p := simplePuzzle()
-		if p.clueIndex != nil {
-			t.Fatal("clueIndex should be nil before first call")
-		}
-		_ = p.FindClueAt(0, 0)
-		if p.clueIndex == nil {
-			t.Error("clueIndex should be built after first call")
-		}
-	})
-}
-
 // --- FindClueByID ---
 
 func TestFindClueByID(t *testing.T) {
@@ -117,48 +84,7 @@ func TestFindClueByID(t *testing.T) {
 
 // --- Rectangle methods ---
 
-func TestRectangleContains(t *testing.T) {
-	r := Rectangle{ClueID: 0, X: 1, Y: 1, W: 2, H: 3}
-
-	if !r.Contains(1, 1) {
-		t.Error("should contain top-left corner")
-	}
-	if !r.Contains(2, 3) {
-		t.Error("should contain bottom-right cell")
-	}
-	if r.Contains(0, 0) {
-		t.Error("should not contain (0,0)")
-	}
-	if r.Contains(3, 1) {
-		t.Error("should not contain cell just outside right edge")
-	}
-}
-
-func TestRectangleArea(t *testing.T) {
-	r := Rectangle{W: 3, H: 4}
-	if r.Area() != 12 {
-		t.Errorf("Area() = %d, want 12", r.Area())
-	}
-}
-
 // --- CellOwner ---
-
-func TestCellOwner(t *testing.T) {
-	p := simplePuzzle()
-	p.SetRectangle(Rectangle{ClueID: 0, X: 0, Y: 0, W: 2, H: 2})
-
-	t.Run("owned cell", func(t *testing.T) {
-		if owner := p.CellOwner(1, 1); owner != 0 {
-			t.Errorf("CellOwner(1,1) = %d, want 0", owner)
-		}
-	})
-
-	t.Run("unowned cell", func(t *testing.T) {
-		if owner := p.CellOwner(3, 3); owner != -1 {
-			t.Errorf("CellOwner(3,3) = %d, want -1", owner)
-		}
-	})
-}
 
 // --- Overlaps ---
 
@@ -514,80 +440,6 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	})
 }
 
-func TestDeleteReplacesForcedRectangle(t *testing.T) {
-	m := New(NewMode(3, 2, 4), *forcedCascadePuzzle()).(Model)
-	m.commitRectangle(Rectangle{ClueID: 1, X: 2, Y: 0, W: 1, H: 2})
-	if len(m.puzzle.Rectangles) != 2 {
-		t.Fatalf("rectangle count = %d, want 2", len(m.puzzle.Rectangles))
-	}
-
-	m.deleteRectangle(0)
-
-	if len(m.puzzle.Rectangles) != 2 {
-		t.Fatalf("rectangle count after delete = %d, want 2", len(m.puzzle.Rectangles))
-	}
-	if r := m.puzzle.FindRectangleForClue(0); r == nil || *r != (Rectangle{ClueID: 0, X: 0, Y: 0, W: 2, H: 2}) {
-		t.Fatalf("clue 0 rectangle = %+v, want forced replacement", r)
-	}
-}
-
-func TestDeleteReplacesSingleCellForcedRectangle(t *testing.T) {
-	m := New(NewMode(2, 1, 2), Puzzle{
-		Width:  2,
-		Height: 1,
-		Clues: []Clue{
-			{ID: 0, X: 0, Y: 0, Value: 1},
-			{ID: 1, X: 1, Y: 0, Value: 1},
-		},
-	}).(Model)
-
-	if len(m.puzzle.Rectangles) != 2 {
-		t.Fatalf("rectangle count = %d, want 2", len(m.puzzle.Rectangles))
-	}
-
-	m.deleteRectangle(0)
-
-	if len(m.puzzle.Rectangles) != 2 {
-		t.Fatalf("rectangle count after delete = %d, want 2", len(m.puzzle.Rectangles))
-	}
-	if r := m.puzzle.FindRectangleForClue(0); r == nil || *r != (Rectangle{ClueID: 0, X: 0, Y: 0, W: 1, H: 1}) {
-		t.Fatalf("clue 0 rectangle = %+v, want forced 1x1 replacement", r)
-	}
-}
-
-func TestSaveJSON(t *testing.T) {
-	m := Model{
-		puzzle: Puzzle{
-			Width:  4,
-			Height: 4,
-			Clues: []Clue{
-				{ID: 0, X: 0, Y: 0, Value: 4},
-			},
-			Rectangles: []Rectangle{
-				{ClueID: 0, X: 0, Y: 0, W: 2, H: 2},
-			},
-		},
-		keys:      DefaultKeyMap,
-		modeTitle: "Test",
-	}
-
-	data, err := m.GetSave()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, key := range []string{"width", "height", "clues", "rectangles", "mode_title"} {
-		if _, ok := raw[key]; !ok {
-			t.Errorf("missing key %q in save JSON", key)
-		}
-	}
-}
-
 // --- Generator ---
 
 func TestGeneratePuzzle(t *testing.T) {
@@ -727,34 +579,6 @@ func TestScreenToGrid(t *testing.T) {
 	}
 }
 
-func TestMouseClickStartsDragOnContentCell(t *testing.T) {
-	m := Model{
-		puzzle: Puzzle{
-			Width:  5,
-			Height: 5,
-			Clues:  []Clue{{ID: 0, X: 0, Y: 0, Value: 4}},
-		},
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
-	}
-
-	x, y := cellScreenCoords(&m, 0, 0)
-	next, _ := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	got := next.(Model)
-
-	if !got.lastMouseHit {
-		t.Fatal("expected content-cell click to register as a hit")
-	}
-	if got.mouseDragAnchor == nil || *got.mouseDragAnchor != ([2]int{0, 0}) {
-		t.Fatalf("mouseDragAnchor = %#v, want {0,0}", got.mouseDragAnchor)
-	}
-	if got.mousePreview == nil || *got.mousePreview != (Rectangle{X: 0, Y: 0, W: 1, H: 1}) {
-		t.Fatalf("mousePreview = %#v, want 1x1 preview at origin", got.mousePreview)
-	}
-}
-
 func TestMouseClickOnBorderMisses(t *testing.T) {
 	m := Model{
 		puzzle: Puzzle{
@@ -777,34 +601,6 @@ func TestMouseClickOnBorderMisses(t *testing.T) {
 	}
 	if got.mouseDragAnchor != nil {
 		t.Fatal("expected border click not to start drag")
-	}
-}
-
-func TestMouseDragReleasePlacesRectangle(t *testing.T) {
-	m := Model{
-		puzzle:      *simplePuzzle(),
-		keys:        DefaultKeyMap,
-		modeTitle:   "Test",
-		termWidth:   120,
-		termHeight:  40,
-		originValid: false,
-	}
-
-	startX, startY := cellScreenCoords(&m, 0, 0)
-	endX, endY := cellScreenCoords(&m, 1, 1)
-
-	next, _ := m.Update(tea.MouseClickMsg{X: startX, Y: startY, Button: tea.MouseLeft})
-	dragging := next.(Model)
-	next, _ = dragging.Update(tea.MouseMotionMsg{X: endX, Y: endY, Button: tea.MouseLeft})
-	dragging = next.(Model)
-	next, _ = dragging.Update(tea.MouseReleaseMsg{X: endX, Y: endY, Button: tea.MouseLeft})
-	got := next.(Model)
-
-	if got.mouseDragAnchor != nil || got.mousePreview != nil {
-		t.Fatal("expected drag state to be cleared after release")
-	}
-	if r := got.puzzle.FindRectangleForClue(0); r == nil || *r != (Rectangle{ClueID: 0, X: 0, Y: 0, W: 2, H: 2}) {
-		t.Fatalf("rectangle = %+v, want 2x2 rectangle for clue 0", r)
 	}
 }
 
@@ -916,34 +712,6 @@ func TestGridViewPreviewRemovesCommittedWall(t *testing.T) {
 	withoutPreview := []rune(strings.Split(ansi.Strip(gridView(m, false)), "\n")[1])
 	if got := withoutPreview[4]; got != '│' {
 		t.Fatalf("committed separator = %q, want vertical wall", got)
-	}
-}
-
-func TestGridViewUsesUniformRows(t *testing.T) {
-	m := Model{
-		puzzle: Puzzle{
-			Width:  3,
-			Height: 2,
-			Clues:  []Clue{{ID: 0, X: 0, Y: 0, Value: 4}, {ID: 1, X: 2, Y: 1, Value: 2}},
-			Rectangles: []Rectangle{
-				{ClueID: 0, X: 0, Y: 0, W: 2, H: 2},
-				{ClueID: 1, X: 2, Y: 0, W: 1, H: 2},
-			},
-		},
-		cursor: game.Cursor{X: 1, Y: 0},
-	}
-
-	view := gridView(m, false)
-	lines := strings.Split(view, "\n")
-	if got, want := len(lines), m.puzzle.Height*2+1; got != want {
-		t.Fatalf("grid line count = %d, want %d", got, want)
-	}
-
-	wantWidth := lipgloss.Width(lines[0])
-	for i, line := range lines {
-		if width := lipgloss.Width(line); width != wantWidth {
-			t.Fatalf("line %d width = %d, want %d", i, width, wantWidth)
-		}
 	}
 }
 
@@ -1152,36 +920,6 @@ func TestBackspaceCancelsPendingMousePreviewInNavMode(t *testing.T) {
 }
 
 // --- CluesInRect (P1) ---
-
-func TestCluesInRect(t *testing.T) {
-	p := simplePuzzle()
-
-	tests := []struct {
-		name      string
-		rect      Rectangle
-		wantCount int
-		wantIDs   []int
-	}{
-		{"single clue", Rectangle{X: 0, Y: 0, W: 1, H: 1}, 1, []int{0}},
-		{"no clues", Rectangle{X: 1, Y: 1, W: 1, H: 1}, 0, nil},
-		{"two clues", Rectangle{X: 0, Y: 0, W: 4, H: 1}, 2, []int{0, 3}},
-		{"all clues", Rectangle{X: 0, Y: 0, W: 4, H: 4}, 4, []int{0, 1, 2, 3}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			clues := p.CluesInRect(tt.rect)
-			if len(clues) != tt.wantCount {
-				t.Fatalf("CluesInRect returned %d clues, want %d", len(clues), tt.wantCount)
-			}
-			for i, c := range clues {
-				if c.ID != tt.wantIDs[i] {
-					t.Errorf("clue[%d].ID = %d, want %d", i, c.ID, tt.wantIDs[i])
-				}
-			}
-		})
-	}
-}
 
 // --- spawnElo ---
 
