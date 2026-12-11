@@ -74,7 +74,7 @@ func (l layout) carve(givenRatio float64, profile generationProfile, rng *rand.R
 		Width:    l.geo.width,
 		Height:   l.geo.height,
 		Cages:    l.cages,
-		Givens:   removeClues(l.geo, l.solution, givenRatio, profile, rng),
+		Givens:   removeClues(l.geo, l.solution, givenRatio, profile, rng, nil),
 		Solution: cloneGrid(l.solution),
 	}
 }
@@ -422,7 +422,11 @@ func generateSolution(geo *geometry, rng *rand.Rand) (grid, bool) {
 	return solution, true
 }
 
-func removeClues(geo *geometry, solution grid, givenRatio float64, profile generationProfile, rng *rand.Rand) grid {
+// removeClues digs solution down to givenRatio, keeping only removals that
+// leave a unique puzzle. visit, when set, sees the givens after each unique
+// removal, with the count of givens left; it can undo that removal with keep false and stop the dig with
+// more false.
+func removeClues(geo *geometry, solution grid, givenRatio float64, profile generationProfile, rng *rand.Rand, visit func(givens grid, remaining int) (keep, more bool)) grid {
 	givens := cloneGrid(solution)
 	totalCells := geo.width * geo.height
 	target := int(float64(totalCells) * givenRatio)
@@ -469,7 +473,19 @@ func removeClues(geo *geometry, solution grid, givenRatio float64, profile gener
 			remainingByCage[cageIdx]++
 			continue
 		}
-		remaining--
+		keep, more := true, true
+		if visit != nil {
+			keep, more = visit(givens, remaining-1)
+		}
+		if keep {
+			remaining--
+		} else {
+			givens[cell.y][cell.x] = value
+			remainingByCage[cageIdx]++
+		}
+		if !more {
+			break
+		}
 	}
 
 	return givens
