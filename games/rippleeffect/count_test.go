@@ -70,3 +70,15 @@ func TestCountSolutionsMatchesPlainSearch(t *testing.T) {
 		}
 	}
 }
+
+func candidatesForCell(geo *geometry, state grid, cell point) []int {
+	cageIdx := geo.cageGrid[cell.y][cell.x]
+	size := geo.cageSizes[cageIdx]
+	candidates := make([]int, 0, size)
+	for value := 1; value <= size; value++ {
+		if valueAllowed(geo, state, cell, value) {
+			candidates = append(candidates, value)
+		}
+	}
+	return candidates
+}

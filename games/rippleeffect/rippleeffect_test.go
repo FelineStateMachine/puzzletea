@@ -274,7 +274,6 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 		"width",
 		"height",
 		"cells",
-		"max_cage",
 		"actual_max_cage",
 		"cage_count",
 		"avg_cage_size",
@@ -282,9 +281,8 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 		"given_count",
 		"empty_count",
 		"given_density",
-		"target_givens",
+		"logic_effort",
 		"solution_count",
-		"geometry_cages",
 	}
 	for _, key := range required {
 		if _, ok := report.Metrics[key]; !ok {
@@ -898,4 +896,35 @@ func countZeroGivenCages(puzzle Puzzle) int {
 		}
 	}
 	return count
+}
+
+func TestGradeLogicSolvesBandPuzzles(t *testing.T) {
+	for idx, mode := range eloBands {
+		rng := rand.New(rand.NewPCG(uint64(idx), 7))
+		puzzle, err := mode.generatePuzzleSeeded(rng)
+		if err != nil {
+			t.Fatal(err)
+		}
+		geo, err := buildGeometry(puzzle.Width, puzzle.Height, puzzle.Cages)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if grade := gradeLogic(geo, puzzle.Givens); !grade.Solved {
+			t.Fatalf("%dx%d: technique solver stuck", mode.Size, mode.Size)
+		}
+	}
+}
+
+func TestActualEloRisesWithEffort(t *testing.T) {
+	prev := difficulty.Elo(-1)
+	for _, effort := range []float64{0.5, 1, 2, 4, 8, 16, 32} {
+		elo := rippleEffectActualElo(difficulty.Metrics{"logic_solved": 1, "logic_effort": effort})
+		if elo <= prev && elo != difficulty.SoftCapElo {
+			t.Fatalf("effort %.1f rated %d, not above %d", effort, elo, prev)
+		}
+		prev = elo
+	}
+	if got := rippleEffectActualElo(difficulty.Metrics{"logic_solved": 0}); got != difficulty.SoftCapElo {
+		t.Fatalf("unsolved puzzle rated %d, want %d", got, difficulty.SoftCapElo)
+	}
 }
