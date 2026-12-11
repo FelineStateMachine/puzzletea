@@ -111,8 +111,16 @@ func (s *logicState) consistent() bool {
 		}
 	}
 	for h := range houseCount {
+		// Unrolled for the three values; this runs once per deduction step.
+		var room [valueCount + 1]int8
+		for _, c := range houses[h] {
+			m := s.cand[c]
+			room[1] += int8(m >> 1 & 1)
+			room[2] += int8(m >> 2 & 1)
+			room[3] += int8(m >> 3 & 1)
+		}
 		for v := 1; v <= valueCount; v++ {
-			if int(s.need[h][v]) > s.room(h, v) {
+			if s.need[h][v] > room[v] {
 				return false
 			}
 		}

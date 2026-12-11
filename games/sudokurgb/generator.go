@@ -191,10 +191,19 @@ func clueSet(g *grid) cellSet {
 	return clues
 }
 
-type swapIndex []cellSet
+// altIndex holds known alternate solutions of one solution grid, each as the
+// set of cells where it differs. A puzzle is unique only if every alternate
+// differs at some clue, so a clue that is the only one separating an alternate
+// can never be removed. It starts with the rectangle swaps and learns every
+// alternate that a removal check finds, so later digs on the same grid skip
+// those searches.
+type altIndex struct {
+	solution *grid
+	diffs    []cellSet
+}
 
-func newSwapIndex(solution *grid) swapIndex {
-	var swaps swapIndex
+func newAltIndex(solution *grid) *altIndex {
+	alts := &altIndex{solution: solution}
 	for y1 := range gridSize {
 		for y2 := y1 + 1; y2 < gridSize; y2++ {
 			for x1 := range gridSize {
@@ -211,19 +220,31 @@ func newSwapIndex(solution *grid) swapIndex {
 					swap.add(y1*gridSize + x2)
 					swap.add(y2*gridSize + x1)
 					swap.add(y2*gridSize + x2)
-					swaps = append(swaps, swap)
+					alts.diffs = append(alts.diffs, swap)
 				}
 			}
 		}
 	}
-	return swaps
+	return alts
 }
 
-func (swaps swapIndex) freeWithout(c int, clues cellSet) bool {
+// onlySeparatedBy reports whether some alternate differs from the solution at
+// clue c and at no other clue.
+func (alts *altIndex) onlySeparatedBy(c int, clues cellSet) bool {
 	var want cellSet
 	want.add(c)
-	for _, swap := range swaps {
-		if swap.and(clues) == want {
+	for _, diff := range alts.diffs {
+		if diff.and(clues) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// unseparated reports whether some alternate agrees with every clue.
+func (alts *altIndex) unseparated(clues cellSet) bool {
+	for _, diff := range alts.diffs {
+		if diff.and(clues) == (cellSet{}) {
 			return true
 		}
 	}
@@ -234,6 +255,9 @@ type searcher struct {
 	state quotaState
 	empty [cellCount]uint8
 	n     int
+	// value holds the search's current guesses; after count finds a
+	// solution with limit 1 it still holds that solution.
+	value [cellCount]uint8
 }
 
 func newSearcher(g *grid) (searcher, bool) {
@@ -303,6 +327,7 @@ func (s *searcher) count(k, limit int) int {
 		if bestMask&(1<<value) == 0 {
 			continue
 		}
+		s.value[idx] = uint8(value)
 		s.take(idx, value)
 		count += s.count(k+1, limit-count)
 		s.give(idx, value)
@@ -341,6 +366,19 @@ func (s *searcher) removalBreaksUniqueness(p pos, saved int) bool {
 	return found
 }
 
+// foundDiff returns the cells where the solution that removalBreaksUniqueness
+// just found for p differs from solution.
+func (s *searcher) foundDiff(p pos, solution *grid) cellSet {
+	var diff cellSet
+	diff.add(p.y*gridSize + p.x)
+	for _, c := range s.empty[:s.n] {
+		if s.value[c] != uint8(solution[c/gridSize][c%gridSize].v) {
+			diff.add(int(c))
+		}
+	}
+	return diff
+}
+
 type emptyCounts struct {
 	row, col, box [gridSize]int
 }
@@ -368,7 +406,7 @@ func pickRemovalCandidateIndex(empties *emptyCounts, positions []pos, rng *rand.
 	return bestIndex
 }
 
-func digClues(g *grid, swaps swapIndex, positions []pos, empties *emptyCounts, filled, providedCount int, rng *rand.Rand) {
+func digClues(g *grid, alts *altIndex, positions []pos, empties *emptyCounts, filled, providedCount int, rng *rand.Rand) {
 	search, _ := newSearcher(g)
 	clues := clueSet(g)
 	for len(positions) > 0 && filled > providedCount {
@@ -378,7 +416,11 @@ func digClues(g *grid, swaps swapIndex, positions []pos, empties *emptyCounts, f
 		positions = positions[:len(positions)-1]
 
 		saved := g[p.y][p.x].v
-		if swaps.freeWithout(p.y*gridSize+p.x, clues) || search.removalBreaksUniqueness(p, saved) {
+		if alts.onlySeparatedBy(p.y*gridSize+p.x, clues) {
+			continue
+		}
+		if search.removalBreaksUniqueness(p, saved) {
+			alts.diffs = append(alts.diffs, search.foundDiff(p, alts.solution))
 			continue
 		}
 		clues.remove(p.y*gridSize + p.x)
@@ -403,16 +445,27 @@ func collectFilledCells(g *grid) []cell {
 }
 
 func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
-	bestCells := []cell{}
-	bestCount := gridSize*gridSize + 1
+	return digPuzzle(providedCount, rng).cells
+}
 
-	for range 96 {
+// dugPuzzle is a unique puzzle with the alternates learned while digging it,
+// so later redigs of the same solution start from them.
+type dugPuzzle struct {
+	cells []cell
+	alts  *altIndex
+}
+
+func digPuzzle(providedCount int, rng *rand.Rand) dugPuzzle {
+	best := dugPuzzle{cells: []cell{}}
+	bestCount := cellCount + 1
+
+	for range digAttempts {
 		g := newGrid(nil)
 		if !fillGridSeeded(&g, rng) {
 			continue
 		}
 
-		positions := make([]pos, 0, gridSize*gridSize)
+		positions := make([]pos, 0, cellCount)
 		for y := range gridSize {
 			for x := range gridSize {
 				positions = append(positions, pos{x: x, y: y})
@@ -422,17 +475,35 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 			positions[i], positions[j] = positions[j], positions[i]
 		})
 
-		digClues(&g, newSwapIndex(&g), positions, &emptyCounts{}, gridSize*gridSize, providedCount, rng)
+		solution := g
+		dug := dugPuzzle{alts: newAltIndex(&solution)}
+		digClues(&g, dug.alts, positions, &emptyCounts{}, cellCount, providedCount, rng)
 
-		cells := collectFilledCells(&g)
-		if len(cells) == providedCount {
-			return cells
+		dug.cells = collectFilledCells(&g)
+		for range redigAttempts {
+			if len(dug.cells) <= providedCount {
+				break
+			}
+			if next := redig(dug.cells, providedCount, dug.alts, rng); len(next) < len(dug.cells) {
+				dug.cells = next
+			}
 		}
-		if len(cells) < bestCount {
-			bestCount = len(cells)
-			bestCells = cells
+		if len(dug.cells) == providedCount {
+			return dug
+		}
+		if len(dug.cells) < bestCount {
+			bestCount = len(dug.cells)
+			best = dug
 		}
 	}
 
-	return bestCells
+	return best
 }
+
+const (
+	// digAttempts fresh grids, each followed by up to redigAttempts local
+	// redigs, try to reach providedCount exactly. Redigs reuse the grid's
+	// learned alternates, so they are far cheaper than a fresh dig.
+	digAttempts   = 4
+	redigAttempts = 16
+)
