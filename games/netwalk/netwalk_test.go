@@ -181,34 +181,14 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 }
 
 func TestFrontierWeightPrefersPackedCandidatesOnHardProfiles(t *testing.T) {
-	active := map[point]struct{}{
-		{X: 2, Y: 2}: {},
-		{X: 1, Y: 1}: {},
-		{X: 3, Y: 1}: {},
+	grid := newTreeGrid(5)
+	for _, p := range []point{{X: 2, Y: 2}, {X: 1, Y: 1}, {X: 3, Y: 1}} {
+		grid.add(p)
 	}
-	adjacency := map[point]directionMask{
-		{X: 2, Y: 2}: 0,
-		{X: 1, Y: 1}: 0,
-		{X: 3, Y: 1}: 0,
-	}
-	bounds := activeBounds{minX: 0, maxX: 4, minY: 0, maxY: 4}
+	grid.bounds = activeBounds{minX: 0, maxX: 4, minY: 0, maxY: 4}
 
-	packed := frontierWeight(
-		5,
-		frontierEdge{from: point{X: 2, Y: 2}, to: point{X: 2, Y: 1}},
-		active,
-		adjacency,
-		bounds,
-		hardProfile,
-	)
-	isolated := frontierWeight(
-		5,
-		frontierEdge{from: point{X: 2, Y: 2}, to: point{X: 2, Y: 3}},
-		active,
-		adjacency,
-		bounds,
-		hardProfile,
-	)
+	packed := frontierWeight(grid, frontierEdge{from: point{X: 2, Y: 2}, to: point{X: 2, Y: 1}}, hardProfile)
+	isolated := frontierWeight(grid, frontierEdge{from: point{X: 2, Y: 2}, to: point{X: 2, Y: 3}}, hardProfile)
 	if packed <= isolated {
 		t.Fatalf("packed frontier weight = %d, want > isolated %d", packed, isolated)
 	}
