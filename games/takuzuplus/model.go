@@ -7,7 +7,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/FelineStateMachine/puzzletea/game"
-	"github.com/FelineStateMachine/puzzletea/games/takuzu"
 )
 
 type Model struct {
@@ -118,9 +117,12 @@ func (m Model) checkSolved() bool {
 			}
 		}
 	}
-	return takuzu.CheckConstraintsGrid(m.grid, m.size) &&
-		takuzu.HasUniqueLinesGrid(m.grid, m.size) &&
-		checkRelations(m.grid, m.relations)
+	if _, ok := pairSolvers[m.size]; !ok {
+		return false
+	}
+	solver := pairSolverFor(m.size, m.relations)
+	defer pairSolvers[m.size].Put(solver)
+	return solver.Count(m.grid, 1) == 1
 }
 
 func (m Model) GetDebugInfo() string {

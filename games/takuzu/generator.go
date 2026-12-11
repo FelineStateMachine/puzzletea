@@ -4,181 +4,25 @@ import "math/rand/v2"
 
 type cellPos struct{ x, y int }
 
-type lineStats struct {
-	rowZero   []int
-	rowOne    []int
-	colZero   []int
-	colOne    []int
-	rowFilled []int
-	colFilled []int
-}
-
-type mrvChoice struct {
-	x, y  int
-	vals  [2]rune
-	count int
-}
-
-func newLineStats(g grid, size int) *lineStats {
-	stats := &lineStats{
-		rowZero:   make([]int, size),
-		rowOne:    make([]int, size),
-		colZero:   make([]int, size),
-		colOne:    make([]int, size),
-		rowFilled: make([]int, size),
-		colFilled: make([]int, size),
-	}
-
-	for y := range size {
-		for x := range size {
-			val := g[y][x]
-			if val == emptyCell {
-				continue
-			}
-
-			stats.rowFilled[y]++
-			stats.colFilled[x]++
-			switch val {
-			case zeroCell:
-				stats.rowZero[y]++
-				stats.colZero[x]++
-			case oneCell:
-				stats.rowOne[y]++
-				stats.colOne[x]++
-			}
-		}
-	}
-
-	return stats
-}
-
-func (s *lineStats) apply(x, y int, val rune, delta int) {
-	s.rowFilled[y] += delta
-	s.colFilled[x] += delta
-
-	switch val {
-	case zeroCell:
-		s.rowZero[y] += delta
-		s.colZero[x] += delta
-	case oneCell:
-		s.rowOne[y] += delta
-		s.colOne[x] += delta
-	}
-}
-
-const fillNodeBudgetPerCell = 16
-
 func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 	if size <= 0 || size%2 != 0 || size > maxSolverSize {
 		panic("takuzu: grid size must be even and at most 16")
 	}
+	solver := newLineSolver(size)
+	var st solverState
+	if !solver.randomSolution(&st, rng) {
+		panic("takuzu: no complete grid")
+	}
 	g := newGrid(createEmptyState(size))
-
-	budget := fillNodeBudgetPerCell * size * size
-	for {
-		for y := range size {
-			for x := range size {
-				g[y][x] = emptyCell
-			}
-		}
-
-		stats := newLineStats(g, size)
-		nodes := budget
-		if fillGridBudgeted(g, size, rng, stats, &nodes) {
-			return g
-		}
-		budget *= 2
-	}
-}
-
-func fillGridBudgeted(g grid, size int, rng *rand.Rand, stats *lineStats, nodes *int) bool {
-	if *nodes == 0 {
-		return false
-	}
-	if *nodes > 0 {
-		*nodes--
-	}
-
-	choice := selectMRVCell(g, size, stats, rng)
-	if choice.x < 0 {
-		return true
-	}
-	if choice.count == 0 {
-		return false
-	}
-
-	if choice.count == 2 && rng.IntN(2) == 0 {
-		choice.vals[0], choice.vals[1] = choice.vals[1], choice.vals[0]
-	}
-
-	for i := range choice.count {
-		v := choice.vals[i]
-		g[choice.y][choice.x] = v
-		stats.apply(choice.x, choice.y, v, 1)
-		if fillGridBudgeted(g, size, rng, stats, nodes) {
-			return true
-		}
-		stats.apply(choice.x, choice.y, v, -1)
-		g[choice.y][choice.x] = emptyCell
-		if *nodes == 0 {
-			return false
-		}
-	}
-
-	return false
-}
-
-func selectMRVCell(g grid, size int, stats *lineStats, rng *rand.Rand) mrvChoice {
-	choice := mrvChoice{x: -1, y: -1, count: 3}
-	tieCount := 0
-
 	for y := range size {
 		for x := range size {
-			if g[y][x] != emptyCell {
-				continue
-			}
-
-			vals, count := cellCandidates(g, size, x, y, stats)
-			if count == 0 {
-				return mrvChoice{x: x, y: y}
-			}
-
-			if count < choice.count {
-				choice = mrvChoice{x: x, y: y, vals: vals, count: count}
-				tieCount = 1
-				continue
-			}
-
-			if count == choice.count {
-				tieCount++
-				if rng != nil && rng.IntN(tieCount) == 0 {
-					choice = mrvChoice{x: x, y: y, vals: vals, count: count}
-				}
+			g[y][x] = zeroCell
+			if st.rowOne[y]&(1<<x) != 0 {
+				g[y][x] = oneCell
 			}
 		}
 	}
-
-	if choice.x < 0 {
-		return mrvChoice{x: -1, y: -1, count: 0}
-	}
-
-	return choice
-}
-
-func cellCandidates(g grid, size, x, y int, stats *lineStats) ([2]rune, int) {
-	var vals [2]rune
-	count := 0
-
-	if canPlaceWithStats(g, size, x, y, zeroCell, stats) {
-		vals[count] = zeroCell
-		count++
-	}
-	if canPlaceWithStats(g, size, x, y, oneCell, stats) {
-		vals[count] = oneCell
-		count++
-	}
-
-	return vals, count
+	return g
 }
 
 func generatePuzzleSeeded(complete grid, size int, prefilled float64, rng *rand.Rand) (puzzle grid, provided [][]bool) {
@@ -357,131 +201,6 @@ func colEqual(g grid, size, c1, c2 int) bool {
 	return true
 }
 
-func canPlace(g grid, size, x, y int, val rune) bool {
-	stats := newLineStats(g, size)
-	return canPlaceWithStats(g, size, x, y, val, stats)
-}
-
-func canPlaceWithStats(g grid, size, x, y int, val rune, stats *lineStats) bool {
-	if g[y][x] != emptyCell {
-		return false
-	}
-
-	if x >= 2 && g[y][x-1] == val && g[y][x-2] == val {
-		return false
-	}
-	if x >= 1 && x < size-1 && g[y][x-1] == val && g[y][x+1] == val {
-		return false
-	}
-	if x <= size-3 && g[y][x+1] == val && g[y][x+2] == val {
-		return false
-	}
-
-	if y >= 2 && g[y-1][x] == val && g[y-2][x] == val {
-		return false
-	}
-	if y >= 1 && y < size-1 && g[y-1][x] == val && g[y+1][x] == val {
-		return false
-	}
-	if y <= size-3 && g[y+1][x] == val && g[y+2][x] == val {
-		return false
-	}
-
-	half := size / 2
-	switch val {
-	case zeroCell:
-		if stats.rowZero[y] >= half || stats.colZero[x] >= half {
-			return false
-		}
-	case oneCell:
-		if stats.rowOne[y] >= half || stats.colOne[x] >= half {
-			return false
-		}
-	}
-
-	if stats.rowFilled[y] == size-1 {
-		for other := range size {
-			if other != y && stats.rowFilled[other] == size && rowEqualWith(g[y], g[other], x, val) {
-				return false
-			}
-		}
-	}
-
-	if stats.colFilled[x] == size-1 {
-		for other := range size {
-			if other != x && stats.colFilled[other] == size && colEqualWith(g, size, x, other, y, val) {
-				return false
-			}
-		}
-	}
-
-	return true
-}
-
-func rowEqualWith(a, b []rune, overrideIdx int, overrideVal rune) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		av := a[i]
-		if i == overrideIdx {
-			av = overrideVal
-		}
-		if av != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func colEqualWith(g grid, size, c1, c2, overrideRow int, overrideVal rune) bool {
-	for r := range size {
-		v1 := g[r][c1]
-		if r == overrideRow {
-			v1 = overrideVal
-		}
-		if v1 != g[r][c2] {
-			return false
-		}
-	}
-	return true
-}
-
 func GenerateCompleteGridSeeded(size int, rng *rand.Rand) [][]rune {
 	return generateCompleteSeeded(size, rng).clone()
-}
-
-func GeneratePuzzleFromCompleteSeeded(complete [][]rune, size int, prefilled float64, rng *rand.Rand) ([][]rune, [][]bool) {
-	puzzle, provided := generatePuzzleSeeded(grid(complete).clone(), size, prefilled, rng)
-	return puzzle.clone(), provided
-}
-
-func CheckConstraintsGrid(g [][]rune, size int) bool {
-	return checkConstraints(grid(g), size)
-}
-
-func HasUniqueLinesGrid(g [][]rune, size int) bool {
-	return hasUniqueLines(grid(g), size)
-}
-
-func CanPlaceInGrid(g [][]rune, size, x, y int, val rune) bool {
-	return canPlace(grid(g), size, x, y, val)
-}
-
-// PlacementChecker answers CanPlaceInGrid for many cells of one grid while
-// counting row and column totals once. The grid must not change between
-// NewPlacementChecker and the last CanPlace call.
-type PlacementChecker struct {
-	g     grid
-	size  int
-	stats *lineStats
-}
-
-func NewPlacementChecker(g [][]rune, size int) PlacementChecker {
-	return PlacementChecker{g: grid(g), size: size, stats: newLineStats(grid(g), size)}
-}
-
-// CanPlace reports the same result as CanPlaceInGrid for the checker's grid.
-func (c PlacementChecker) CanPlace(x, y int, val rune) bool {
-	return canPlaceWithStats(c.g, c.size, x, y, val, c.stats)
 }

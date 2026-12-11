@@ -9,21 +9,6 @@ func generateComplete(size int) grid {
 	return generateCompleteSeeded(size, rng)
 }
 
-func fillGrid(g grid, size int) bool {
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return fillGridSeeded(g, size, rng)
-}
-
-func fillGridSeeded(g grid, size int, rng *rand.Rand) bool {
-	stats := newLineStats(g, size)
-	return fillGridSeededWithStats(g, size, rng, stats)
-}
-
-func fillGridSeededWithStats(g grid, size int, rng *rand.Rand, stats *lineStats) bool {
-	nodes := -1
-	return fillGridBudgeted(g, size, rng, stats, &nodes)
-}
-
 // generatePuzzle removes cells from a complete grid to create a puzzle with a unique solution.
 func generatePuzzle(complete grid, size int, prefilled float64) (puzzle grid, provided [][]bool) {
 	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))

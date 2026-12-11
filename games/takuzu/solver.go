@@ -2,6 +2,7 @@ package takuzu
 
 import (
 	"math/bits"
+	"math/rand/v2"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 )
@@ -288,4 +289,65 @@ func boolMask(on bool, bit uint16) uint16 {
 // the logic_* and uses_* metrics that LogicDifficulty reads.
 func (p *PairSolver) AddLogicMetrics(g [][]rune, metrics difficulty.Metrics) {
 	addLogicMetrics(metrics, p.s.gradeLogic(grid(g)))
+}
+
+func (s *lineSolver) randomSolution(st *solverState, rng *rand.Rand) bool {
+	if !s.propagate(st) {
+		return false
+	}
+	bestLine, bestCount, bestIsRow, ties := -1, 0, true, 0
+	for _, row := range [2]bool{true, false} {
+		for i := range s.size {
+			one, zero := st.colOne[i], st.colZero[i]
+			if row {
+				one, zero = st.rowOne[i], st.rowZero[i]
+			}
+			if one|zero == s.full {
+				continue
+			}
+			info := s.colInfo(st, i)
+			if row {
+				info = s.rowInfo(st, i)
+			}
+			switch {
+			case bestLine < 0 || info.count < bestCount:
+				bestLine, bestCount, bestIsRow, ties = i, info.count, row, 1
+			case info.count == bestCount:
+				ties++
+				if rng.IntN(ties) == 0 {
+					bestLine, bestIsRow = i, row
+				}
+			}
+		}
+	}
+	if bestLine < 0 {
+		return true
+	}
+
+	unknown := s.full &^ (st.colOne[bestLine] | st.colZero[bestLine])
+	if bestIsRow {
+		unknown = s.full &^ (st.rowOne[bestLine] | st.rowZero[bestLine])
+	}
+	j := nthBit(unknown, rng.IntN(bits.OnesCount16(unknown)))
+	x, y := j, bestLine
+	if !bestIsRow {
+		x, y = bestLine, j
+	}
+	first := rng.IntN(2) == 0
+	for _, one := range [2]bool{first, !first} {
+		next := *st
+		s.fill(&next, true, y, boolMask(one, 1<<x), boolMask(!one, 1<<x))
+		if s.randomSolution(&next, rng) {
+			*st = next
+			return true
+		}
+	}
+	return false
+}
+
+func nthBit(m uint16, n int) int {
+	for range n {
+		m &= m - 1
+	}
+	return bits.TrailingZeros16(m)
 }

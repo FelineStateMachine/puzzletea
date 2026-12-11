@@ -19,22 +19,33 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 
 	target := takuzuPrefilledForElo(t, elo)
 	rng := difficulty.EloRNG("takuzu", seed, elo)
-	var bestComplete, bestPuzzle [][]rune
+	var bestPuzzle grid
 	var bestProvided [][]bool
 	var bestReport difficulty.Report
-	for i := range takuzuEloCandidates {
-		if err := ctx.Err(); err != nil {
-			return nil, difficulty.Report{}, err
+	for round := range takuzuEloRounds {
+		var roundComplete, roundPuzzle grid
+		var roundProvided [][]bool
+		var roundReport difficulty.Report
+		for i := range takuzuEloCandidates {
+			if err := ctx.Err(); err != nil {
+				return nil, difficulty.Report{}, err
+			}
+			prefilled := target + takuzuPrefilledSpread*(float64(i)/(takuzuEloCandidates-1)-0.5)
+			complete := generateCompleteSeeded(t.Size, rng)
+			puzzle, provided := generatePuzzleSeeded(complete, t.Size, prefilled, rng)
+			report := scoreTakuzuElo(elo, puzzle, provided, target)
+			if difficulty.BetterCandidate(report, roundReport, elo, i > 0) {
+				roundComplete, roundPuzzle, roundProvided, roundReport = complete, puzzle, provided, report
+			}
 		}
-		prefilled := target + takuzuPrefilledSpread*(float64(i)/(takuzuEloCandidates-1)-0.5)
-		complete := GenerateCompleteGridSeeded(t.Size, rng)
-		puzzle, provided := GeneratePuzzleFromCompleteSeeded(complete, t.Size, prefilled, rng)
-		report := scoreTakuzuElo(elo, puzzle, provided, target)
-		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
-			bestComplete, bestPuzzle, bestProvided, bestReport = complete, puzzle, provided, report
+		roundReport = steerTakuzuElo(roundComplete, roundPuzzle, roundProvided, roundReport, target, rng)
+		if difficulty.BetterCandidate(roundReport, bestReport, elo, round > 0) {
+			bestPuzzle, bestProvided, bestReport = roundPuzzle, roundProvided, roundReport
+		}
+		if eloGap(bestReport) <= takuzuRoundTolerance {
+			break
 		}
 	}
-	bestReport = steerTakuzuElo(grid(bestComplete), grid(bestPuzzle), bestProvided, bestReport, target, rng)
 
 	gamer, err := New(t, bestPuzzle, bestProvided)
 	if err != nil {
@@ -43,13 +54,17 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 	return gamer, bestReport, nil
 }
 
-const takuzuEloCandidates = 6
+const (
+	takuzuEloCandidates = 6
+	takuzuEloRounds     = 4
+)
 
 const takuzuPrefilledSpread = 0.08
 
 const (
-	takuzuEloTolerance = 40
-	takuzuSteerSteps   = 24
+	takuzuEloTolerance   = 20
+	takuzuRoundTolerance = 40
+	takuzuSteerSteps     = 24
 
 	takuzuMaxSteerDensity = 0.66
 )
@@ -169,7 +184,7 @@ var techniqueWeight = [techCount]float64{
 	techBalance:       0,
 	techLineAnalysis:  0.4,
 	techDuplicate:     0.6,
-	techContradiction: 0.9,
+	techContradiction: 1,
 }
 
 var techniqueEffort = [techCount]float64{
@@ -207,7 +222,10 @@ func takuzuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
 
-const takuzuMaxEffort = 150
+const (
+	takuzuMinEffort = 0.25
+	takuzuMaxEffort = 150
+)
 
 // LogicDifficulty reads the metrics addLogicMetrics wrote and returns the
 // hardest technique's weight and the log-scaled reasoning effort, both on a
@@ -220,7 +238,7 @@ func LogicDifficulty(metrics difficulty.Metrics) (technique, effort float64) {
 			technique = techniqueWeight[hardest]
 		}
 	}
-	effort = difficulty.Normalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(takuzuMaxEffort))
+	effort = difficulty.Normalize(math.Log1p(metrics["logic_effort"]), math.Log1p(takuzuMinEffort), math.Log1p(takuzuMaxEffort))
 	return technique, effort
 }
 
