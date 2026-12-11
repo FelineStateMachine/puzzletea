@@ -46,11 +46,8 @@ func TestFillBottlenecksFillsChokePoint(t *testing.T) {
 		{1, 2, 2},
 	}
 	s, st := newLogicSolver(g, 3)
-	if !s.components(st, true) {
+	if !s.refresh(st) {
 		t.Fatal("fixture invalid")
-	}
-	for i := range s.n {
-		s.places[i] = 0
 	}
 	s.fillBottlenecks(st)
 	if s.places[1] != 3 {

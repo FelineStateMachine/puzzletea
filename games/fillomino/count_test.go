@@ -79,7 +79,7 @@ func TestCountSolutionsFindsChainGrowth(t *testing.T) {
 	}
 }
 
-func TestRemovalKeepsUniqueMatchesCount(t *testing.T) {
+func TestKeepsUniqueMatchesCount(t *testing.T) {
 	trials := 60
 	if testing.Short() {
 		trials = 10
@@ -95,11 +95,11 @@ func TestRemovalKeepsUniqueMatchesCount(t *testing.T) {
 		for y := range givens {
 			for x := range givens[y] {
 				value := givens[y][x]
-				got := removalKeepsUnique(givens, maxRegion, point{x: x, y: y}, value, math.MaxInt)
+				got := newLogicBoard(6, 6).keepsUnique(givens, maxRegion, point{x: x, y: y}, value, math.MaxInt)
 				givens[y][x] = 0
 				want := countSolutions(givens, maxRegion, 2) == 1
 				if got != want {
-					t.Fatalf("trial %d cell (%d,%d): removalKeepsUnique = %v, count says %v", i, x, y, got, want)
+					t.Fatalf("trial %d cell (%d,%d): keepsUnique = %v, count says %v", i, x, y, got, want)
 				}
 				if !got {
 					givens[y][x] = value

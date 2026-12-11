@@ -178,12 +178,13 @@ func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand,
 		cells[i], cells[j] = cells[j], cells[i]
 	})
 
+	s := newLogicBoard(width, height)
 	remaining := len(cells)
 	for _, cell := range cells {
 		if remaining <= target {
 			break
 		}
-		if !removalKeepsUnique(givens, maxRegion, cell, givens[cell.y][cell.x], removalSearchBudget) {
+		if !s.keepsUnique(givens, maxRegion, cell, givens[cell.y][cell.x], removalSearchBudget) {
 			continue
 		}
 		value := givens[cell.y][cell.x]
