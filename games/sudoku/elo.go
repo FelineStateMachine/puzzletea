@@ -3,6 +3,7 @@ package sudoku
 import (
 	"context"
 	"math"
+	"math/rand/v2"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -19,12 +20,11 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 		return nil, difficulty.Report{}, err
 	}
 
-	providedCount := providedCountForElo(elo)
 	var bestProvided []cell
 	var bestReport difficulty.Report
 	haveBest := false
 	for candidate := range difficulty.CandidateCount(elo) {
-		provided := GenerateProvidedCellsSeeded(providedCount, difficulty.EloRNG("sudoku", difficulty.CandidateSeed(seed, candidate), elo))
+		provided := digTowardElo(elo, difficulty.EloRNG("sudoku", difficulty.CandidateSeed(seed, candidate), elo))
 		report := scoreSudokuElo(elo, provided)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestProvided = provided
@@ -44,20 +44,60 @@ func providedCountForElo(elo difficulty.Elo) int {
 	return max(45-int(math.Round(score*28)), 17)
 }
 
+// digTowardElo digs one puzzle and keeps the point of the dig whose Elo
+// lands closest to target. Each removal costs about 107 Elo and a harder
+// technique adds more, so a dig aimed only at a clue count can stall short of
+// the target or jump past it; checking every step catches the nearest one.
+func digTowardElo(target difficulty.Elo, rng *rand.Rand) []cell {
+	floor := providedCountForElo(target)
+	var best grid
+	bestDelta := -1
+	dug := digPuzzle(floor, techniqueCeiling(floor), rng, func(g *grid, grade logicGrade) bool {
+		elo := puzzleElo(g, grade)
+		if delta := absElo(elo - target); bestDelta < 0 || delta < bestDelta {
+			best, bestDelta = *g, delta
+		}
+		return elo < target
+	})
+	if bestDelta < 0 {
+		best = dug
+	}
+	return providedCells(&best)
+}
+
+func absElo(e difficulty.Elo) int {
+	return int(max(e, -e))
+}
+
+// puzzleElo rates a dug puzzle from the grade its removal check already
+// made. A kept puzzle is either solved by logic, or graded with every
+// technique and unsolved, so only the latter needs a search.
+func puzzleElo(g *grid, grade logicGrade) difficulty.Elo {
+	if !grade.Solved {
+		metrics, _ := sudokuMetrics(g, grade)
+		return sudokuActualElo(metrics)
+	}
+	metrics := difficulty.Metrics{"unknown_count": float64(emptyCells(g))}
+	addLogicMetrics(metrics, grade)
+	return sudokuActualElo(metrics)
+}
+
+func emptyCells(g *grid) int {
+	empty := 0
+	for y := range gridSize {
+		for x := range gridSize {
+			if g[y][x].v == 0 {
+				empty++
+			}
+		}
+	}
+	return empty
+}
+
 func scoreSudokuElo(target difficulty.Elo, provided []cell) difficulty.Report {
 	g := newGrid(provided)
-	solutions, stats := countSolutionsWithEloStats(&g, 2)
-	metrics := difficulty.Metrics{
-		"clue_count":     float64(len(provided)),
-		"unknown_count":  float64(gridSize*gridSize - len(provided)),
-		"solution_count": float64(solutions),
-		"solver_nodes":   float64(stats.Nodes),
-		"branches":       float64(stats.Branches),
-		"max_depth":      float64(stats.MaxDepth),
-	}
-	addLogicMetrics(metrics, gradeLogic(&g))
+	metrics, solutions := sudokuMetrics(&g, gradeLogic(&g))
 
-	actual := sudokuActualElo(metrics)
 	confidence := difficulty.ConfidenceHigh
 	if solutions != 1 {
 		confidence = difficulty.ConfidenceLow
@@ -65,10 +105,26 @@ func scoreSudokuElo(target difficulty.Elo, provided []cell) difficulty.Report {
 
 	return difficulty.Report{
 		TargetElo:  target,
-		ActualElo:  actual,
+		ActualElo:  sudokuActualElo(metrics),
 		Confidence: confidence,
 		Metrics:    metrics,
 	}
+}
+
+func sudokuMetrics(g *grid, grade logicGrade) (difficulty.Metrics, int) {
+	clues := cellCount - emptyCells(g)
+	search := *g
+	solutions, stats := countSolutionsWithEloStats(&search, 2)
+	metrics := difficulty.Metrics{
+		"clue_count":     float64(clues),
+		"unknown_count":  float64(gridSize*gridSize - clues),
+		"solution_count": float64(solutions),
+		"solver_nodes":   float64(stats.Nodes),
+		"branches":       float64(stats.Branches),
+		"max_depth":      float64(stats.MaxDepth),
+	}
+	addLogicMetrics(metrics, grade)
+	return metrics, solutions
 }
 
 func countSolutionsWithEloStats(g *grid, limit int) (int, eloSolveStats) {

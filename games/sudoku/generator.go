@@ -236,6 +236,16 @@ func pickRemovalCandidateIndex(g *grid, positions []pos, rng *rand.Rand) int {
 }
 
 func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
+	g := digPuzzle(providedCount, techniqueCeiling(providedCount), rng, nil)
+	return providedCells(&g)
+}
+
+// digPuzzle fills a grid and removes clues down to providedCount, keeping
+// only removals that leave the puzzle solvable with techniques up to ceiling,
+// or merely unique when ceiling is techCount. visit, when set, sees the
+// puzzle and its full logic grade after each kept removal, and stops the dig by
+// returning false.
+func digPuzzle(providedCount int, ceiling technique, rng *rand.Rand, visit func(*grid, logicGrade) bool) grid {
 	g := newGrid(nil)
 	fillGridSeeded(&g, rng)
 
@@ -249,7 +259,6 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 		positions[i], positions[j] = positions[j], positions[i]
 	})
 
-	ceiling := techniqueCeiling(providedCount)
 	filled := gridSize * gridSize
 	for len(positions) > 0 && filled > providedCount {
 		idx := pickRemovalCandidateIndex(&g, positions, rng)
@@ -259,13 +268,26 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 
 		saved := g[p.y][p.x].v
 		g[p.y][p.x].v = 0
-		if !removalKeepsPuzzle(&g, ceiling) {
+		grade, ok := removalKeepsPuzzle(&g, ceiling)
+		if !ok {
 			g[p.y][p.x].v = saved
-		} else {
-			filled--
+			continue
+		}
+		filled--
+		if visit == nil {
+			continue
+		}
+		if ceiling >= techCount {
+			grade = gradeLogic(&g)
+		}
+		if !visit(&g, grade) {
+			break
 		}
 	}
+	return g
+}
 
+func providedCells(g *grid) []cell {
 	var cells []cell
 	for y := range gridSize {
 		for x := range gridSize {
@@ -294,10 +316,13 @@ func techniqueCeiling(providedCount int) technique {
 	}
 }
 
-func removalKeepsPuzzle(g *grid, ceiling technique) bool {
+// removalKeepsPuzzle reports whether g is still a valid puzzle under
+// ceiling. Below techCount it also returns the logic grade it checked with;
+// at techCount it only checks uniqueness and leaves the grade empty.
+func removalKeepsPuzzle(g *grid, ceiling technique) (logicGrade, bool) {
 	if ceiling >= techCount {
-		return countSolutions(g, 2) == 1
+		return logicGrade{Hardest: -1}, countSolutions(g, 2) == 1
 	}
 	grade := gradeLogicUpTo(g, ceiling)
-	return grade.Solved
+	return grade, grade.Solved
 }
