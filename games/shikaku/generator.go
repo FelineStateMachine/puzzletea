@@ -56,7 +56,7 @@ func GeneratePuzzleSeeded(width, height, maxRectSize int, rng *rand.Rand) (Puzzl
 }
 
 func (p *Puzzle) hasUniqueSolution() bool {
-	n, _ := countShikakuSolutionsWithEloStats(*p, 2)
+	n := countShikakuSolutions(*p, 2)
 	return n == 1
 }
 

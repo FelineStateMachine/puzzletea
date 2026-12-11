@@ -96,9 +96,9 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 		"average_candidates": 1,
 		"max_candidates":     1,
 		"solution_count":     1,
-		"solver_nodes":       1,
-		"branches":           1,
-		"max_depth":          1,
+		"logic_solved":       1,
+		"logic_effort":       0,
+		"uses_single":        1,
 	}
 	for key, min := range requiredMetrics {
 		got, ok := report.Metrics[key]
