@@ -3,7 +3,6 @@ package nurikabe
 import (
 	"context"
 	"math"
-	"sync"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -14,20 +13,17 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 		return nil, difficulty.Report{}, err
 	}
 
-	puzzles, err := generateUniquePuzzles(ctx, n, difficulty.EloRNG("nurikabe", seed, elo), nurikabeCandidateCount(n, elo))
+	// Puzzles arrive in rank order; stop at the first one that lands on target.
+	var reports []difficulty.Report
+	enough := func(p Puzzle) bool {
+		report := scoreNurikabeElo(ctx, elo, p)
+		reports = append(reports, report)
+		return nurikabeCloseEnough(report, elo)
+	}
+	puzzles, err := generateUniquePuzzles(ctx, n, difficulty.EloRNG("nurikabe", seed, elo), nurikabeCandidateCount(n, elo), enough)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	reports := make([]difficulty.Report, len(puzzles))
-	var wg sync.WaitGroup
-	for i, puzzle := range puzzles {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			reports[i] = scoreNurikabeElo(ctx, elo, puzzle)
-		}()
-	}
-	wg.Wait()
 	var best Puzzle
 	var bestReport difficulty.Report
 	for i, report := range reports {
@@ -43,11 +39,23 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 	return gamer, bestReport, nil
 }
 
+// nurikabeCandidateCount is the most unique puzzles to grade per request.
+// Early stopping keeps most requests well below it.
 func nurikabeCandidateCount(mode NurikabeMode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1]
 	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
-	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(4, max(1, scale))))
+	return int(math.Round(nurikabeCandidateScale * float64(difficulty.CandidateCount(elo)) * min(4, max(1, scale))))
 }
+
+func nurikabeCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
+	delta := report.ActualElo - elo
+	return report.Confidence == difficulty.ConfidenceHigh && delta >= -nurikabeEloTolerance && delta <= nurikabeEloTolerance
+}
+
+const (
+	nurikabeCandidateScale = 2
+	nurikabeEloTolerance   = 10
+)
 
 func scoreNurikabeElo(ctx context.Context, target difficulty.Elo, puzzle Puzzle) difficulty.Report {
 	metrics := nurikabeDifficultyMetrics(puzzle)
