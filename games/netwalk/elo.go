@@ -111,6 +111,7 @@ func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metric
 		"free_orientations": float64(deduction.initialChoices - state.nonEmpty),
 		"deduction_passes":  float64(deduction.passes),
 		"unresolved_tiles":  float64(deduction.unresolved),
+		"solution_count":    float64(countSolutions(puzzle, 2)),
 	}
 
 	for y := range puzzle.Size {

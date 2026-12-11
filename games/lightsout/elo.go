@@ -146,9 +146,9 @@ func lightsOutMetrics(grid [][]bool) difficulty.Metrics {
 		}
 	}
 
-	minMoves, solved := minSolutionMoves(grid)
+	minMoves, solutions := lightsOutSolutions(grid)
 	solvable := 0.0
-	if solved {
+	if solutions > 0 {
 		solvable = 1
 	}
 
@@ -161,17 +161,18 @@ func lightsOutMetrics(grid [][]bool) difficulty.Metrics {
 		"min_solution_moves": float64(minMoves),
 		"move_density":       ratio(minMoves, cells),
 		"solvable":           solvable,
+		"solution_count":     float64(solutions),
 	}
 }
 
-func minSolutionMoves(grid [][]bool) (int, bool) {
+func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 	height := len(grid)
 	if height == 0 {
-		return 0, true
+		return 0, 1
 	}
 	width := len(grid[0])
 	if width == 0 {
-		return 0, true
+		return 0, 1
 	}
 
 	best := width*height + 1
@@ -195,15 +196,16 @@ func minSolutionMoves(grid [][]bool) (int, bool) {
 			}
 		}
 
-		if IsSolved(work) && moves < best {
-			best = moves
+		if IsSolved(work) {
+			solutions++
+			best = min(best, moves)
 		}
 	}
 
-	if best == width*height+1 {
-		return 0, false
+	if solutions == 0 {
+		return 0, 0
 	}
-	return best, true
+	return best, solutions
 }
 
 func copyBoolGrid(grid [][]bool) [][]bool {

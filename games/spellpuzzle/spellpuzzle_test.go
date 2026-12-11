@@ -132,6 +132,7 @@ func TestSpawnEloReportPopulated(t *testing.T) {
 		"board_width",
 		"board_height",
 		"occupied_cell_count",
+		"solution_count",
 	} {
 		if _, ok := report.Metrics[key]; !ok {
 			t.Fatalf("report metric %q missing from %+v", key, report.Metrics)

@@ -122,6 +122,7 @@ func hashiDifficultyMetrics(mode HashiMode, puzzle Puzzle) difficulty.Metrics {
 		"high_required":     float64(highRequired),
 		"connectable_pairs": float64(connectablePairs),
 		"pair_density":      hashiRatio(connectablePairs, max(1, islands)),
+		"solution_count":    float64(countHashiSolutions(puzzle, 2)),
 	}
 }
 
