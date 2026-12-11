@@ -58,9 +58,9 @@ type logicGrade struct {
 }
 
 type logicState struct {
-	value [cellCount]int
+	value [cellCount]uint8
 	cand  [cellCount]uint8
-	need  [houseCount][valueCount + 1]int
+	need  [houseCount][valueCount + 1]int8
 	open  int
 }
 
@@ -90,7 +90,7 @@ func newLogicState(g *grid) (logicState, bool) {
 }
 
 func (s *logicState) assign(c, v int) {
-	s.value[c] = v
+	s.value[c] = uint8(v)
 	s.cand[c] = 0
 	s.open--
 	for _, h := range cellHouses[c] {
@@ -112,7 +112,7 @@ func (s *logicState) consistent() bool {
 	}
 	for h := range houseCount {
 		for v := 1; v <= valueCount; v++ {
-			if s.need[h][v] > s.room(h, v) {
+			if int(s.need[h][v]) > s.room(h, v) {
 				return false
 			}
 		}
@@ -188,7 +188,7 @@ func (s *logicState) applyQuotaFill() int {
 	n := 0
 	for h := range houseCount {
 		for v := 1; v <= valueCount; v++ {
-			need := s.need[h][v]
+			need := int(s.need[h][v])
 			if need == 0 || s.room(h, v) != need {
 				continue
 			}
@@ -222,7 +222,7 @@ func (s *logicState) applyQuotaLock() int {
 }
 
 func (s *logicState) lock(source, target, v int) int {
-	need := s.need[target][v]
+	need := int(s.need[target][v])
 	if need == 0 {
 		return 0
 	}
@@ -232,7 +232,7 @@ func (s *logicState) lock(source, target, v int) int {
 			outside++
 		}
 	}
-	if s.need[source][v]-outside < need {
+	if int(s.need[source][v])-outside < need {
 		return 0
 	}
 	n := 0
