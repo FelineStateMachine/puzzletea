@@ -15,6 +15,7 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 	}
 
 	mode := nonogramModeForElo(n, elo)
+	var bestGrid grid
 	var bestHints Hints
 	var bestReport difficulty.Report
 	haveBest := false
@@ -29,7 +30,7 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 		candidateSeed := difficulty.CandidateSeed(seed, candidate)
 		candidateMode := mode
 		candidateMode.Density = density
-		hints, grade := generateLineSolvableContext(ctx, candidateMode, difficulty.EloRNG("nonogram", candidateSeed, elo))
+		g, hints, grade := generateLineSolvableContext(ctx, candidateMode, difficulty.EloRNG("nonogram", candidateSeed, elo))
 		if len(hints.rows) == 0 || len(hints.cols) == 0 {
 			continue
 		}
@@ -38,11 +39,12 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 		step *= nonogramStepDecay
 		if haveBest && grade.Solved != (bestReport.Confidence == difficulty.ConfidenceHigh) {
 			if grade.Solved {
-				bestHints, bestReport = hints, report
+				bestGrid, bestHints, bestReport = g, hints, report
 			}
 			continue
 		}
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+			bestGrid = g
 			bestHints = hints
 			bestReport = report
 			haveBest = true
@@ -55,11 +57,54 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 		return nil, difficulty.Report{}, errors.New("unable to generate Elo nonogram")
 	}
 
+	if bestReport.Confidence == difficulty.ConfidenceHigh {
+		bestHints, bestReport = refineNonogram(ctx, seed, elo, mode, bestGrid, bestHints, bestReport)
+	}
+
 	gamer, err := New(mode, bestHints)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
 	return gamer, bestReport, nil
+}
+
+// refineNonogram walks from the closest candidate by single-cell flips,
+// keeping a flip only when the puzzle stays line solvable and its Elo moves
+// closer to the target. Neighboring images grade alike, so this closes the
+// last gap that independent random draws leave at the top bands.
+func refineNonogram(ctx context.Context, seed string, elo difficulty.Elo, mode NonogramMode, g grid, hints Hints, report difficulty.Report) (Hints, difficulty.Report) {
+	if g == nil {
+		return hints, report
+	}
+	rng := difficulty.EloRNG("nonogram-refine", seed, elo)
+	for range nonogramRefineSteps {
+		if absElo(report.ActualElo-elo) <= nonogramTolerance || ctx.Err() != nil {
+			break
+		}
+		y, x := rng.IntN(mode.Height), rng.IntN(mode.Width)
+		prev := g[y][x]
+		g[y][x] = flipTile(prev)
+		next := generateTomography(g)
+		if isValidPuzzle(next, mode.Height, mode.Width) {
+			if grade := gradeLineSolve(next, mode.Width, mode.Height); grade.Solved {
+				r := nonogramDifficultyReport(ctx, elo, mode, next, grade)
+				if absElo(r.ActualElo-elo) < absElo(report.ActualElo-elo) {
+					r.Metrics["target_density"] = report.Metrics["target_density"]
+					hints, report = next, r
+					continue
+				}
+			}
+		}
+		g[y][x] = prev
+	}
+	return hints, report
+}
+
+func flipTile(t rune) rune {
+	if t == filledTile {
+		return emptyTile
+	}
+	return filledTile
 }
 
 func nonogramModeForElo(base NonogramMode, elo difficulty.Elo) NonogramMode {
@@ -94,8 +139,9 @@ const (
 	nonogramStepDecay     = 0.7
 	nonogramMinDensity    = 0.30
 	nonogramMaxDensity    = 0.85
-	nonogramMaxCandidates = 16
+	nonogramMaxCandidates = 8
 	nonogramTolerance     = 15
+	nonogramRefineSteps   = 40
 )
 
 func nonogramDifficultyReport(ctx context.Context, target difficulty.Elo, mode NonogramMode, hints Hints, grade lineGrade) difficulty.Report {
