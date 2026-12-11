@@ -38,7 +38,7 @@ func generateSeededWithProfile(size, targetActive int, profile generateProfile, 
 	for attempt := 0; attempt < maxGenerateAttempts; attempt++ {
 		puzzle := buildTreePuzzle(size, targetActive, profile, rng)
 		scramblePuzzle(&puzzle, rng)
-		if !analyzePuzzle(puzzle).solved {
+		if !analyzePuzzle(puzzle).solved && countSolutions(puzzle, 2) == 1 {
 			return puzzle, nil
 		}
 	}
