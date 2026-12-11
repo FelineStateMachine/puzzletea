@@ -158,7 +158,8 @@ func TestSpellPuzzlePDFRenderSmokeForAllModes(t *testing.T) {
 	pdfexport.RegisterPrintAdapter(PDFPrintAdapter)
 
 	puzzles := make([]pdfexport.Puzzle, 0, len(eloBands))
-	for i, mode := range eloBands {
+	for i, band := range eloBands {
+		mode := NewMode(band.BankSize, band.BoardWords[1], band.BonusWords[0])
 		generated, err := GeneratePuzzleSeeded(mode, newTestRNG(uint64(100+i)))
 		if err != nil {
 			t.Fatalf("%s: %v", fmt.Sprintf("%d letters", mode.BankSize), err)
