@@ -311,6 +311,26 @@ func pickRemovalCandidateIndex(empties *emptyCounts, positions []pos, rng *rand.
 	return bestIndex
 }
 
+func digClues(g *grid, positions []pos, empties *emptyCounts, filled, providedCount int, rng *rand.Rand) {
+	search, _ := newSearcher(g)
+	for len(positions) > 0 && filled > providedCount {
+		idx := pickRemovalCandidateIndex(empties, positions, rng)
+		p := positions[idx]
+		positions[idx] = positions[len(positions)-1]
+		positions = positions[:len(positions)-1]
+
+		saved := g[p.y][p.x].v
+		if search.removalBreaksUniqueness(p, saved) {
+			continue
+		}
+		g[p.y][p.x].v = 0
+		search.give(uint8(p.y*gridSize+p.x), saved)
+		search.addEmpty(p.x, p.y)
+		empties.add(p.x, p.y)
+		filled--
+	}
+}
+
 func collectFilledCells(g *grid) []cell {
 	cells := make([]cell, 0, gridSize*gridSize)
 	for y := range gridSize {
@@ -343,25 +363,7 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 			positions[i], positions[j] = positions[j], positions[i]
 		})
 
-		search, _ := newSearcher(&g)
-		var empties emptyCounts
-		filled := gridSize * gridSize
-		for len(positions) > 0 && filled > providedCount {
-			idx := pickRemovalCandidateIndex(&empties, positions, rng)
-			p := positions[idx]
-			positions[idx] = positions[len(positions)-1]
-			positions = positions[:len(positions)-1]
-
-			saved := g[p.y][p.x].v
-			if search.removalBreaksUniqueness(p, saved) {
-				continue
-			}
-			g[p.y][p.x].v = 0
-			search.give(uint8(p.y*gridSize+p.x), saved)
-			search.addEmpty(p.x, p.y)
-			empties.add(p.x, p.y)
-			filled--
-		}
+		digClues(&g, positions, &emptyCounts{}, gridSize*gridSize, providedCount, rng)
 
 		cells := collectFilledCells(&g)
 		if len(cells) == providedCount {
