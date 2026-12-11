@@ -34,7 +34,7 @@ cell is filled and all four rules are satisfied.
 | Elo | Grid | Clues | Notes |
 |---|---|---|---|
 | 0–428 | 6x6 | ~50% | Relation clues heavily support early deduction |
-| 429–857 | 6x6 | ~40% | Balanced Takuzu and relation clue logic |
+| 429–857 | 8x8 | ~44% | Balanced Takuzu and relation clue logic |
 | 858–1286 | 8x8 | ~40% | Mixed deductions across rows, columns, and clues |
 | 1287–1714 | 10x10 | ~38% | Uniqueness and clue interactions matter |
 | 1715–2143 | 10x10 | ~32% | Longer deduction chains |
@@ -45,6 +45,8 @@ cell is filled and all four rules are satisfied.
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
 picks a row of the difficulty bands table, then tunes the puzzle within it.
+Puzzles are rated by the techniques a player needs, as in Takuzu, plus
+reading `=` and `×` signs.
 The default is 1600.
 
 ## Quick Start

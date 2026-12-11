@@ -6,8 +6,11 @@ import "math/bits"
 type technique int
 
 const (
+	// techRelation fills a cell from a known neighbor across an equal or
+	// different sign. Plain Takuzu has no signs, so it never applies there.
+	techRelation technique = iota
 	// techPair fills both ends of two equal neighbors with the other value.
-	techPair technique = iota
+	techPair
 	// techSandwich fills the gap between two equal cells one apart.
 	techSandwich
 	// techBalance fills a line that already holds half of one value.
@@ -25,6 +28,7 @@ const (
 )
 
 var techniqueNames = [techCount]string{
+	techRelation:      "relation",
 	techPair:          "pair",
 	techSandwich:      "sandwich",
 	techBalance:       "balance",
@@ -93,7 +97,7 @@ func (s *lineSolver) applyTechnique(st *solverState, t technique) int {
 			if one|zero == s.full {
 				continue
 			}
-			forcedOne, forcedZero := s.deduce(st, t, row, one, zero)
+			forcedOne, forcedZero := s.deduce(st, t, row, i, one, zero)
 			filled += bits.OnesCount16(forcedOne) + bits.OnesCount16(forcedZero)
 			s.fill(st, row, i, forcedOne, forcedZero)
 		}
@@ -102,9 +106,16 @@ func (s *lineSolver) applyTechnique(st *solverState, t technique) int {
 }
 
 // deduce returns the unknown cells of one line that t forces to 1 and to 0.
-func (s *lineSolver) deduce(st *solverState, t technique, row bool, one, zero uint16) (uint16, uint16) {
+func (s *lineSolver) deduce(st *solverState, t technique, row bool, i int, one, zero uint16) (uint16, uint16) {
 	unknown := s.full &^ (one | zero)
+	same, diff := s.colSame[i], s.colDiff[i]
+	if row {
+		same, diff = s.rowSame[i], s.rowDiff[i]
+	}
 	switch t {
+	case techRelation:
+		toOne, toZero := relationForced(same, diff, one, zero)
+		return toOne & unknown, toZero & unknown
 	case techPair:
 		return pairEnds(zero) & unknown, pairEnds(one) & unknown
 	case techSandwich:
@@ -118,12 +129,20 @@ func (s *lineSolver) deduce(st *solverState, t technique, row bool, one, zero ui
 			return unknown, 0
 		}
 	case techLineAnalysis:
-		info := s.info(one, zero, 0, 0)
+		info := s.info(one, zero, same, diff)
 		return info.forcedOne, info.forcedZero
 	case techDuplicate:
-		return s.forcedAvoiding(st, row, one, zero)
+		return s.forcedAvoiding(st, row, one, zero, same, diff)
 	}
 	return 0, 0
+}
+
+// relationForced returns the cells a sign forces from a known neighbor. Bit
+// i of same or diff links cells i and i+1.
+func relationForced(same, diff, one, zero uint16) (toOne, toZero uint16) {
+	toOne = same&(one>>1) | diff&(zero>>1) | (same&one|diff&zero)<<1
+	toZero = same&(zero>>1) | diff&(one>>1) | (same&zero|diff&one)<<1
+	return toOne, toZero
 }
 
 // pairEnds marks the cells on both ends of two equal neighbors in m.
@@ -137,9 +156,9 @@ func sandwiched(m uint16) uint16 {
 	return (m & (m >> 2)) << 1
 }
 
-// forcedAvoiding intersects the valid completions of a line that differ from
-// every finished line in the same direction.
-func (s *lineSolver) forcedAvoiding(st *solverState, row bool, one, zero uint16) (uint16, uint16) {
+// forcedAvoiding intersects the valid completions of a line that keep its
+// signs and differ from every finished line in the same direction.
+func (s *lineSolver) forcedAvoiding(st *solverState, row bool, one, zero, same, diff uint16) (uint16, uint16) {
 	done, doneZero := &st.colOne, &st.colZero
 	if row {
 		done, doneZero = &st.rowOne, &st.rowZero
@@ -149,6 +168,9 @@ func (s *lineSolver) forcedAvoiding(st *solverState, row bool, one, zero uint16)
 next:
 	for _, p := range s.patterns {
 		if p&one != one || p&zero != 0 {
+			continue
+		}
+		if changes := p ^ p>>1; changes&same != 0 || ^changes&diff != 0 {
 			continue
 		}
 		for j := range s.size {
