@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -90,6 +91,37 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 	}
 	if reportA.ActualElo != reportB.ActualElo {
 		t.Fatalf("ActualElo mismatch: %d vs %d", reportA.ActualElo, reportB.ActualElo)
+	}
+}
+
+func TestSpawnEloStableAcrossMapOrder(t *testing.T) {
+	for _, elo := range []difficulty.Elo{1250, 1750} {
+		wantGame, wantReport, err := spawnElo(context.Background(), "stable", elo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantSave, err := wantGame.GetSave()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 8 {
+			gotGame, gotReport, err := spawnElo(context.Background(), "stable", elo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotSave, err := gotGame.GetSave()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(gotSave) != string(wantSave) {
+				t.Fatalf("Elo %d save differs:\n%s\n%s", elo, wantSave, gotSave)
+			}
+			for name, want := range wantReport.Metrics {
+				if got := gotReport.Metrics[name]; math.Float64bits(got) != math.Float64bits(want) {
+					t.Fatalf("Elo %d metric %s = %v, want %v", elo, name, got, want)
+				}
+			}
+		}
 	}
 }
 
