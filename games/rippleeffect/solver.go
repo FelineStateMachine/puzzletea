@@ -1,9 +1,6 @@
 package rippleeffect
 
-import (
-	"context"
-	"math"
-)
+import "context"
 
 type validationResult struct {
 	solved    bool
@@ -85,96 +82,15 @@ func countSolutions(geo *geometry, givens grid, limit int) int {
 }
 
 func countSolutionsContext(ctx context.Context, geo *geometry, givens grid, limit int) int {
-	working := cloneGrid(givens)
-	return searchSolutionsContext(ctx, geo, working, limit)
-}
-
-func searchSolutionsContext(ctx context.Context, geo *geometry, state grid, limit int) int {
 	if limit <= 0 {
 		return 0
 	}
-	if ctx.Err() != nil {
-		return -1
-	}
-
-	cell, candidates, ok := chooseNextCell(geo, state)
+	s := newLogicSolver(geo)
+	st, ok := s.initial(givens)
 	if !ok {
-		if validateGridState(state, geo).solved {
-			return 1
-		}
 		return 0
 	}
-	if len(candidates) == 0 {
-		return 0
-	}
-
-	total := 0
-	for _, value := range candidates {
-		state[cell.y][cell.x] = value
-		n := searchSolutionsContext(ctx, geo, state, limit-total)
-		if n < 0 {
-			state[cell.y][cell.x] = 0
-			return n
-		}
-		total += n
-		if total >= limit {
-			state[cell.y][cell.x] = 0
-			return total
-		}
-		state[cell.y][cell.x] = 0
-	}
-
-	return total
-}
-
-func chooseNextCell(geo *geometry, state grid) (point, []int, bool) {
-	best := point{}
-	bestCandidates := []int(nil)
-	bestCount := math.MaxInt
-
-	for y := range geo.height {
-		for x := range geo.width {
-			if state[y][x] != 0 {
-				continue
-			}
-			cell := point{x: x, y: y}
-			candidates := candidatesForCell(geo, state, cell)
-			if len(candidates) < bestCount {
-				best = cell
-				bestCandidates = candidates
-				bestCount = len(candidates)
-				if bestCount == 0 {
-					return best, nil, true
-				}
-			}
-		}
-	}
-
-	if bestCount == math.MaxInt {
-		return point{}, nil, false
-	}
-	if bestCount == 1 {
-		return best, bestCandidates, true
-	}
-
-	if spot, value, forced, ok := cageForcedValue(geo, state); !ok {
-		return spot, nil, true
-	} else if forced {
-		return spot, []int{value}, true
-	}
-	return best, bestCandidates, true
-}
-
-func candidatesForCell(geo *geometry, state grid, cell point) []int {
-	cageIdx := geo.cageGrid[cell.y][cell.x]
-	size := geo.cageSizes[cageIdx]
-	candidates := make([]int, 0, size)
-	for value := 1; value <= size; value++ {
-		if valueAllowed(geo, state, cell, value) {
-			candidates = append(candidates, value)
-		}
-	}
-	return candidates
+	return s.count(ctx, st, limit)
 }
 
 func valueAllowed(geo *geometry, state grid, cell point, value int) bool {
@@ -212,42 +128,4 @@ func valueAllowed(geo *geometry, state grid, cell point, value int) bool {
 	}
 
 	return true
-}
-
-func cagesFeasible(geo *geometry, state grid) bool {
-	_, _, _, ok := cageForcedValue(geo, state)
-	return ok
-}
-
-func cageForcedValue(geo *geometry, state grid) (spot point, value int, forced, ok bool) {
-	for cageIdx, cells := range geo.cageCells {
-		size := geo.cageSizes[cageIdx]
-		var placed uint32
-		for _, c := range cells {
-			placed |= 1 << state[c.y][c.x]
-		}
-		for v := 1; v <= size; v++ {
-			if placed&(1<<v) != 0 {
-				continue
-			}
-			spots := 0
-			var at point
-			for _, c := range cells {
-				if state[c.y][c.x] == 0 && valueAllowed(geo, state, c, v) {
-					spots++
-					at = c
-					if spots > 1 {
-						break
-					}
-				}
-			}
-			if spots == 0 {
-				return at, v, false, false
-			}
-			if spots == 1 && !forced {
-				spot, value, forced = at, v, true
-			}
-		}
-	}
-	return spot, value, forced, true
 }
