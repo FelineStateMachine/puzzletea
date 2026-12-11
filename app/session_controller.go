@@ -135,6 +135,7 @@ func (c sessionController) activateGame(g game.Gamer, activeGameID int64, comple
 	c.model.session.completionSaved = completionSaved
 	c.model.session.returnState = options.returnState
 	c.model.session.weeklyAdvance = options.weeklyInfo
+	c.model.session.clock = playClock{last: c.model.clockNow()}
 	c.model.state = gameView
 }
 
@@ -174,6 +175,7 @@ func (c sessionController) persistCompletionIfSolved() {
 	}
 
 	c.model.session.completionSaved = true
+	c.flushPlayTime()
 	saveData, err := c.model.session.game.GetSave()
 	if err == nil {
 		if err := c.model.store.UpdateSaveState(c.model.session.activeGameID, string(saveData)); err != nil {
@@ -196,6 +198,7 @@ func (c sessionController) saveCurrentGame(status store.GameStatus) {
 		return
 	}
 
+	c.flushPlayTime()
 	saveData, err := c.model.session.game.GetSave()
 	if err != nil {
 		*c.model = c.model.setErrorf("Could not save puzzle progress: %v", err)
@@ -218,4 +221,5 @@ func (c sessionController) clearActiveGame() {
 	c.model.session.completionSaved = false
 	c.model.session.returnState = mainMenuView
 	c.model.session.weeklyAdvance = nil
+	c.model.session.clock = playClock{}
 }

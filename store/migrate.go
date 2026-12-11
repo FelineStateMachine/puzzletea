@@ -7,7 +7,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
 )
 
-const currentSchemaVersion = 7
+const currentSchemaVersion = 8
 
 type migration struct {
 	version int
@@ -23,6 +23,7 @@ var schemaMigrations = []migration{
 	{version: 5, name: "add variant metadata", apply: migrateVariantMetadata},
 	{version: 6, name: "backfill Elo for named difficulty presets", apply: backfillLegacyModeElo},
 	{version: 7, name: "drop preferred mode from stats views", apply: refreshStatsViews},
+	{version: 8, name: "add active play time", apply: ensureActivePlayColumn},
 }
 
 type gameRowMeta struct {
@@ -321,6 +322,20 @@ func ensureDifficultyColumns(db *sql.DB) error {
 		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE games ADD COLUMN %s %s", column.name, column.definition)); err != nil {
 			return fmt.Errorf("adding games.%s: %w", column.name, err)
 		}
+	}
+	return nil
+}
+
+func ensureActivePlayColumn(db *sql.DB) error {
+	existing, err := tableColumns(db, "games")
+	if err != nil {
+		return err
+	}
+	if existing["active_play_ms"] {
+		return nil
+	}
+	if _, err := db.Exec("ALTER TABLE games ADD COLUMN active_play_ms INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return fmt.Errorf("adding games.active_play_ms: %w", err)
 	}
 	return nil
 }
