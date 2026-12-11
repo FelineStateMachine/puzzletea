@@ -20,23 +20,35 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 
 	target := takuzuPlusPrefilledForElo(t, elo)
 	rng := difficulty.EloRNG("takuzuplus", seed, elo)
-	var bestComplete, bestPuzzle grid
+	var bestPuzzle grid
 	var bestProvided [][]bool
 	var bestRels relations
 	var bestReport difficulty.Report
-	for i := range takuzuPlusEloCandidates {
-		if err := ctx.Err(); err != nil {
-			return nil, difficulty.Report{}, err
+	for round := range takuzuPlusEloRounds {
+		var roundComplete, roundPuzzle grid
+		var roundProvided [][]bool
+		var roundRels relations
+		var roundReport difficulty.Report
+		for i := range takuzuPlusEloCandidates {
+			if err := ctx.Err(); err != nil {
+				return nil, difficulty.Report{}, err
+			}
+			prefilled := target + takuzuPlusPrefilledSpread*(float64(i)/(takuzuPlusEloCandidates-1)-0.5)
+			complete := generateCompleteSeeded(t.Size, rng)
+			puzzle, provided, rels := generatePuzzleSeeded(complete, t.Size, prefilled, t.profile, rng)
+			report := scoreTakuzuPlusElo(elo, puzzle, provided, rels, target)
+			if difficulty.BetterCandidate(report, roundReport, elo, i > 0) {
+				roundComplete, roundPuzzle, roundProvided, roundRels, roundReport = complete, puzzle, provided, rels, report
+			}
 		}
-		prefilled := target + takuzuPlusPrefilledSpread*(float64(i)/(takuzuPlusEloCandidates-1)-0.5)
-		complete := generateCompleteSeeded(t.Size, rng)
-		puzzle, provided, rels := generatePuzzleSeeded(complete, t.Size, prefilled, t.profile, rng)
-		report := scoreTakuzuPlusElo(elo, puzzle, provided, rels, target)
-		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
-			bestComplete, bestPuzzle, bestProvided, bestRels, bestReport = complete, puzzle, provided, rels, report
+		roundReport = steerTakuzuPlusElo(roundComplete, roundPuzzle, roundProvided, roundRels, roundReport, target, rng)
+		if difficulty.BetterCandidate(roundReport, bestReport, elo, round > 0) {
+			bestPuzzle, bestProvided, bestRels, bestReport = roundPuzzle, roundProvided, roundRels, roundReport
+		}
+		if eloGap(bestReport) <= takuzuPlusRoundTolerance {
+			break
 		}
 	}
-	bestReport = steerTakuzuPlusElo(bestComplete, bestPuzzle, bestProvided, bestRels, bestReport, target, rng)
 
 	gamer, err := New(t, bestPuzzle, bestProvided, bestRels)
 	if err != nil {
@@ -45,13 +57,17 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 	return gamer, bestReport, nil
 }
 
-const takuzuPlusEloCandidates = 6
+const (
+	takuzuPlusEloCandidates = 6
+	takuzuPlusEloRounds     = 4
+)
 
 const takuzuPlusPrefilledSpread = 0.08
 
 const (
-	takuzuPlusEloTolerance = 40
-	takuzuPlusSteerSteps   = 24
+	takuzuPlusEloTolerance   = 20
+	takuzuPlusRoundTolerance = 40
+	takuzuPlusSteerSteps     = 24
 
 	takuzuPlusMaxSteerDensity = 0.66
 )

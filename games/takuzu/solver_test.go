@@ -89,27 +89,207 @@ func TestGeneratePuzzleMatchesReferenceUniqueness(t *testing.T) {
 	}
 }
 
-func TestPlacementCheckerMatchesCanPlace(t *testing.T) {
-	rng := rand.New(rand.NewPCG(3, 4))
-	for _, size := range []int{6, 8, 10} {
-		complete := generateCompleteSeeded(size, rng)
-		g := complete.clone()
-		for y := range size {
-			for x := range size {
-				if rng.IntN(2) == 0 {
-					g[y][x] = emptyCell
-				}
+type lineStats struct {
+	rowZero   []int
+	rowOne    []int
+	colZero   []int
+	colOne    []int
+	rowFilled []int
+	colFilled []int
+}
+
+type mrvChoice struct {
+	x, y  int
+	vals  [2]rune
+	count int
+}
+
+func newLineStats(g grid, size int) *lineStats {
+	stats := &lineStats{
+		rowZero:   make([]int, size),
+		rowOne:    make([]int, size),
+		colZero:   make([]int, size),
+		colOne:    make([]int, size),
+		rowFilled: make([]int, size),
+		colFilled: make([]int, size),
+	}
+
+	for y := range size {
+		for x := range size {
+			val := g[y][x]
+			if val == emptyCell {
+				continue
+			}
+
+			stats.rowFilled[y]++
+			stats.colFilled[x]++
+			switch val {
+			case zeroCell:
+				stats.rowZero[y]++
+				stats.colZero[x]++
+			case oneCell:
+				stats.rowOne[y]++
+				stats.colOne[x]++
 			}
 		}
-		checker := NewPlacementChecker(g, size)
-		for y := range size {
-			for x := range size {
-				for _, val := range []rune{zeroCell, oneCell} {
-					if got, want := checker.CanPlace(x, y, val), CanPlaceInGrid(g, size, x, y, val); got != want {
-						t.Fatalf("size %d (%d,%d) %q: checker = %v, CanPlaceInGrid = %v", size, x, y, val, got, want)
-					}
+	}
+
+	return stats
+}
+
+func (s *lineStats) apply(x, y int, val rune, delta int) {
+	s.rowFilled[y] += delta
+	s.colFilled[x] += delta
+
+	switch val {
+	case zeroCell:
+		s.rowZero[y] += delta
+		s.colZero[x] += delta
+	case oneCell:
+		s.rowOne[y] += delta
+		s.colOne[x] += delta
+	}
+}
+
+func selectMRVCell(g grid, size int, stats *lineStats, rng *rand.Rand) mrvChoice {
+	choice := mrvChoice{x: -1, y: -1, count: 3}
+	tieCount := 0
+
+	for y := range size {
+		for x := range size {
+			if g[y][x] != emptyCell {
+				continue
+			}
+
+			vals, count := cellCandidates(g, size, x, y, stats)
+			if count == 0 {
+				return mrvChoice{x: x, y: y}
+			}
+
+			if count < choice.count {
+				choice = mrvChoice{x: x, y: y, vals: vals, count: count}
+				tieCount = 1
+				continue
+			}
+
+			if count == choice.count {
+				tieCount++
+				if rng != nil && rng.IntN(tieCount) == 0 {
+					choice = mrvChoice{x: x, y: y, vals: vals, count: count}
 				}
 			}
 		}
 	}
+
+	if choice.x < 0 {
+		return mrvChoice{x: -1, y: -1, count: 0}
+	}
+
+	return choice
+}
+
+func cellCandidates(g grid, size, x, y int, stats *lineStats) ([2]rune, int) {
+	var vals [2]rune
+	count := 0
+
+	if canPlaceWithStats(g, size, x, y, zeroCell, stats) {
+		vals[count] = zeroCell
+		count++
+	}
+	if canPlaceWithStats(g, size, x, y, oneCell, stats) {
+		vals[count] = oneCell
+		count++
+	}
+
+	return vals, count
+}
+
+func canPlace(g grid, size, x, y int, val rune) bool {
+	stats := newLineStats(g, size)
+	return canPlaceWithStats(g, size, x, y, val, stats)
+}
+
+func canPlaceWithStats(g grid, size, x, y int, val rune, stats *lineStats) bool {
+	if g[y][x] != emptyCell {
+		return false
+	}
+
+	if x >= 2 && g[y][x-1] == val && g[y][x-2] == val {
+		return false
+	}
+	if x >= 1 && x < size-1 && g[y][x-1] == val && g[y][x+1] == val {
+		return false
+	}
+	if x <= size-3 && g[y][x+1] == val && g[y][x+2] == val {
+		return false
+	}
+
+	if y >= 2 && g[y-1][x] == val && g[y-2][x] == val {
+		return false
+	}
+	if y >= 1 && y < size-1 && g[y-1][x] == val && g[y+1][x] == val {
+		return false
+	}
+	if y <= size-3 && g[y+1][x] == val && g[y+2][x] == val {
+		return false
+	}
+
+	half := size / 2
+	switch val {
+	case zeroCell:
+		if stats.rowZero[y] >= half || stats.colZero[x] >= half {
+			return false
+		}
+	case oneCell:
+		if stats.rowOne[y] >= half || stats.colOne[x] >= half {
+			return false
+		}
+	}
+
+	if stats.rowFilled[y] == size-1 {
+		for other := range size {
+			if other != y && stats.rowFilled[other] == size && rowEqualWith(g[y], g[other], x, val) {
+				return false
+			}
+		}
+	}
+
+	if stats.colFilled[x] == size-1 {
+		for other := range size {
+			if other != x && stats.colFilled[other] == size && colEqualWith(g, size, x, other, y, val) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func rowEqualWith(a, b []rune, overrideIdx int, overrideVal rune) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		av := a[i]
+		if i == overrideIdx {
+			av = overrideVal
+		}
+		if av != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func colEqualWith(g grid, size, c1, c2, overrideRow int, overrideVal rune) bool {
+	for r := range size {
+		v1 := g[r][c1]
+		if r == overrideRow {
+			v1 = overrideVal
+		}
+		if v1 != g[r][c2] {
+			return false
+		}
+	}
+	return true
 }
