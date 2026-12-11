@@ -3,6 +3,7 @@ package lightsout
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"testing"
 
@@ -129,9 +130,65 @@ func TestSpawnEloLandsNearTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d := eloDistance(report.ActualElo, elo); d > 150 {
+			if d := eloDistance(report.ActualElo, elo); d > 60 {
 				t.Fatalf("target %d seed %s: actual %d", elo, seed, report.ActualElo)
 			}
 		}
 	}
+}
+
+func TestLightsOutSolutionsMatchesGridSearch(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	for i := range 500 {
+		width, height := 1+rng.IntN(9), 1+rng.IntN(9)
+		grid := make([][]bool, height)
+		for y := range grid {
+			grid[y] = make([]bool, width)
+			for x := range grid[y] {
+				grid[y][x] = rng.IntN(2) == 0
+			}
+		}
+		gotMoves, gotSolutions := lightsOutSolutions(grid)
+		wantMoves, wantSolutions := gridSearchSolutions(grid)
+		if gotMoves != wantMoves || gotSolutions != wantSolutions {
+			t.Fatalf("case %d %dx%d: got (%d, %d), want (%d, %d)",
+				i, width, height, gotMoves, gotSolutions, wantMoves, wantSolutions)
+		}
+	}
+}
+
+// gridSearchSolutions light-chases on a copied grid with Toggle, as a
+// reference for the bitmask solver.
+func gridSearchSolutions(grid [][]bool) (minMoves, solutions int) {
+	height, width := len(grid), len(grid[0])
+	best := width*height + 1
+	for firstRow := range 1 << width {
+		work := make([][]bool, height)
+		for y := range grid {
+			work[y] = append([]bool(nil), grid[y]...)
+		}
+		moves := 0
+		for x := range width {
+			if firstRow&(1<<x) != 0 {
+				Toggle(work, x, 0)
+				moves++
+			}
+		}
+		for y := 1; y < height; y++ {
+			for x := range width {
+				if work[y-1][x] {
+					Toggle(work, x, y)
+					moves++
+				}
+			}
+		}
+		if IsSolved(work) {
+			solutions++
+			best = min(best, moves)
+		}
+	}
+	if solutions == 0 {
+		return 0, 0
+	}
+	return best, solutions
 }
