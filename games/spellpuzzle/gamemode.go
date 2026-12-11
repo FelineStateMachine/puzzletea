@@ -15,6 +15,9 @@ type SpellPuzzleMode struct {
 	BankSize       int
 	BoardWordCount int
 	MinBonusWords  int
+	// MaxBonusWords caps how many extra words the bank may spell. Zero means
+	// no cap.
+	MaxBonusWords int
 }
 
 func NewMode(bankSize, boardWords, minBonusWords int) SpellPuzzleMode {
@@ -25,11 +28,18 @@ func NewMode(bankSize, boardWords, minBonusWords int) SpellPuzzleMode {
 	}
 }
 
-var eloBands = []SpellPuzzleMode{
-	NewMode(6, 4, 3),
-	NewMode(7, 6, 4),
-	NewMode(8, 8, 6),
-	NewMode(9, 9, 8),
+type eloBand struct {
+	BankSize   int
+	BoardWords [2]int
+	BonusWords [2]int
+}
+
+var eloBands = []eloBand{
+	{BankSize: 5, BoardWords: [2]int{3, 5}, BonusWords: [2]int{0, 10}},
+	{BankSize: 6, BoardWords: [2]int{3, 6}, BonusWords: [2]int{4, 20}},
+	{BankSize: 7, BoardWords: [2]int{4, 7}, BonusWords: [2]int{10, 50}},
+	{BankSize: 8, BoardWords: [2]int{5, 8}, BonusWords: [2]int{30, 120}},
+	{BankSize: 9, BoardWords: [2]int{6, 9}, BonusWords: [2]int{80, 400}},
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{

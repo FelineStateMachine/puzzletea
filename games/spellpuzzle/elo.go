@@ -13,12 +13,12 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func (m SpellPuzzleMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := spellPuzzleModeForElo(m, elo)
+	mode := spellPuzzleModeForElo(elo)
 	var bestPuzzle GeneratedPuzzle
 	var bestReport difficulty.Report
 	haveBest := false
@@ -50,17 +50,34 @@ func (m SpellPuzzleMode) generateElo(_ context.Context, seed string, elo difficu
 	return g, bestReport, nil
 }
 
-func spellPuzzleModeForElo(base SpellPuzzleMode, elo difficulty.Elo) SpellPuzzleMode {
-	score := difficulty.Score01(elo)
-	bankSize := 5 + int(math.Floor(score*4))
-	boardWords := 3 + int(math.Floor(score*6))
-	minBonusWords := int(math.Round(score * 8))
+const bonusWindowSpread = 0.25
 
-	mode := base
-	mode.BankSize = bankSize
-	mode.BoardWordCount = boardWords
-	mode.MinBonusWords = minBonusWords
-	return mode
+func spellPuzzleModeForElo(elo difficulty.Elo) SpellPuzzleMode {
+	index := difficulty.Band(elo, len(eloBands))
+	band := eloBands[index]
+	t := bandPosition(elo, index, len(eloBands))
+
+	boardWords := band.BoardWords[0] + int(math.Round(t*float64(band.BoardWords[1]-band.BoardWords[0])))
+	minBonus := int(math.Floor(bonusWordsAt(band, t-bonusWindowSpread)))
+	maxBonus := int(math.Ceil(bonusWordsAt(band, t+bonusWindowSpread)))
+	return SpellPuzzleMode{
+		BankSize:       band.BankSize,
+		BoardWordCount: boardWords,
+		MinBonusWords:  minBonus,
+		MaxBonusWords:  max(maxBonus, 1),
+	}
+}
+
+func bandPosition(elo difficulty.Elo, index, n int) float64 {
+	span := float64(difficulty.SoftCapElo) / float64(n)
+	return min(max((float64(difficulty.ClampElo(elo))-float64(index)*span)/span, 0), 1)
+}
+
+func bonusWordsAt(band eloBand, t float64) float64 {
+	t = min(max(t, 0), 1)
+	lo := math.Log1p(float64(band.BonusWords[0]))
+	hi := math.Log1p(float64(band.BonusWords[1]))
+	return math.Expm1(lo + t*(hi-lo))
 }
 
 func randForElo(seed string, elo difficulty.Elo) *rand.Rand {
@@ -80,12 +97,11 @@ func spellPuzzleCandidateSeed(seed string, candidate int) string {
 
 func scoreEloPuzzle(target difficulty.Elo, puzzle GeneratedPuzzle) difficulty.Report {
 	metrics := spellPuzzleMetrics(puzzle)
-	score := normalizedMetric(metrics["bank_size"], 5, 9)*0.20 +
+	score := normalizedMetric(metrics["bank_size"], 5, 9)*0.25 +
 		normalizedMetric(metrics["board_word_count"], 3, 9)*0.20 +
-		normalizedMetric(metrics["bonus_word_count"], 0, 16)*0.15 +
-		normalizedMetric(metrics["average_word_length"], 3, 9)*0.15 +
-		normalizedMetric(metrics["crossing_count"], 1, 8)*0.15 +
-		normalizedMetric(metrics["allowed_word_count"], 10, 80)*0.15
+		normalizedMetric(metrics["crossing_count"], 2, 9)*0.10 +
+		normalizedMetric(metrics["average_word_length"], 3.5, 7)*0.15 +
+		normalizedMetric(math.Log2(1+metrics["bonus_word_count"]), 1, 8)*0.30
 
 	return difficulty.Report{
 		TargetElo:  target,
@@ -185,8 +201,4 @@ func normalizedMetric(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
-}
-
-func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

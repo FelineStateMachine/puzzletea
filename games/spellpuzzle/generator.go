@@ -40,6 +40,9 @@ func GeneratePuzzleSeeded(mode SpellPuzzleMode, rng *rand.Rand) (GeneratedPuzzle
 		if len(candidates) < mode.BoardWordCount+mode.MinBonusWords {
 			continue
 		}
+		if mode.MaxBonusWords > 0 && len(candidates)-mode.BoardWordCount > mode.MaxBonusWords {
+			continue
+		}
 
 		placements, ok := buildCrossword(bank, candidates, mode.BoardWordCount, rng)
 		if !ok {

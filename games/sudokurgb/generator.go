@@ -165,74 +165,144 @@ func fillGridSeeded(g *grid, rng *rand.Rand) bool {
 	return fillGridRec(g, rng, &state)
 }
 
-func countSolutions(g *grid, limit int) int {
-	if limit <= 0 {
-		return 0
+var cellRowColBox = func() (rcb [cellCount][3]uint8) {
+	for c := range cellCount {
+		x, y := c%gridSize, c/gridSize
+		rcb[c] = [3]uint8{uint8(y), uint8(x), uint8(boxIndex(x, y))}
 	}
+	return rcb
+}()
 
-	state, ok := buildQuotaState(g)
-	if !ok {
-		return 0
-	}
-	return countSolutionsRec(g, limit, &state)
+type searcher struct {
+	state quotaState
+	empty [cellCount]uint8
+	n     int
 }
 
-func countSolutionsRec(g *grid, limit int, state *quotaState) int {
-	if limit <= 0 {
-		return 0
+func newSearcher(g *grid) (searcher, bool) {
+	state, ok := buildQuotaState(g)
+	if !ok {
+		return searcher{}, false
 	}
+	s := searcher{state: state}
+	for y := range gridSize {
+		for x := range gridSize {
+			if g[y][x].v == 0 {
+				s.addEmpty(x, y)
+			}
+		}
+	}
+	return s, true
+}
 
-	x, y, candidates, found := findMostConstrainedEmptyCell(g, state)
-	if !found {
+func (s *searcher) addEmpty(x, y int) {
+	s.empty[s.n] = uint8(y*gridSize + x)
+	s.n++
+}
+
+func (s *searcher) take(idx uint8, value int) {
+	h := &cellRowColBox[idx]
+	take(&s.state.row[h[0]], &s.state.openRow[h[0]], value)
+	take(&s.state.col[h[1]], &s.state.openCol[h[1]], value)
+	take(&s.state.box[h[2]], &s.state.openBox[h[2]], value)
+}
+
+func (s *searcher) give(idx uint8, value int) {
+	h := &cellRowColBox[idx]
+	give(&s.state.row[h[0]], &s.state.openRow[h[0]], value)
+	give(&s.state.col[h[1]], &s.state.openCol[h[1]], value)
+	give(&s.state.box[h[2]], &s.state.openBox[h[2]], value)
+}
+
+func (s *searcher) mask(idx uint8) uint8 {
+	h := &cellRowColBox[idx]
+	return s.state.openRow[h[0]] & s.state.openCol[h[1]] & s.state.openBox[h[2]]
+}
+
+func (s *searcher) count(k, limit int) int {
+	if k == s.n {
 		return 1
 	}
-	if candidates == 0 {
+
+	best, bestMask, bestCount := k, uint8(0), valueCount+1
+	for i := k; i < s.n; i++ {
+		mask := s.mask(s.empty[i])
+		c := bits.OnesCount8(mask)
+		if c < bestCount {
+			best, bestMask, bestCount = i, mask, c
+			if c <= 1 {
+				break
+			}
+		}
+	}
+	if bestCount == 0 {
 		return 0
 	}
+	s.empty[k], s.empty[best] = s.empty[best], s.empty[k]
+	idx := s.empty[k]
 
 	count := 0
 	for value := 1; value <= valueCount; value++ {
-		if candidates&(1<<value) == 0 {
+		if bestMask&(1<<value) == 0 {
 			continue
 		}
-		placeValue(g, state, value, x, y)
-		count += countSolutionsRec(g, limit-count, state)
-		clearValue(g, state, value, x, y)
+		s.take(idx, value)
+		count += s.count(k+1, limit-count)
+		s.give(idx, value)
 		if count >= limit {
-			return count
+			break
 		}
 	}
 	return count
 }
 
-func clueRemovalScore(g *grid, x, y int) int {
-	score := 0
-	for i := range gridSize {
-		if i != x && g[y][i].v == 0 {
-			score++
-		}
-		if i != y && g[i][x].v == 0 {
-			score++
-		}
+func countSolutions(g *grid, limit int) int {
+	if limit <= 0 {
+		return 0
 	}
-
-	boxX, boxY := (x/3)*3, (y/3)*3
-	for dy := range 3 {
-		for dx := range 3 {
-			cx, cy := boxX+dx, boxY+dy
-			if (cx != x || cy != y) && g[cy][cx].v == 0 {
-				score++
-			}
-		}
+	s, ok := newSearcher(g)
+	if !ok {
+		return 0
 	}
-	return score
+	return s.count(0, limit)
 }
 
-func pickRemovalCandidateIndex(g *grid, positions []pos, rng *rand.Rand) int {
+func (s *searcher) removalBreaksUniqueness(p pos, saved int) bool {
+	idx := uint8(p.y*gridSize + p.x)
+	s.give(idx, saved)
+	others := s.mask(idx) &^ (1 << saved)
+	found := false
+	for value := 1; value <= valueCount && !found; value++ {
+		if others&(1<<value) == 0 {
+			continue
+		}
+		s.take(idx, value)
+		found = s.count(0, 1) > 0
+		s.give(idx, value)
+	}
+	s.take(idx, saved)
+	return found
+}
+
+type emptyCounts struct {
+	row, col, box [gridSize]int
+}
+
+func (e *emptyCounts) add(x, y int) {
+	e.row[y]++
+	e.col[x]++
+	e.box[boxIndex(x, y)]++
+}
+
+func (e *emptyCounts) clueRemovalScore(x, y int) int {
+	return e.row[y] + e.col[x] + e.box[boxIndex(x, y)]
+}
+
+func pickRemovalCandidateIndex(empties *emptyCounts, positions []pos, rng *rand.Rand) int {
 	bestIndex := 0
-	bestScore := clueRemovalScore(g, positions[0].x, positions[0].y)
+	bestScore := empties.clueRemovalScore(positions[0].x, positions[0].y)
 	for i := 1; i < len(positions); i++ {
-		score := clueRemovalScore(g, positions[i].x, positions[i].y)
+		score := empties.clueRemovalScore(positions[i].x, positions[i].y)
 		if score < bestScore || (score == bestScore && rng.IntN(2) == 0) {
 			bestScore = score
 			bestIndex = i
@@ -273,19 +343,23 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 			positions[i], positions[j] = positions[j], positions[i]
 		})
 
+		search, _ := newSearcher(&g)
+		var empties emptyCounts
 		filled := gridSize * gridSize
 		for len(positions) > 0 && filled > providedCount {
-			idx := pickRemovalCandidateIndex(&g, positions, rng)
+			idx := pickRemovalCandidateIndex(&empties, positions, rng)
 			p := positions[idx]
 			positions[idx] = positions[len(positions)-1]
 			positions = positions[:len(positions)-1]
 
 			saved := g[p.y][p.x].v
-			g[p.y][p.x].v = 0
-			if countSolutions(&g, 2) != 1 {
-				g[p.y][p.x].v = saved
+			if search.removalBreaksUniqueness(p, saved) {
 				continue
 			}
+			g[p.y][p.x].v = 0
+			search.give(uint8(p.y*gridSize+p.x), saved)
+			search.addEmpty(p.x, p.y)
+			empties.add(p.x, p.y)
 			filled--
 		}
 
