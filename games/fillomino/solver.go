@@ -150,36 +150,12 @@ func countSolutions(givens grid, maxValue, limit int) int {
 	return c.search(working, maxValue, limit)
 }
 
-func removalKeepsUnique(givens grid, maxValue int, cell point, value, budget int) bool {
-	working := cloneGrid(givens)
-	working[cell.y][cell.x] = 0
-	c := newLocalChecker(working)
-	c.budget = budget
-	for other := 1; other <= maxValue; other++ {
-		if other == value {
-			continue
-		}
-		working[cell.y][cell.x] = other
-		if !c.placementValid(working, cell) {
-			continue
-		}
-		if c.search(working, maxValue, 1) > 0 {
-			return false
-		}
-	}
-	return true
-}
-
 type localChecker struct {
 	stamp  [][]int
 	fstamp [][]int
 	epoch  int
 	fepoch int
 	queue  []point
-
-	nodes    int
-	budget   int
-	exceeded bool
 }
 
 func newLocalChecker(g grid) *localChecker {
@@ -193,11 +169,6 @@ func newLocalChecker(g grid) *localChecker {
 }
 
 func (c *localChecker) search(g grid, maxValue, limit int) int {
-	c.nodes++
-	if c.budget > 0 && c.nodes > c.budget {
-		c.exceeded = true
-		return limit
-	}
 	cell, candidates, ok := c.chooseNextCell(g, maxValue)
 	if !ok {
 		if validateGridState(g).solved {

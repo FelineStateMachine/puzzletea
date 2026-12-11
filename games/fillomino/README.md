@@ -40,8 +40,20 @@ connected group.
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
-The default is 1300.
+picks a row of the difficulty bands table. The generator fills a solved grid,
+then removes clues one at a time, keeping the puzzle unique, and rates the
+puzzle as it goes. It stops at the first puzzle within 20 Elo of the target,
+or keeps the closest one after a few grids. The default is 1300.
+
+A puzzle's rating comes from how much reasoning a human-style solver needs to
+finish it. The solver always uses the easiest rule that makes progress: rule
+out a finished region's number next to it, fill a cell with one possible
+number, extend a region through its only exit, rule out a number that would
+merge regions past their size, rule out a number whose region can't grow big
+enough, fill a cell every growth path of a region must pass through, and,
+last, rule out a number that leads to a broken rule. Later rules cost more
+effort, and the Elo is the log of the total effort, so grid size matters only
+through the work it takes.
 
 ## Quick Start
 
