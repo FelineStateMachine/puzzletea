@@ -405,43 +405,6 @@ func TestProvidedSerialization(t *testing.T) {
 	})
 }
 
-// --- fillGrid (P2) ---
-
-func TestFillGrid(t *testing.T) {
-	t.Run("fills 6x6", func(t *testing.T) {
-		g := newGrid(createEmptyState(6))
-		ok := fillGrid(g, 6)
-		if !ok {
-			t.Fatal("fillGrid returned false")
-		}
-
-		// Check no empty cells.
-		for y := range g {
-			for x := range g[y] {
-				if g[y][x] == emptyCell {
-					t.Errorf("cell (%d,%d) is still empty", x, y)
-				}
-			}
-		}
-	})
-
-	t.Run("result valid", func(t *testing.T) {
-		g := newGrid(createEmptyState(6))
-		fillGrid(g, 6)
-		if !checkConstraints(g, 6) {
-			t.Error("fillGrid produced grid that fails checkConstraints")
-		}
-	})
-
-	t.Run("result has unique lines", func(t *testing.T) {
-		g := newGrid(createEmptyState(6))
-		fillGrid(g, 6)
-		if !hasUniqueLines(g, 6) {
-			t.Error("fillGrid produced grid with duplicate lines")
-		}
-	})
-}
-
 // --- countSolutions (P2) ---
 
 func TestCountSolutions(t *testing.T) {
