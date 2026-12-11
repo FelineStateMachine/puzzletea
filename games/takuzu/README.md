@@ -34,7 +34,7 @@ every cell is filled and all three rules are satisfied.
 | Elo | Grid | Clues | Techniques Required |
 |---|---|---|---|
 | 0–428 | 6x6 | ~50% | Doubles and sandwich patterns |
-| 429–857 | 6x6 | ~40% | Counting required |
+| 429–857 | 8x8 | ~44% | Counting required |
 | 858–1286 | 8x8 | ~40% | Moderate deduction |
 | 1287–1714 | 10x10 | ~38% | Uniqueness rule needed |
 | 1715–2143 | 10x10 | ~32% | Long deduction chains |
@@ -45,6 +45,9 @@ every cell is filled and all three rules are satisfied.
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
 picks a row of the difficulty bands table, then tunes the puzzle within it.
+Puzzles are rated by the techniques a player needs: pairs, sandwiches,
+balance counting, line analysis, the duplicate-line rule and, at the top,
+contradiction steps.
 The default is 1600.
 
 ## Quick Start
