@@ -18,6 +18,11 @@ const (
 	generationHardTimeout   = 10 * time.Second
 	frontierBiasSampleCount = 7
 	maxClueRepairs          = 6
+	// repairCellsPerRound bounds how many differing cells one repair round
+	// can be expected to fix. A candidate whose alternate solution differs in
+	// more cells than the rounds left can fix is dropped: under 1% of those
+	// became unique in a 2000 to 3000 Elo sweep.
+	repairCellsPerRound = 3
 )
 
 type generationBudget struct {
@@ -83,14 +88,23 @@ type candidateResult struct {
 // the best-ranked puzzle proven to have exactly one solution. It never returns
 // a puzzle whose uniqueness was not proven; on timeout it returns an error.
 func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand.Rand) (Puzzle, error) {
-	puzzles, err := generateUniquePuzzles(ctx, mode, rng, 1)
+	puzzles, err := generateUniquePuzzles(ctx, mode, rng, 1, nil)
 	if err != nil {
 		return Puzzle{}, err
 	}
 	return puzzles[0], nil
 }
 
-func generateUniquePuzzles(ctx context.Context, mode NurikabeMode, rng *rand.Rand, want int) ([]Puzzle, error) {
+// generateUniquePuzzles returns up to want unique puzzles in rank order. When
+// enough is non-nil, it sees each puzzle in that order and can end the search
+// early by returning true.
+func generateUniquePuzzles(
+	ctx context.Context,
+	mode NurikabeMode,
+	rng *rand.Rand,
+	want int,
+	enough func(Puzzle) bool,
+) ([]Puzzle, error) {
 	if rng == nil {
 		return nil, fmt.Errorf("nil RNG")
 	}
@@ -118,7 +132,7 @@ func generateUniquePuzzles(ctx context.Context, mode NurikabeMode, rng *rand.Ran
 
 	candidates := buildRankedCandidates(timeboxedCtx, mode, clueTarget, budget.attempts, workers, masterA, masterB)
 
-	found := repairInRankOrder(timeboxedCtx, candidates, want, workers, budget.uniquenessNodes, masterA, masterB)
+	found := repairInRankOrder(timeboxedCtx, candidates, want, workers, budget.uniquenessNodes, masterA, masterB, enough)
 	if len(found) > 0 {
 		return found, nil
 	}
@@ -137,6 +151,7 @@ func repairInRankOrder(
 	candidates []candidateResult,
 	want, workers, nodeLimit int,
 	masterA, masterB uint64,
+	enough func(Puzzle) bool,
 ) []Puzzle {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -145,6 +160,7 @@ func repairInRankOrder(
 	state := make([]int8, len(candidates))
 	var mu sync.Mutex
 	var found []Puzzle
+	done := false
 	scanned := 0
 	var next atomic.Int64
 	var wg sync.WaitGroup
@@ -166,13 +182,14 @@ func repairInRankOrder(
 				if ok && err == nil {
 					state[i] = 1
 				}
-				for scanned < len(candidates) && state[scanned] != 0 && len(found) < want {
+				for scanned < len(candidates) && state[scanned] != 0 && !done {
 					if state[scanned] == 1 {
 						found = append(found, results[scanned])
+						done = (enough != nil && enough(results[scanned])) || len(found) >= want
 					}
 					scanned++
 				}
-				if len(found) >= want {
+				if done {
 					cancel()
 				}
 				mu.Unlock()

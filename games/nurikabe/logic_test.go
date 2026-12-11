@@ -32,7 +32,7 @@ func TestGradeLogicLeavesAmbiguousPuzzleUnsolved(t *testing.T) {
 func TestGradeLogicSolvedImpliesUnique(t *testing.T) {
 	for i, mode := range eloBands[:3] {
 		rng := rand.New(rand.NewPCG(uint64(i), 11))
-		puzzles, err := generateUniquePuzzles(context.Background(), mode, rng, 4)
+		puzzles, err := generateUniquePuzzles(context.Background(), mode, rng, 4, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

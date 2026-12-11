@@ -42,12 +42,19 @@ func makeUnique(
 		}
 
 		candidates = candidates[:0]
+		diff := 0
 		for i, v := range solution {
+			if alt[i] != v {
+				diff++
+			}
 			if v == islandCell && alt[i] == seaCell {
 				candidates = append(candidates, i)
 			}
 		}
 		if len(candidates) == 0 {
+			return Puzzle{}, false, nil
+		}
+		if diff > repairCellsPerRound*(maxRepairs-round) {
 			return Puzzle{}, false, nil
 		}
 		rng.Shuffle(len(candidates), func(a, b int) {
