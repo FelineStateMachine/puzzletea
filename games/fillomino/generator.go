@@ -18,25 +18,23 @@ type region struct {
 }
 
 func GeneratePuzzleSeeded(width, height, maxRegion int, givenRatio float64, rng *rand.Rand) (Puzzle, error) {
+	solution, err := generateSolvedGrid(width, height, maxRegion, rng)
+	if err != nil {
+		return Puzzle{}, err
+	}
+	givens := cloneGrid(solution)
+	removeClues(givens, maxRegion, givenRatio, rng, nil)
+	return Puzzle{Width: width, Height: height, Givens: givens, Solution: solution}, nil
+}
+
+func generateSolvedGrid(width, height, maxRegion int, rng *rand.Rand) (grid, error) {
 	const maxAttempts = 12
 	for range maxAttempts {
-		solution, _, err := generateSolution(width, height, maxRegion, rng)
-		if err != nil {
-			continue
+		if solution, _, err := generateSolution(width, height, maxRegion, rng); err == nil {
+			return solution, nil
 		}
-
-		givens := buildStartingGivens(solution)
-		givens = removeClues(givens, maxRegion, givenRatio, rng)
-
-		return Puzzle{
-			Width:    width,
-			Height:   height,
-			Givens:   givens,
-			Solution: solution,
-		}, nil
 	}
-
-	return Puzzle{}, fmt.Errorf("generate fillomino puzzle %dx%d: exceeded retry budget", width, height)
+	return nil, fmt.Errorf("generate fillomino puzzle %dx%d: exceeded retry budget", width, height)
 }
 
 func generateSolution(width, height, maxRegion int, rng *rand.Rand) (grid, []region, error) {
@@ -160,13 +158,9 @@ func applyShape(solution grid, used [][]bool, shape []point, size int, place boo
 	}
 }
 
-func buildStartingGivens(solution grid) grid {
-	return cloneGrid(solution)
-}
+const removalSearchBudget = 20
 
-const removalSearchBudget = 2000
-
-func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand) grid {
+func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand, visit func(remaining int) (keep, more bool)) {
 	width := len(givens[0])
 	height := len(givens)
 	target := int(float64(width*height) * givenRatio)
@@ -192,8 +186,19 @@ func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand)
 		if !removalKeepsUnique(givens, maxRegion, cell, givens[cell.y][cell.x], removalSearchBudget) {
 			continue
 		}
+		value := givens[cell.y][cell.x]
 		givens[cell.y][cell.x] = 0
-		remaining--
+		keep, more := true, true
+		if visit != nil {
+			keep, more = visit(remaining - 1)
+		}
+		if keep {
+			remaining--
+		} else {
+			givens[cell.y][cell.x] = value
+		}
+		if !more {
+			return
+		}
 	}
-	return givens
 }
