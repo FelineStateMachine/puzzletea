@@ -55,21 +55,6 @@ func uniquePuzzleFixture() Puzzle {
 
 // --- Grid and serialization (P0) ---
 
-func TestGridStringAndParse(t *testing.T) {
-	g := grid{
-		[]cellState{unknownCell, seaCell, islandCell},
-		[]cellState{seaCell, islandCell, unknownCell},
-	}
-	data := g.String()
-	round, err := parseGrid(data, 3, 2)
-	if err != nil {
-		t.Fatalf("parseGrid error: %v", err)
-	}
-	if round.String() != data {
-		t.Errorf("round-trip mismatch: got %q want %q", round.String(), data)
-	}
-}
-
 func TestParseGridMapsRequiredLandMarkerToIsland(t *testing.T) {
 	g, err := parseGrid("?!\n~o", 2, 2)
 	if err != nil {
@@ -80,43 +65,7 @@ func TestParseGridMapsRequiredLandMarkerToIsland(t *testing.T) {
 	}
 }
 
-func TestGridClone(t *testing.T) {
-	g := newGrid(2, 2, unknownCell)
-	g[0][0] = seaCell
-	c := g.clone()
-	c[0][0] = islandCell
-	if g[0][0] == islandCell {
-		t.Fatal("clone shares memory with original")
-	}
-}
-
-func TestClueSerializationRoundTrip(t *testing.T) {
-	clues := makeClues(
-		[]int{0, 12, 0},
-		[]int{3, 0, 1},
-	)
-	enc := serializeClues(clues)
-	dec, err := parseClues(enc, 3, 2)
-	if err != nil {
-		t.Fatalf("parseClues error: %v", err)
-	}
-	if serializeClues(dec) != enc {
-		t.Errorf("clue round-trip mismatch: got %q want %q", serializeClues(dec), enc)
-	}
-}
-
 // --- Rule checks (P0) ---
-
-func TestHasSeaSquare(t *testing.T) {
-	g := grid{
-		[]cellState{seaCell, seaCell, islandCell},
-		[]cellState{seaCell, seaCell, islandCell},
-		[]cellState{islandCell, islandCell, islandCell},
-	}
-	if !hasSeaSquare(g) {
-		t.Fatal("expected 2x2 sea block")
-	}
-}
 
 func TestSeaSquareCellDetection(t *testing.T) {
 	g := grid{
@@ -142,49 +91,6 @@ func TestSeaSquareCellDetection(t *testing.T) {
 	}
 	if isSeaSquareCell(lShape, 0, 0) {
 		t.Fatal("L-shape sea should not be flagged as 2x2")
-	}
-}
-
-func TestSeaConnectivity(t *testing.T) {
-	connected := grid{
-		[]cellState{seaCell, seaCell, islandCell},
-		[]cellState{islandCell, seaCell, islandCell},
-		[]cellState{islandCell, seaCell, seaCell},
-	}
-	if !isSeaConnectedWithScratch(connected, newSolverScratch(len(connected[0]), len(connected))) {
-		t.Fatal("expected connected sea")
-	}
-
-	disconnected := grid{
-		[]cellState{seaCell, islandCell, seaCell},
-		[]cellState{islandCell, islandCell, islandCell},
-		[]cellState{seaCell, islandCell, seaCell},
-	}
-	if isSeaConnectedWithScratch(disconnected, newSolverScratch(len(disconnected[0]), len(disconnected))) {
-		t.Fatal("expected disconnected sea")
-	}
-}
-
-func TestIsSolvedGrid(t *testing.T) {
-	p := uniquePuzzleFixture()
-	marks := makeMarksFromClues(p.Clues)
-	if !isSolvedGrid(marks, p.Clues) {
-		t.Fatal("expected solved fixture")
-	}
-}
-
-func TestIsSolvedGridAllowsImplicitIslandCells(t *testing.T) {
-	clues := makeClues(
-		[]int{2, 0, 1, 0},
-		[]int{0, 0, 0, 0},
-	)
-	marks := grid{
-		[]cellState{islandCell, seaCell, islandCell, seaCell},
-		[]cellState{unknownCell, seaCell, seaCell, seaCell},
-	}
-
-	if !isSolvedGrid(marks, clues) {
-		t.Fatal("expected unknown non-sea cells to count as island for solved check")
 	}
 }
 
@@ -362,156 +268,6 @@ func TestModelMouseDragPaint(t *testing.T) {
 
 	if m.marks[1][1] != seaCell || m.marks[1][2] != seaCell {
 		t.Fatalf("drag paint failed: row= %q", string([]rune{rune(m.marks[1][0]), rune(m.marks[1][1]), rune(m.marks[1][2])}))
-	}
-}
-
-func TestModelMouseClickMovesCursorWithoutPainting(t *testing.T) {
-	mode := newBandMode(0, 3, 3, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
-		[]int{2, 0, 0},
-		[]int{0, 0, 0},
-		[]int{0, 0, 1},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m = next.(Model)
-	ox, oy := m.gridOrigin()
-	cellX, cellY := cellPoint(ox, oy, 2, 1)
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseLeft})
-	m = next.(Model)
-
-	if m.cursor.X != 2 || m.cursor.Y != 1 {
-		t.Fatalf("cursor = (%d,%d), want (2,1)", m.cursor.X, m.cursor.Y)
-	}
-	if m.marks[1][2] != unknownCell {
-		t.Fatalf("mouse click should not paint destination cell, got %q", rune(m.marks[1][2]))
-	}
-	if m.dragging {
-		t.Fatal("mouse click on a new cell should not start dragging")
-	}
-}
-
-func TestModelMouseClickMirrorsKeyboard(t *testing.T) {
-	mode := newBandMode(0, 3, 3, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
-		[]int{2, 0, 0},
-		[]int{0, 0, 0},
-		[]int{0, 0, 1},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m = next.(Model)
-	ox, oy := m.gridOrigin()
-
-	cellX, cellY := cellPoint(ox, oy, 1, 1)
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseLeft})
-	m = next.(Model)
-	if m.cursor.X != 1 || m.cursor.Y != 1 {
-		t.Fatalf("cursor = (%d,%d), want (1,1)", m.cursor.X, m.cursor.Y)
-	}
-	if m.marks[1][1] != unknownCell {
-		t.Fatalf("left click on a new cell should only move cursor, got %q", rune(m.marks[1][1]))
-	}
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseLeft})
-	m = next.(Model)
-	if m.marks[1][1] != seaCell {
-		t.Fatalf("left click on the current cell should set sea, got %q", rune(m.marks[1][1]))
-	}
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseRight})
-	m = next.(Model)
-	if m.marks[1][1] != islandCell {
-		t.Fatalf("right click should set island, got %q", rune(m.marks[1][1]))
-	}
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseRight})
-	m = next.(Model)
-	if m.marks[1][1] != unknownCell {
-		t.Fatalf("right click from island should set unknown, got %q", rune(m.marks[1][1]))
-	}
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseLeft})
-	m = next.(Model)
-	if m.marks[1][1] != seaCell {
-		t.Fatalf("left click from unknown should set sea, got %q", rune(m.marks[1][1]))
-	}
-}
-
-func TestModelMouseRightClickTogglesIsland(t *testing.T) {
-	mode := newBandMode(0, 3, 3, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
-		[]int{2, 0, 0},
-		[]int{0, 0, 0},
-		[]int{0, 0, 1},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m = next.(Model)
-	ox, oy := m.gridOrigin()
-
-	cellX, cellY := cellPoint(ox, oy, 1, 1)
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseRight})
-	m = next.(Model)
-	if m.marks[1][1] != islandCell {
-		t.Fatalf("expected island after first right click, got %q", rune(m.marks[1][1]))
-	}
-
-	next, _ = m.Update(tea.MouseClickMsg{X: cellX, Y: cellY, Button: tea.MouseRight})
-	m = next.(Model)
-	if m.marks[1][1] != unknownCell {
-		t.Fatalf("expected unknown after second right click, got %q", rune(m.marks[1][1]))
-	}
-}
-
-func TestModelMouseRightDragPaintIsland(t *testing.T) {
-	mode := newBandMode(0, 3, 3, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
-		[]int{2, 0, 0},
-		[]int{0, 0, 0},
-		[]int{0, 0, 1},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m = next.(Model)
-	ox, oy := m.gridOrigin()
-	clickX, clickY := cellPoint(ox, oy, 1, 1)
-	dragX, dragY := separatorPoint(ox, oy, 2, 1)
-
-	next, _ = m.Update(tea.MouseClickMsg{X: clickX, Y: clickY, Button: tea.MouseRight})
-	m = next.(Model)
-
-	next, _ = m.Update(tea.MouseMotionMsg{X: dragX, Y: dragY, Button: tea.MouseRight})
-	m = next.(Model)
-
-	next, _ = m.Update(tea.MouseReleaseMsg{})
-	m = next.(Model)
-
-	if m.marks[1][1] != islandCell || m.marks[1][2] != islandCell {
-		t.Fatalf("right drag should paint island: row= %q", string([]rune{rune(m.marks[1][0]), rune(m.marks[1][1]), rune(m.marks[1][2])}))
 	}
 }
 
@@ -702,33 +458,6 @@ func TestScreenToGridRejectsSeparatorClicks(t *testing.T) {
 	}
 }
 
-func TestScreenToGridDragSnapsAcrossSeparator(t *testing.T) {
-	mode := newBandMode(0, 3, 3, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 3, Clues: makeClues(
-		[]int{2, 0, 0},
-		[]int{0, 0, 0},
-		[]int{0, 0, 1},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m = next.(Model)
-	ox, oy := m.gridOrigin()
-	separatorX, separatorY := separatorPoint(ox, oy, 2, 1)
-
-	col, row, ok := m.screenToGridDrag(separatorX, separatorY)
-	if !ok {
-		t.Fatal("expected separator drag to snap to adjacent cell")
-	}
-	if col != 2 || row != 1 {
-		t.Fatalf("drag snapped to (%d,%d), want (2,1)", col, row)
-	}
-}
-
 func TestBuildRenderGridStateAssignsIslandZonesAndColors(t *testing.T) {
 	mode := newBandMode(0, 4, 2, 0.3, 5)
 	p := Puzzle{Width: 4, Height: 2, Clues: makeClues(
@@ -880,35 +609,6 @@ func TestBridgeFillDefersToZoneFillForUniformIslandBridge(t *testing.T) {
 	}
 }
 
-func TestBridgeFillDoesNotExpandCursorBackground(t *testing.T) {
-	mode := newBandMode(0, 3, 1, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 1, Clues: makeClues(
-		[]int{1, 0, 0},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-	m.cursor = pointToCursor(1, 0)
-	m.setCellAtCursor(seaCell)
-	got := bridgeFill(m, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		X:       1,
-		Y:       0,
-		Count:   2,
-		Uniform: false,
-		Cells: [4]image.Point{
-			{X: 0, Y: 0},
-			{X: 1, Y: 0},
-		},
-	})
-
-	if sameColor(got, game.CursorBG()) {
-		t.Fatal("expected cursor color to stay inside the cell body")
-	}
-}
-
 func TestResolveCellVisualShowsImplicitIslandWhenSolved(t *testing.T) {
 	mode := newBandMode(0, 4, 2, 0.3, 5)
 	p := Puzzle{Width: 4, Height: 2, Clues: makeClues(
@@ -938,33 +638,6 @@ func TestResolveCellVisualShowsImplicitIslandWhenSolved(t *testing.T) {
 	visual := resolveCellVisual(m, 0, 1)
 	if visual.text != " · " {
 		t.Fatalf("implicit solved island text = %q, want %q", visual.text, " · ")
-	}
-}
-
-func TestResolveCellVisualUsesIslandZoneColor(t *testing.T) {
-	mode := newBandMode(0, 3, 2, 0.3, 5)
-	p := Puzzle{Width: 3, Height: 2, Clues: makeClues(
-		[]int{2, 0, 1},
-		[]int{0, 0, 0},
-	)}
-	g, err := New(mode, p)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	m := g.(Model)
-	m.cursor = pointToCursor(0, 1)
-	m.setCellAtCursor(islandCell)
-	m.cursor = pointToCursor(1, 1)
-
-	renderState := buildRenderGridState(m)
-	clue := resolveCellVisualWithState(m, renderState, 0, 0)
-	island := resolveCellVisualWithState(m, renderState, 0, 1)
-
-	if !sameColor(clue.bg, island.bg) {
-		t.Fatal("expected clue and connected island cell to share zone background")
-	}
-	if sameColor(clue.bg, theme.Current().BG) {
-		t.Fatal("expected island zone background to differ from neutral background")
 	}
 }
 

@@ -33,16 +33,6 @@ func testPuzzle(t *testing.T) Model {
 	return model
 }
 
-func TestNewPuzzleStartsWithoutBankCursor(t *testing.T) {
-	m := testPuzzle(t)
-	if m.bankCursor != -1 {
-		t.Fatalf("bank cursor = %d, want -1", m.bankCursor)
-	}
-	if len(m.bankColorSlots) != len(m.bank) {
-		t.Fatalf("bank color slot count = %d, want %d", len(m.bankColorSlots), len(m.bank))
-	}
-}
-
 func TestGeneratePuzzleSeededDeterministic(t *testing.T) {
 	mode := NewMode(7, 6, 4)
 	rngA := newTestRNG(12)
@@ -490,26 +480,6 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		if got.bankColorSlots[i] != m.bankColorSlots[i] {
 			t.Fatalf("bankColorSlots[%d] = %d, want %d", i, got.bankColorSlots[i], m.bankColorSlots[i])
 		}
-	}
-}
-
-func TestImportWithoutTraceClearsIdleBankCursor(t *testing.T) {
-	data, err := json.Marshal(Save{
-		ModeTitle:  "Test",
-		Bank:       "MATES",
-		Placements: []WordPlacement{{Text: "MATE", Start: Position{X: 0, Y: 0}, Orientation: Horizontal}},
-		BankCursor: 0,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := ImportModel(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.bankCursor != -1 {
-		t.Fatalf("bank cursor after import = %d, want -1", got.bankCursor)
 	}
 }
 

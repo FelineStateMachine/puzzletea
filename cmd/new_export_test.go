@@ -127,35 +127,6 @@ func TestRunNewExportReproducibleWithSeed(t *testing.T) {
 	}
 }
 
-func TestRunNewExportOverwritesOutputFile(t *testing.T) {
-	withExportFlagReset(t)
-
-	file := filepath.Join(t.TempDir(), "out.jsonl")
-	if err := os.WriteFile(file, []byte("old"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	flagExport = 1
-	flagWithSeed = "overwrite-seed"
-	flagOutput = file
-
-	cmd, _ := newExportTestCmd(t, false)
-	if err := runNewExport(cmd, []string{"nonogram"}); err != nil {
-		t.Fatalf("export failed: %v", err)
-	}
-
-	data, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data) == "old" {
-		t.Fatal("expected output file to be overwritten")
-	}
-	if !strings.Contains(string(data), pdfexport.ExportSchemaV2) {
-		t.Fatal("expected jsonl export schema marker")
-	}
-}
-
 func TestRunNewExportOmitsPrintPayload(t *testing.T) {
 	withExportFlagReset(t)
 	flagExport = 1

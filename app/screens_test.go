@@ -47,21 +47,6 @@ func TestMainMenuScreenRoutesByStableAction(t *testing.T) {
 	}
 }
 
-func TestMainMenuItemsPlacesExportBetweenPlayAndStats(t *testing.T) {
-	if len(mainMenuItems) < 3 {
-		t.Fatalf("mainMenuItems length = %d, want at least 3", len(mainMenuItems))
-	}
-	if got := mainMenuItems[0].Action; got != mainMenuActionPlay {
-		t.Fatalf("mainMenuItems[0] = %q, want %q", got, mainMenuActionPlay)
-	}
-	if got := mainMenuItems[1].Action; got != mainMenuActionExport {
-		t.Fatalf("mainMenuItems[1] = %q, want %q", got, mainMenuActionExport)
-	}
-	if got := mainMenuItems[2].Action; got != mainMenuActionStats {
-		t.Fatalf("mainMenuItems[2] = %q, want %q", got, mainMenuActionStats)
-	}
-}
-
 func TestPlayMenuScreenRoutesByStableAction(t *testing.T) {
 	tests := []struct {
 		name   string

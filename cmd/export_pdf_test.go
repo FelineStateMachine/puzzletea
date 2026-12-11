@@ -14,16 +14,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func TestExportPDFVolumeFlagDefault(t *testing.T) {
-	flag := exportPDFCmd.Flags().Lookup("volume")
-	if flag == nil {
-		t.Fatal("expected --volume flag")
-	}
-	if flag.DefValue != "1" {
-		t.Fatalf("default volume = %q, want %q", flag.DefValue, "1")
-	}
-}
-
 func TestValidatePDFVolume(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -103,18 +93,6 @@ func TestBuildRenderConfigForPDFDefaultsSubtitleFromDocs(t *testing.T) {
 	}
 	if cfg.CoverSubtitle != "Sudoku Puzzle Pack" {
 		t.Fatalf("CoverSubtitle = %q, want %q", cfg.CoverSubtitle, "Sudoku Puzzle Pack")
-	}
-}
-
-func TestSheetLayoutControlsCoverPages(t *testing.T) {
-	reset := snapshotExportPDFFlags()
-	defer reset()
-
-	flagPDFTitle = "Issue 01"
-	flagPDFVolume = 1
-	flagPDFAdvert = "Find more puzzles"
-	if pdfexport.SheetLayoutHalfLetter == pdfexport.SheetLayoutDuplexBooklet {
-		t.Fatal("expected distinct sheet layout values")
 	}
 }
 

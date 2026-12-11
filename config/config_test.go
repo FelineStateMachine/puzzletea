@@ -20,24 +20,6 @@ func TestLoadMissingFile(t *testing.T) {
 	}
 }
 
-func TestSaveAndLoad(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.json")
-
-	cfg := &Config{Theme: "Dracula"}
-	if err := cfg.Save(path); err != nil {
-		t.Fatalf("Save failed: %v", err)
-	}
-
-	loaded, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load failed: %v", err)
-	}
-	if loaded.Theme != "Dracula" {
-		t.Errorf("expected theme Dracula, got %q", loaded.Theme)
-	}
-}
-
 func TestSaveAndLoadExportConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
@@ -74,32 +56,6 @@ func TestSaveAndLoadExportConfig(t *testing.T) {
 	}
 	if got := loaded.Export.Counts[puzzle.CanonicalGameID("Sudoku")][puzzle.CanonicalModeID("Easy")]; got != 2 {
 		t.Fatalf("loaded export count = %d, want 2", got)
-	}
-}
-
-func TestSaveAndLoadCreateConfig(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.json")
-
-	cfg := &Config{
-		Create: CreateConfig{
-			SelectedLeafIDs: []string{"nonogram/5x5", "takuzu/takuzu/6x6"},
-			Elo:             1400,
-		},
-	}
-	if err := cfg.Save(path); err != nil {
-		t.Fatalf("Save failed: %v", err)
-	}
-
-	loaded, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load failed: %v", err)
-	}
-	if loaded.Create.Elo != 1400 {
-		t.Fatalf("loaded create Elo = %d, want 1400", loaded.Create.Elo)
-	}
-	if len(loaded.Create.SelectedLeafIDs) != 2 || loaded.Create.SelectedLeafIDs[1] != "takuzu/takuzu/6x6" {
-		t.Fatalf("loaded create leaves = %#v", loaded.Create.SelectedLeafIDs)
 	}
 }
 

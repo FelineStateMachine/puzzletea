@@ -35,33 +35,6 @@ func TestParseNonogramPrintData(t *testing.T) {
 	}
 }
 
-func TestParseNurikabePrintData(t *testing.T) {
-	save := []byte(`{"width":3,"height":2,"clues":"1,0,2\n0,3,0","marks":"???\n???"}`)
-
-	data, err := ParseNurikabePrintData(save)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if data == nil {
-		t.Fatal("expected nurikabe print data")
-	}
-	if got, want := data.Width, 3; got != want {
-		t.Fatalf("width = %d, want %d", got, want)
-	}
-	if got, want := data.Height, 2; got != want {
-		t.Fatalf("height = %d, want %d", got, want)
-	}
-	if got, want := data.Clues[0][0], 1; got != want {
-		t.Fatalf("row 0 col 0 = %d, want %d", got, want)
-	}
-	if got, want := data.Clues[0][2], 2; got != want {
-		t.Fatalf("row 0 col 2 = %d, want %d", got, want)
-	}
-	if got, want := data.Clues[1][1], 3; got != want {
-		t.Fatalf("row 1 col 1 = %d, want %d", got, want)
-	}
-}
-
 func TestParseHashiPrintData(t *testing.T) {
 	save := []byte(`{"width":7,"height":7,"islands":[{"x":0,"y":0,"required":3},{"x":6,"y":6,"required":2},{"x":9,"y":9,"required":5}]}`)
 

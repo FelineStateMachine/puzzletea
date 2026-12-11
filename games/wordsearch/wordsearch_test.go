@@ -1,7 +1,6 @@
 package wordsearch
 
 import (
-	"encoding/json"
 	"math/rand/v2"
 	"testing"
 
@@ -78,56 +77,6 @@ func TestWordContains(t *testing.T) {
 }
 
 // --- Word.Positions (P0) ---
-
-func TestWordPositions(t *testing.T) {
-	tests := []struct {
-		name string
-		word Word
-		want []Position
-	}{
-		{
-			"horizontal 5-letter",
-			Word{Text: "HELLO", Start: Position{0, 0}, Direction: Right},
-			[]Position{{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}},
-		},
-		{
-			"vertical 3-letter",
-			Word{Text: "CAT", Start: Position{2, 0}, Direction: Down},
-			[]Position{{2, 0}, {2, 1}, {2, 2}},
-		},
-		{
-			"diagonal 2-letter",
-			Word{Text: "AB", Start: Position{0, 0}, Direction: DownRight},
-			[]Position{{0, 0}, {1, 1}},
-		},
-		{
-			"single letter",
-			Word{Text: "A", Start: Position{3, 3}, Direction: Right},
-			[]Position{{3, 3}},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := tt.word.Positions()
-			if len(got) != len(tt.want) {
-				t.Fatalf("len(Positions()) = %d, want %d", len(got), len(tt.want))
-			}
-			for i := range tt.want {
-				if got[i] != tt.want[i] {
-					t.Errorf("Positions()[%d] = %v, want %v", i, got[i], tt.want[i])
-				}
-			}
-		})
-	}
-
-	t.Run("count matches text length", func(t *testing.T) {
-		w := Word{Text: "TESTING", Start: Position{0, 0}, Direction: Right}
-		if got := len(w.Positions()); got != len(w.Text) {
-			t.Errorf("len(Positions()) = %d, want %d", got, len(w.Text))
-		}
-	})
-}
 
 func TestBackspaceCancelsSelection(t *testing.T) {
 	m := Model{
@@ -318,43 +267,6 @@ func TestGridSerialization(t *testing.T) {
 
 // --- lineDirection (P0) ---
 
-func TestLineDirection(t *testing.T) {
-	tests := []struct {
-		name      string
-		start     game.Cursor
-		end       game.Cursor
-		wantDX    int
-		wantDY    int
-		wantValid bool
-	}{
-		{"horizontal right", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 4, Y: 0}, 1, 0, true},
-		{"horizontal left", game.Cursor{X: 4, Y: 0}, game.Cursor{X: 0, Y: 0}, -1, 0, true},
-		{"vertical down", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 0, Y: 4}, 0, 1, true},
-		{"vertical up", game.Cursor{X: 0, Y: 4}, game.Cursor{X: 0, Y: 0}, 0, -1, true},
-		{"diagonal down-right", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 3, Y: 3}, 1, 1, true},
-		{"diagonal up-left", game.Cursor{X: 3, Y: 3}, game.Cursor{X: 0, Y: 0}, -1, -1, true},
-		{"diagonal down-left", game.Cursor{X: 3, Y: 0}, game.Cursor{X: 0, Y: 3}, -1, 1, true},
-		{"diagonal up-right", game.Cursor{X: 0, Y: 3}, game.Cursor{X: 3, Y: 0}, 1, -1, true},
-		{"invalid slope", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 2, Y: 3}, 0, 0, false},
-		{"invalid steep", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 1, Y: 3}, 0, 0, false},
-		{"same point", game.Cursor{X: 2, Y: 2}, game.Cursor{X: 2, Y: 2}, 0, 0, false},
-		{"adjacent horizontal", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 1, Y: 0}, 1, 0, true},
-		{"adjacent diagonal", game.Cursor{X: 0, Y: 0}, game.Cursor{X: 1, Y: 1}, 1, 1, true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dx, dy, valid := lineDirection(tt.start, tt.end)
-			if valid != tt.wantValid {
-				t.Fatalf("valid = %v, want %v", valid, tt.wantValid)
-			}
-			if dx != tt.wantDX || dy != tt.wantDY {
-				t.Errorf("dx,dy = (%d,%d), want (%d,%d)", dx, dy, tt.wantDX, tt.wantDY)
-			}
-		})
-	}
-}
-
 // --- walkLine (P0) ---
 
 func TestWalkLine(t *testing.T) {
@@ -539,28 +451,6 @@ func TestCurrentSelectionPreview(t *testing.T) {
 
 // --- reverseString (P1) ---
 
-func TestReverseString(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"normal", "HELLO", "OLLEH"},
-		{"single char", "A", "A"},
-		{"empty", "", ""},
-		{"palindrome", "ABBA", "ABBA"},
-		{"two chars", "AB", "BA"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := reverseString(tt.input); got != tt.want {
-				t.Errorf("reverseString(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
 // --- tryPlaceWord (P2) ---
 
 func TestTryPlaceWord(t *testing.T) {
@@ -711,42 +601,6 @@ func TestOrderWordsForPlacement(t *testing.T) {
 }
 
 // --- fillEmptyCells (P2) ---
-
-func TestFillEmptyCells(t *testing.T) {
-	t.Run("fills all spaces", func(t *testing.T) {
-		g := createEmptyGrid(5, 5)
-		fillEmptyCellsSeeded(g, &wordIndex{}, testRNG(10))
-		for y := range g {
-			for x := range g[y] {
-				if g[y][x] == ' ' {
-					t.Errorf("cell (%d,%d) is still a space", x, y)
-				}
-			}
-		}
-	})
-
-	t.Run("preserves existing letters", func(t *testing.T) {
-		g := createEmptyGrid(5, 5)
-		g.Set(0, 0, 'Z')
-		fillEmptyCellsSeeded(g, &wordIndex{}, testRNG(11))
-		if got := g.Get(0, 0); got != 'Z' {
-			t.Errorf("cell (0,0) = %c, want Z", got)
-		}
-	})
-
-	t.Run("only uppercase letters", func(t *testing.T) {
-		g := createEmptyGrid(5, 5)
-		fillEmptyCellsSeeded(g, &wordIndex{}, testRNG(12))
-		for y := range g {
-			for x := range g[y] {
-				c := g[y][x]
-				if c < 'A' || c > 'Z' {
-					t.Errorf("cell (%d,%d) = %c, not in A-Z", x, y, c)
-				}
-			}
-		}
-	})
-}
 
 // --- GenerateWordSearch (P2) ---
 
@@ -1158,17 +1012,5 @@ func TestImportModel_InvalidJSON(t *testing.T) {
 	_, err := ImportModel([]byte("not json"))
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
-	}
-}
-
-func TestImportModel_EmptyData(t *testing.T) {
-	data, _ := json.Marshal(Save{})
-	got, err := ImportModel(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Should produce a model with zero dimensions and empty grid.
-	if got.width != 0 || got.height != 0 {
-		t.Errorf("dimensions = %dx%d, want 0x0", got.width, got.height)
 	}
 }

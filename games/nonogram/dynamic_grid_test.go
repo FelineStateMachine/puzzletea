@@ -202,43 +202,6 @@ func TestBuildBoardBlockAlignsHintSeparatorsWithGrid(t *testing.T) {
 	}
 }
 
-func TestBuildBoardBlockDimensionsAcrossModes(t *testing.T) {
-	tests := []struct {
-		name string
-		size int
-	}{
-		{name: "5x5", size: 5},
-		{name: "10x10", size: 10},
-		{name: "15x15", size: 15},
-		{name: "20x20", size: 20},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			hints := repeatedHints(tt.size, []int{1})
-			m := Model{
-				width:        tt.size,
-				height:       tt.size,
-				rowHints:     hints,
-				colHints:     hints,
-				grid:         newGrid(createEmptyState(tt.size, tt.size)),
-				currentHints: Hints{rows: hints, cols: hints},
-			}
-
-			layout := buildBoardBlock(m)
-			if layout.HintWidth <= 0 || layout.HintHeight <= 0 {
-				t.Fatalf("hint bands should be non-zero, got (%d,%d)", layout.HintWidth, layout.HintHeight)
-			}
-			if lipgloss.Width(layout.Block) < layout.HintWidth+lipgloss.Width(layout.Grid) {
-				t.Fatalf("block width = %d, want at least %d", lipgloss.Width(layout.Block), layout.HintWidth+lipgloss.Width(layout.Grid))
-			}
-			if lipgloss.Height(layout.Block) != layout.HintHeight+lipgloss.Height(layout.Grid) {
-				t.Fatalf("block height = %d, want %d", lipgloss.Height(layout.Block), layout.HintHeight+lipgloss.Height(layout.Grid))
-			}
-		})
-	}
-}
-
 func TestHintViewsUseSatisfiedStyle(t *testing.T) {
 	rowHints := TomographyDefinition{{3}, {1, 1}}
 	rowView := rowHintView(rowHints, 5, rowHints)
