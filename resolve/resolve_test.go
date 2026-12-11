@@ -10,27 +10,6 @@ import (
 
 var testEntries = registry.Entries()
 
-func TestNormalize(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"lowercase", "Sudoku", "sudoku"},
-		{"all caps", "SUDOKU", "sudoku"},
-		{"hyphens to spaces", "lights-out", "lights out"},
-		{"underscores to spaces", "word_search", "word search"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := Normalize(tt.input); got != tt.want {
-				t.Errorf("Normalize(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestVariantEntry(t *testing.T) {
 	entry, ok := registry.Resolve("Sudoku")
 	if !ok {

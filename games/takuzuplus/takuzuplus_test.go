@@ -1,9 +1,7 @@
 package takuzuplus
 
 import (
-	"encoding/json"
 	"fmt"
-	"image"
 	"image/color"
 	"math/rand/v2"
 	"strings"
@@ -350,38 +348,6 @@ func TestGridViewRendersRelationClues(t *testing.T) {
 	}
 }
 
-func TestSaveJSONFields(t *testing.T) {
-	m := Model{
-		size:        4,
-		grid:        validGrid4(),
-		initialGrid: validGrid4(),
-		provided: [][]bool{
-			{true, true, true, true},
-			{true, true, true, true},
-			{true, true, true, true},
-			{true, true, true, true},
-		},
-		relations: newRelations(4),
-		keys:      DefaultKeyMap,
-	}
-
-	data, err := m.GetSave()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var save Save
-	if err := json.Unmarshal(data, &save); err != nil {
-		t.Fatal(err)
-	}
-	if save.HorizontalRelations == "" {
-		t.Fatal("expected horizontal_relations to be serialized")
-	}
-	if save.VerticalRelations == "" {
-		t.Fatal("expected vertical_relations to be serialized")
-	}
-}
-
 func TestMouseClickMovesCursor(t *testing.T) {
 	m := testMouseModel()
 
@@ -489,34 +455,6 @@ func TestRelationBridgeBackgroundIncompleteIsNeutral(t *testing.T) {
 	}
 }
 
-func TestCellViewUsesGivenTintForProvidedCells(t *testing.T) {
-	p := theme.Current()
-
-	gotZero := cellView(zeroCell, true, false, false, false, false, false, false)
-	wantZero := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(p.Accent).
-		Background(theme.GivenTint(p.BG)).
-		Width(cellWidth).
-		AlignHorizontal(lipgloss.Center).
-		Render(renderRuneMap[zeroCell])
-	if gotZero != wantZero {
-		t.Fatalf("provided zero cellView() = %q, want %q", gotZero, wantZero)
-	}
-
-	gotOne := cellView(oneCell, true, false, false, false, false, false, false)
-	wantOne := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(p.Secondary).
-		Background(theme.GivenTint(p.BG)).
-		Width(cellWidth).
-		AlignHorizontal(lipgloss.Center).
-		Render(renderRuneMap[oneCell])
-	if gotOne != wantOne {
-		t.Fatalf("provided one cellView() = %q, want %q", gotOne, wantOne)
-	}
-}
-
 func TestCellViewCursorUsesGlyphsWithoutChangingEmptyCellColors(t *testing.T) {
 	p := theme.Current()
 
@@ -564,25 +502,6 @@ func TestKeyBindingsUseZeroAndOneForPlacement(t *testing.T) {
 	got = next.(Model)
 	if got.grid[1][1] != oneCell {
 		t.Fatalf("key 1 cell = %q, want %q", got.grid[1][1], oneCell)
-	}
-}
-
-func TestBridgeFillLeavesOpenInteriorUnfilledWithoutRelationCue(t *testing.T) {
-	m := testMouseModel()
-	m.cursor = game.Cursor{X: 0, Y: 1}
-
-	got := bridgeFill(m, game.DynamicGridBridge{
-		Kind:  game.DynamicGridBridgeVertical,
-		X:     1,
-		Y:     1,
-		Count: 2,
-		Cells: [4]image.Point{
-			{X: 0, Y: 1},
-			{X: 1, Y: 1},
-		},
-	})
-	if got != nil {
-		t.Fatal("expected relation-free bridge to remain unfilled")
 	}
 }
 

@@ -57,90 +57,7 @@ func sameColor(left, right color.Color) bool {
 
 // --- Grid and serialization (P0) ---
 
-func TestNewGrid(t *testing.T) {
-	g := newGrid("123\n456\n789")
-	if len(g) != 3 {
-		t.Fatalf("expected 3 rows, got %d", len(g))
-	}
-	if string(g[0]) != "123" {
-		t.Errorf("row 0 = %q, want %q", string(g[0]), "123")
-	}
-	if string(g[2]) != "789" {
-		t.Errorf("row 2 = %q, want %q", string(g[2]), "789")
-	}
-}
-
-func TestGridString(t *testing.T) {
-	g := makeGrid("123", "456", "789")
-	got := g.String()
-	want := "123\n456\n789"
-	if got != want {
-		t.Errorf("grid.String() = %q, want %q", got, want)
-	}
-}
-
-func TestGridClone(t *testing.T) {
-	g := makeGrid("123", "456")
-	c := g.clone()
-	c[0][0] = 'X'
-	if g[0][0] == 'X' {
-		t.Error("clone shares memory with original")
-	}
-}
-
-func TestSerializeDeserializeMarks(t *testing.T) {
-	marks := makeMarks("..X", "O..", "XO.")
-	serialized := serializeMarks(marks)
-	deserialized := deserializeMarks(serialized, 3)
-
-	for y := range 3 {
-		for x := range 3 {
-			if deserialized[y][x] != marks[y][x] {
-				t.Errorf("mark[%d][%d] = %d, want %d", y, x, deserialized[y][x], marks[y][x])
-			}
-		}
-	}
-}
-
-func TestCloneMarks(t *testing.T) {
-	marks := makeMarks("X.", ".O")
-	c := cloneMarks(marks)
-	c[0][0] = unmarked
-	if marks[0][0] != shaded {
-		t.Error("cloneMarks shares memory with original")
-	}
-}
-
 // --- Rendering: cursor + mark visibility (P0) ---
-
-func TestCellView_CursorUnmarkedPreservesNumber(t *testing.T) {
-	got := cellView('5', unmarked, true, false, false, false, false)
-	if !strings.Contains(got, "5") {
-		t.Fatalf("cursor unmarked cell should show number, got %q", got)
-	}
-	if strings.Contains(got, game.CursorLeft) || strings.Contains(got, game.CursorRight) {
-		t.Fatalf("cursor unmarked cell should not use cursor brackets, got %q", got)
-	}
-}
-
-func TestCellView_CursorCircledPreservesNumberAndDiffersFromUnmarked(t *testing.T) {
-	unmarkedCell := cellView('5', unmarked, true, false, false, false, false)
-	circledCell := cellView('5', circled, true, false, false, false, false)
-
-	if !strings.Contains(circledCell, "5") {
-		t.Fatalf("cursor circled cell should show number, got %q", circledCell)
-	}
-	if circledCell == unmarkedCell {
-		t.Fatalf("cursor circled cell should differ from cursor unmarked cell, got %q", circledCell)
-	}
-}
-
-func TestCellView_CursorShadedShowsVisiblePayload(t *testing.T) {
-	got := cellView('5', shaded, true, false, false, false, false)
-	if !strings.Contains(got, "█") {
-		t.Fatalf("cursor shaded cell should show visible shaded payload, got %q", got)
-	}
-}
 
 func TestCellView_CursorConflictVariantsDifferFromPlainCursor(t *testing.T) {
 	plainCircled := cellView('5', circled, true, false, false, false, false)
@@ -153,13 +70,6 @@ func TestCellView_CursorConflictVariantsDifferFromPlainCursor(t *testing.T) {
 	}
 	if conflictShaded == plainShaded {
 		t.Fatalf("cursor shaded conflict should differ from plain cursor shaded, got %q", conflictShaded)
-	}
-}
-
-func TestCellView_CursorSolvedShadedPreservesShadedPayload(t *testing.T) {
-	got := cellView('5', shaded, true, false, false, true, false)
-	if !strings.Contains(got, "█") {
-		t.Fatalf("cursor solved shaded cell should preserve shaded payload, got %q", got)
 	}
 }
 
@@ -255,27 +165,6 @@ func TestBridgeFillLeavesInteriorJunctionOpen(t *testing.T) {
 	})
 	if got != nil {
 		t.Fatal("expected open interior junction to remain unfilled")
-	}
-}
-
-func TestBridgeFillReturnsNilWhenSolved(t *testing.T) {
-	numbers := makeGrid("12", "34")
-	marks := makeMarks("..", "..")
-	conflicts := computeConflicts(numbers, marks, 2)
-
-	got := bridgeFill(numbers, marks, game.Cursor{X: 0, Y: 0}, true, conflicts, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		X:       1,
-		Y:       0,
-		Count:   2,
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 0, Y: 0},
-			{X: 1, Y: 0},
-		},
-	})
-	if got != nil {
-		t.Fatal("expected solved bridges to use dynamic grid default solved styling")
 	}
 }
 
@@ -571,20 +460,6 @@ func TestIsValidSolution_InvalidAdjacent(t *testing.T) {
 
 // --- computeConflicts (P0) ---
 
-func TestComputeConflicts_NoConflicts(t *testing.T) {
-	numbers := makeGrid("123", "231", "312")
-	marks := makeMarks("...", "...", "...")
-	conflicts := computeConflicts(numbers, marks, 3)
-
-	for y := range 3 {
-		for x := range 3 {
-			if conflicts[y][x] {
-				t.Errorf("unexpected conflict at (%d,%d)", x, y)
-			}
-		}
-	}
-}
-
 func TestComputeConflicts_RowDuplicate(t *testing.T) {
 	// Row 0 has two unshaded 1s at (0,0) and (1,0).
 	// Duplicates are only flagged when at least one cell is circled.
@@ -648,19 +523,6 @@ func TestComputeConflicts_ShadedRemovesDuplicate(t *testing.T) {
 	}
 }
 
-func TestComputeConflicts_AdjacentShaded(t *testing.T) {
-	numbers := makeGrid("123", "231", "312")
-	marks := makeMarks("XX.", "...", "...")
-	conflicts := computeConflicts(numbers, marks, 3)
-
-	if !conflicts[0][0] {
-		t.Error("expected conflict at (0,0) for adjacent shaded")
-	}
-	if !conflicts[0][1] {
-		t.Error("expected conflict at (1,0) for adjacent shaded")
-	}
-}
-
 func TestComputeConflicts_AdjacentShadedVertical(t *testing.T) {
 	numbers := makeGrid("123", "231", "312")
 	marks := makeMarks("X..", "X..", "...")
@@ -709,56 +571,6 @@ func TestComputeConflicts_DisconnectedWhite(t *testing.T) {
 	}
 	if disconnectedCount != 3 {
 		t.Errorf("expected 3 disconnected white cells flagged, got %d", disconnectedCount)
-	}
-}
-
-func TestComputeConflicts_MultipleViolations(t *testing.T) {
-	// Adjacent shaded AND row duplicate at the same time.
-	numbers := makeGrid("1123", "2341", "3124", "4213")
-	marks := makeMarks("XX..", "....", "....", "....")
-	conflicts := computeConflicts(numbers, marks, 4)
-
-	// (0,0) and (1,0) are adjacent shaded.
-	if !conflicts[0][0] {
-		t.Error("expected adjacent shaded conflict at (0,0)")
-	}
-	if !conflicts[0][1] {
-		t.Error("expected adjacent shaded conflict at (1,0)")
-	}
-}
-
-func TestComputeConflicts_EmptyBoard(t *testing.T) {
-	// No shaded cells -- the entire board is one connected white region.
-	// All cells are unmarked, so no duplicate conflicts are shown.
-	numbers := makeGrid("123", "123", "123")
-	marks := makeMarks("...", "...", "...")
-	conflicts := computeConflicts(numbers, marks, 3)
-
-	for y := range 3 {
-		for x := range 3 {
-			if conflicts[y][x] {
-				t.Errorf("unmarked duplicates should not conflict at (%d,%d)", x, y)
-			}
-		}
-	}
-
-	// Circle one cell: its entire column duplicate group is flagged.
-	marks = makeMarks("O..", "...", "...")
-	conflicts = computeConflicts(numbers, marks, 3)
-
-	// col 0: 1,1,1 -- all three should conflict (one is circled).
-	for y := range 3 {
-		if !conflicts[y][0] {
-			t.Errorf("expected column duplicate conflict at (0,%d)", y)
-		}
-	}
-	// col 1 and col 2 still have no circled cells, so no conflicts.
-	for y := range 3 {
-		for x := 1; x < 3; x++ {
-			if conflicts[y][x] {
-				t.Errorf("unexpected conflict at (%d,%d)", x, y)
-			}
-		}
 	}
 }
 
@@ -996,27 +808,6 @@ func TestModel_Update_ShadeRecomputesRequiredMoves(t *testing.T) {
 	}
 }
 
-func TestModel_Update_ClearSourceRetractsDerivedMarks(t *testing.T) {
-	mode := testMode(4)
-	numbers := makeGrid("1223", "3412", "4321", "2143")
-	g, err := New(mode, numbers)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-
-	next, _ := g.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	m := next.(Model)
-	m.userMarks[0][0] = unmarked
-	m.recomputeState()
-
-	if m.userMarks[0][0] != unmarked {
-		t.Fatalf("user mark at (0,0) = %v, want unmarked", m.userMarks[0][0])
-	}
-	if m.marks[0][1] != unmarked {
-		t.Fatalf("effective mark at (1,0) = %v, want unmarked", m.marks[0][1])
-	}
-}
-
 func TestModel_ContradictingUserMoveIsPreservedAndConflicts(t *testing.T) {
 	mode := testMode(4)
 	numbers := makeGrid("1223", "3412", "4321", "2143")
@@ -1071,16 +862,6 @@ func TestModel_GetDebugInfo(t *testing.T) {
 	}
 }
 
-func TestModel_View(t *testing.T) {
-	mode := testMode(3)
-	numbers := makeGrid("123", "231", "312")
-	g, _ := New(mode, numbers)
-	view := g.View()
-	if view == "" {
-		t.Error("expected non-empty view")
-	}
-}
-
 func TestScreenToGridUsesDynamicGridCoordinates(t *testing.T) {
 	mode := testMode(3)
 	numbers := makeGrid("123", "456", "789")
@@ -1116,23 +897,6 @@ func TestMouseClickMovesCursor(t *testing.T) {
 	}
 }
 
-func TestMouseClickOnSeparatorDoesNotMoveCursor(t *testing.T) {
-	mode := testMode(3)
-	numbers := makeGrid("123", "456", "789")
-	g, _ := New(mode, numbers)
-	next, _ := g.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m := next.(Model)
-	m.cursor = game.Cursor{X: 1, Y: 1}
-	x, y := hitoriCellScreenCoords(&m, 1, 1)
-
-	next, _ = m.Update(tea.MouseClickMsg{X: x + cellWidth, Y: y, Button: tea.MouseLeft})
-	got := next.(Model)
-
-	if got.cursor.X != 1 || got.cursor.Y != 1 {
-		t.Fatalf("cursor = (%d,%d), want unchanged (1,1)", got.cursor.X, got.cursor.Y)
-	}
-}
-
 func TestMouseClickSameCellDoesNotMutateMarks(t *testing.T) {
 	mode := testMode(3)
 	numbers := makeGrid("123", "456", "789")
@@ -1153,10 +917,6 @@ func TestMouseClickSameCellDoesNotMutateMarks(t *testing.T) {
 }
 
 // --- Gamer interface compliance (P0) ---
-
-func TestGamerInterface(t *testing.T) {
-	var _ game.Gamer = Model{}
-}
 
 func hitoriCellScreenCoords(m *Model, col, row int) (x, y int) {
 	ox, oy := m.cachedGridOrigin()

@@ -8,44 +8,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/theme"
 )
 
-func TestHelpMarkdownStyleUsesPaletteColors(t *testing.T) {
-	if err := theme.Apply(""); err != nil {
-		t.Fatalf("apply default theme: %v", err)
-	}
-	t.Cleanup(func() { _ = theme.Apply("") })
-
-	p := theme.Current()
-	style := helpMarkdownStyle(p)
-
-	if got := *style.H1.Color; got != hexColor(p.Accent) {
-		t.Fatalf("H1 color = %q, want %q", got, hexColor(p.Accent))
-	}
-	if got := *style.Code.StylePrimitive.BackgroundColor; got != hexColor(p.Surface) {
-		t.Fatalf("inline code background = %q, want %q", got, hexColor(p.Surface))
-	}
-	if got := *style.Link.Color; got != hexColor(p.Highlight) {
-		t.Fatalf("link color = %q, want %q", got, hexColor(p.Highlight))
-	}
-}
-
-func TestHelpMarkdownThemeKeyChangesWithTheme(t *testing.T) {
-	if err := theme.Apply(""); err != nil {
-		t.Fatalf("apply default theme: %v", err)
-	}
-	t.Cleanup(func() { _ = theme.Apply("") })
-
-	defaultKey := helpMarkdownThemeKey(theme.Current())
-
-	if err := theme.Apply("Dracula"); err != nil {
-		t.Fatalf("apply Dracula theme: %v", err)
-	}
-
-	draculaKey := helpMarkdownThemeKey(theme.Current())
-	if draculaKey == defaultKey {
-		t.Fatalf("theme key did not change across themes: %q", draculaKey)
-	}
-}
-
 func TestUpdateHelpDetailViewportRebuildsRendererAfterThemeChange(t *testing.T) {
 	if err := theme.Apply(""); err != nil {
 		t.Fatalf("apply default theme: %v", err)

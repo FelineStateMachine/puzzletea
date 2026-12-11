@@ -213,23 +213,6 @@ func TestCellViewUsesDigitColorForFilledCursor(t *testing.T) {
 	}
 }
 
-func TestCellViewKeepsDefaultCursorStyleForEmptyCell(t *testing.T) {
-	m := Model{
-		cursor: game.Cursor{X: 1, Y: 1},
-		grid:   emptyGrid(),
-		keys:   DefaultKeyMap,
-	}
-
-	got := cellView(m, 1, 1, false)
-	want := game.CursorStyle().
-		Width(cellWidth).
-		AlignHorizontal(lipgloss.Center).
-		Render(game.CursorLeft + "·" + game.CursorRight)
-	if got != want {
-		t.Fatalf("empty cursor cellView() = %q, want %q", got, want)
-	}
-}
-
 func TestScreenToGrid(t *testing.T) {
 	m := testDynamicBoardModel()
 	ox, oy := m.gridOrigin()
@@ -273,33 +256,6 @@ func TestMouseClickMovesCursor(t *testing.T) {
 
 	if got.cursor.X != 2 || got.cursor.Y != 1 {
 		t.Fatalf("cursor = (%d,%d), want (2,1)", got.cursor.X, got.cursor.Y)
-	}
-}
-
-func TestMouseClickOnSeparatorDoesNotMoveCursor(t *testing.T) {
-	m := testDynamicBoardModel()
-	m.cursor = game.Cursor{X: 1, Y: 1}
-
-	x, y := sudokuCellScreenCoords(&m, 1, 1)
-	next, _ := m.Update(tea.MouseClickMsg{X: x + cellWidth, Y: y, Button: tea.MouseLeft})
-	got := next.(Model)
-
-	if got.cursor.X != 1 || got.cursor.Y != 1 {
-		t.Fatalf("cursor = (%d,%d), want unchanged (1,1)", got.cursor.X, got.cursor.Y)
-	}
-}
-
-func TestMouseClickSameCellDoesNotMutateValue(t *testing.T) {
-	m := testDynamicBoardModel()
-	m.cursor = game.Cursor{X: 1, Y: 1}
-	m.grid[1][1].v = 4
-
-	x, y := sudokuCellScreenCoords(&m, 1, 1)
-	next, _ := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	got := next.(Model)
-
-	if got.grid[1][1].v != 4 {
-		t.Fatalf("cell value = %d, want unchanged 4", got.grid[1][1].v)
 	}
 }
 

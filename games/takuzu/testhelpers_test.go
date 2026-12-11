@@ -34,21 +34,3 @@ func generatePuzzle(complete grid, size int, prefilled float64) (puzzle grid, pr
 func countSolutions(g grid, size, limit int) int {
 	return newLineSolver(size).countGrid(g, limit)
 }
-
-func rowFilled(g grid, y, size int) bool {
-	for x := range size {
-		if g[y][x] == emptyCell {
-			return false
-		}
-	}
-	return true
-}
-
-func colFilled(g grid, x, size int) bool {
-	for y := range size {
-		if g[y][x] == emptyCell {
-			return false
-		}
-	}
-	return true
-}

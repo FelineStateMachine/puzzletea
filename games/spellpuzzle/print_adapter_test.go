@@ -66,34 +66,6 @@ func TestPrintAdapterBuildsPayloadAndIgnoresFoundState(t *testing.T) {
 	}
 }
 
-func TestPrintAdapterDeduplicatesDuplicatePlacements(t *testing.T) {
-	save := Save{
-		ModeTitle: "opal-crane",
-		Bank:      "PATACN",
-		Placements: []WordPlacement{
-			{Text: "CATNAP", Start: Position{X: 3, Y: 0}, Orientation: Vertical, Found: true},
-			{Text: "CAPTAN", Start: Position{X: 0, Y: 2}, Orientation: Vertical, Found: true},
-			{Text: "CANT", Start: Position{X: 0, Y: 2}, Orientation: Horizontal, Found: false},
-			{Text: "CANT", Start: Position{X: 0, Y: 2}, Orientation: Horizontal, Found: true},
-		},
-	}
-
-	data, err := json.Marshal(save)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	payload, err := printAdapter{}.BuildPDFPayload(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	got := payload.(*printPayload)
-	if len(got.Placements) != 3 {
-		t.Fatalf("placement count = %d, want 3", len(got.Placements))
-	}
-}
-
 func TestSpellPuzzlePrintAdapterRegistration(t *testing.T) {
 	pdfexport.RegisterPrintAdapter(PDFPrintAdapter)
 

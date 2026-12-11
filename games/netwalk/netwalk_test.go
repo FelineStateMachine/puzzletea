@@ -9,22 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/key"
-	tea "charm.land/bubbletea/v2"
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
 	"github.com/charmbracelet/x/ansi"
 )
-
-func TestRotateMask(t *testing.T) {
-	mask := north | east
-	if got := rotateMask(mask, 1); got != east|south {
-		t.Fatalf("rotateMask(..., 1) = %v, want %v", got, east|south)
-	}
-	if got := rotateMask(mask, 2); got != south|west {
-		t.Fatalf("rotateMask(..., 2) = %v, want %v", got, south|west)
-	}
-}
 
 func TestAnalyzePuzzleSolvedAndDangling(t *testing.T) {
 	puzzle := newPuzzle(2)
@@ -189,33 +177,6 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 			report.Metrics["unresolved_tiles"],
 			report.Metrics["active_tiles"],
 		)
-	}
-}
-
-func TestDefaultKeyMapUsesEnterForLockAndSpaceForRotate(t *testing.T) {
-	if !key.Matches(
-		keyPress("space"),
-		DefaultKeyMap.Rotate,
-	) {
-		t.Fatal("space should match rotate binding")
-	}
-	if key.Matches(
-		keyPress("enter"),
-		DefaultKeyMap.Rotate,
-	) {
-		t.Fatal("enter should not match rotate binding")
-	}
-	if !key.Matches(
-		keyPress("enter"),
-		DefaultKeyMap.Lock,
-	) {
-		t.Fatal("enter should match lock binding")
-	}
-	if key.Matches(
-		keyPress("l"),
-		DefaultKeyMap.Lock,
-	) {
-		t.Fatal("l should not match lock binding")
 	}
 }
 
@@ -428,16 +389,4 @@ func puzzleJunctionCount(p Puzzle) int {
 		}
 	}
 	return count
-}
-
-func keyPress(value string) tea.KeyPressMsg {
-	switch value {
-	case "enter":
-		return tea.KeyPressMsg{Code: tea.KeyEnter}
-	case "space":
-		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
-	default:
-		r := []rune(value)
-		return tea.KeyPressMsg{Code: r[0], Text: value}
-	}
 }

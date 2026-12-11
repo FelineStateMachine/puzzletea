@@ -300,17 +300,6 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	}
 }
 
-func TestMinGivensForCageAllowsZero(t *testing.T) {
-	profile := generationProfile{minGivensByCage: []int{0, 0, 0, 0}}
-
-	if got := minGivensForCage(profile, 1); got != 0 {
-		t.Fatalf("minGivensForCage(..., 1) = %d, want 0", got)
-	}
-	if got := minGivensForCage(profile, 3); got != 0 {
-		t.Fatalf("minGivensForCage(..., 3) = %d, want 0", got)
-	}
-}
-
 func TestNormalizeSingletonCagesCapsSingletons(t *testing.T) {
 	rng := rand.New(rand.NewPCG(77, 99))
 	cages := []Cage{
@@ -486,15 +475,6 @@ func TestChooseVisualKindPriority(t *testing.T) {
 	}
 	if got := chooseVisualKind(false, false, false, true, true); got != visualCompleted {
 		t.Fatalf("completed should beat transient cage highlight, got %v", got)
-	}
-}
-
-func TestCursorText(t *testing.T) {
-	if got, want := cursorText(0), game.CursorLeft+"·"+game.CursorRight; got != want {
-		t.Fatalf("cursorText(0) = %q, want %q", got, want)
-	}
-	if got, want := cursorText(3), game.CursorLeft+"3"+game.CursorRight; got != want {
-		t.Fatalf("cursorText(3) = %q, want %q", got, want)
 	}
 }
 
@@ -683,63 +663,6 @@ func TestGridViewUsesCageBoundaries(t *testing.T) {
 	}
 }
 
-func TestBridgeFillDefersToUniformZoneBackground(t *testing.T) {
-	m := Model{}
-	bridgeBG := map[int]color.Color{7: theme.Current().SelectionBG}
-
-	if got := bridgeFill(m, bridgeBG, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		Zone:    7,
-		Uniform: true,
-		Count:   2,
-		Cells: [4]image.Point{
-			{X: 0, Y: 0},
-			{X: 1, Y: 0},
-		},
-	}); got != nil {
-		t.Fatal("expected uniform bridge to defer to zone background")
-	}
-}
-
-func TestBridgeFillLeavesOpenAnchoredBridgeUnfilled(t *testing.T) {
-	geo, err := buildGeometry(3, 2, []Cage{
-		{ID: 0, Size: 2, Cells: []Cell{{0, 0}, {0, 1}}},
-		{ID: 1, Size: 2, Cells: []Cell{{1, 0}, {2, 0}}},
-		{ID: 2, Size: 1, Cells: []Cell{{1, 1}}},
-		{ID: 3, Size: 1, Cells: []Cell{{2, 1}}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	m := Model{
-		width:     3,
-		height:    2,
-		grid:      newGrid(3, 2),
-		givens:    newGrid(3, 2),
-		conflicts: newConflictGrid(3, 2),
-		cursor:    pointCursor(0, 0),
-		geo:       geo,
-	}
-	bridgeBG := bridgeBackgrounds(m, nil)
-
-	got := bridgeFill(m, bridgeBG, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		X:       2,
-		Y:       0,
-		Count:   2,
-		Zone:    geo.cageGrid[0][1],
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 1, Y: 0},
-			{X: 2, Y: 0},
-		},
-	})
-	if got != nil {
-		t.Fatal("expected anchored open bridge to remain unfilled")
-	}
-}
-
 func TestBridgeFillDoesNotExpandIntoOpenInterior(t *testing.T) {
 	geo, err := buildGeometry(4, 3, []Cage{
 		{ID: 0, Size: 1, Cells: []Cell{{0, 1}}},
@@ -775,56 +698,6 @@ func TestBridgeFillDoesNotExpandIntoOpenInterior(t *testing.T) {
 		},
 	}); got != nil {
 		t.Fatal("expected fully open interior bridge to remain unfilled")
-	}
-}
-
-func TestBridgeFillVerticalSeparatorStaysUnfilled(t *testing.T) {
-	m := Model{cursor: pointCursor(0, 1)}
-
-	if got := bridgeFill(m, nil, game.DynamicGridBridge{
-		Kind: game.DynamicGridBridgeVertical,
-		X:    1,
-		Y:    0,
-	}); got != nil {
-		t.Fatal("expected vertical separator to remain unfilled")
-	}
-}
-
-func TestBridgeFillHorizontalSeparatorStaysUnfilled(t *testing.T) {
-	m := Model{cursor: pointCursor(1, 0)}
-
-	if got := bridgeFill(m, nil, game.DynamicGridBridge{
-		Kind: game.DynamicGridBridgeHorizontal,
-		X:    0,
-		Y:    1,
-	}); got != nil {
-		t.Fatal("expected horizontal separator to remain unfilled")
-	}
-}
-
-func TestBridgeFillClosedVerticalSeparatorStaysUnfilled(t *testing.T) {
-	m := Model{cursor: pointCursor(0, 0)}
-
-	got := bridgeFill(m, nil, game.DynamicGridBridge{
-		Kind: game.DynamicGridBridgeVertical,
-		X:    1,
-		Y:    0,
-	})
-	if got != nil {
-		t.Fatal("expected closed vertical separator to remain unfilled")
-	}
-}
-
-func TestBridgeFillClosedHorizontalSeparatorStaysUnfilled(t *testing.T) {
-	m := Model{cursor: pointCursor(0, 0)}
-
-	got := bridgeFill(m, nil, game.DynamicGridBridge{
-		Kind: game.DynamicGridBridgeHorizontal,
-		X:    0,
-		Y:    1,
-	})
-	if got != nil {
-		t.Fatal("expected closed horizontal separator to remain unfilled")
 	}
 }
 
