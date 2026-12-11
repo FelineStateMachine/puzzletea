@@ -172,14 +172,55 @@ type lineGrade struct {
 
 func gradeLineSolve(hints Hints, w, h int) lineGrade {
 	g := newSolutionGrid(w, h)
-	stack := undoStack{changes: make([]cellChange, 0, w*h)}
-	rowBuf := make([]cellState, w)
-	colBuf := make([]cellState, h)
+	buf := make([]cellState, max(w, h))
+	rowDirty := make([]bool, h)
+	colDirty := make([]bool, w)
+	for y := range rowDirty {
+		rowDirty[y] = true
+	}
+	for x := range colDirty {
+		colDirty[x] = true
+	}
 	var grade lineGrade
 	for {
-		changed, ok := sweepLines(&g, hints, &stack, rowBuf, colBuf)
-		if !ok {
-			return lineGrade{}
+		changed := false
+		for y := range h {
+			if !rowDirty[y] {
+				continue
+			}
+			rowDirty[y] = false
+			copy(buf, g.cells[y])
+			next, ok := propagateLine(buf[:w], hints.rows[y])
+			if !ok {
+				return lineGrade{}
+			}
+			for x, v := range next {
+				if g.cells[y][x] == cellUnknown && v != cellUnknown {
+					g.cells[y][x] = v
+					colDirty[x] = true
+					changed = true
+				}
+			}
+		}
+		for x := range w {
+			if !colDirty[x] {
+				continue
+			}
+			colDirty[x] = false
+			for y := range h {
+				buf[y] = g.cells[y][x]
+			}
+			next, ok := propagateLine(buf[:h], hints.cols[x])
+			if !ok {
+				return lineGrade{}
+			}
+			for y, v := range next {
+				if g.cells[y][x] == cellUnknown && v != cellUnknown {
+					g.cells[y][x] = v
+					rowDirty[y] = true
+					changed = true
+				}
+			}
 		}
 		if !changed {
 			break
@@ -211,7 +252,8 @@ func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 	}
 	k := len(blocks)
 
-	emptyRun := make([]int, n+1)
+	ints := make([]int, 2*(n+1))
+	emptyRun, fillDelta := ints[:n+1], ints[n+1:]
 	for i, c := range line {
 		emptyRun[i+1] = emptyRun[i]
 		if c == cellEmpty {
@@ -223,8 +265,8 @@ func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 	}
 
 	stride := n + 1
-	pre := make([]bool, (k+1)*stride)
-	suf := make([]bool, (k+1)*stride)
+	bools := make([]bool, 2*(k+1)*stride+n)
+	pre, suf, canEmpty := bools[:(k+1)*stride], bools[(k+1)*stride:2*(k+1)*stride], bools[2*(k+1)*stride:]
 	before := func(j, s int) bool {
 		if s == 0 {
 			return j == 0
@@ -264,8 +306,6 @@ func propagateLine(line []cellState, hint []int) ([]cellState, bool) {
 		return nil, false
 	}
 
-	canEmpty := make([]bool, n)
-	fillDelta := make([]int, n+1)
 	for c := range n {
 		if line[c] == cellFilled {
 			continue
