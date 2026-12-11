@@ -2,12 +2,12 @@ package difficulty
 
 import "math"
 
+// CandidateCount is how many puzzles a generator builds for one request
+// before keeping the closest to elo. Easy puzzles are cheap but their Elo
+// still varies between seeds, so even Elo 0 gets several tries; harder
+// targets vary more and get up to 8.
 func CandidateCount(elo Elo) int {
-	score := Score01(elo)
-	if score <= 0 {
-		return 1
-	}
-	return min(8, 1+int(math.Round(score*7)))
+	return 4 + int(math.Round(Score01(elo)*4))
 }
 
 func BetterCandidate(candidate, best Report, target Elo, hasBest bool) bool {

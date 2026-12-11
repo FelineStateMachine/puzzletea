@@ -75,3 +75,12 @@ func TestBandSplitsRangeEvenly(t *testing.T) {
 		}
 	}
 }
+
+func TestCandidateCountRange(t *testing.T) {
+	if got := CandidateCount(MinElo); got != 4 {
+		t.Fatalf("CandidateCount(MinElo) = %d, want 4", got)
+	}
+	if got := CandidateCount(SoftCapElo); got != 8 {
+		t.Fatalf("CandidateCount(SoftCapElo) = %d, want 8", got)
+	}
+}
