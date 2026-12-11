@@ -60,8 +60,6 @@ func renderStyleMap() map[rune]lipgloss.Style {
 	}
 }
 
-// needsSpacer reports whether a separator should be inserted after index i
-// in a dimension of size n (i.e. after every spacerEvery cells, except the last).
 func needsSpacer(i, n int) bool {
 	return n > spacerEvery && (i+1)%spacerEvery == 0 && i < n-1
 }

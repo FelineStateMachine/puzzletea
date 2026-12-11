@@ -2,26 +2,12 @@ package sudokurgb
 
 import "math/bits"
 
-// technique is a human Sudoku RGB deduction, ordered from easiest to
-// hardest. Grading applies the easiest technique that makes progress, the
-// constrained-solver model from Pelánek, "Difficulty Rating of Sudoku
-// Puzzles: An Overview and Evaluation" (2014), adapted to houses that hold
-// three of each value.
 type technique int
 
 const (
-	// techSingle fills a cell that only one value still fits.
 	techSingle technique = iota
-	// techQuotaFill fills every cell of a house that can take a value when
-	// the house needs exactly that many more of it.
 	techQuotaFill
-	// techQuotaLock removes a value from a line outside a box, or from a box
-	// outside a line, when the overlap must already hold all the line's or
-	// box's remaining copies of it.
 	techQuotaLock
-	// techContradiction removes a value from a cell when placing it leads,
-	// through the easier techniques, to a cell or house that cannot be
-	// completed.
 	techContradiction
 	techCount
 )
@@ -38,11 +24,8 @@ const (
 	houseCount = 3 * gridSize
 )
 
-// houses lists the rows, columns and boxes as cell indices (y*9+x): rows
-// first, then columns, then boxes.
 var houses = buildHouses()
 
-// cellHouses maps each cell to its row, column and box.
 var cellHouses = buildCellHouses()
 
 func buildHouses() [houseCount][gridSize]int {
@@ -68,12 +51,10 @@ func buildCellHouses() [cellCount][3]int {
 
 type logicGrade struct {
 	Solved  bool
-	Hardest technique // -1 when no technique was needed
+	Hardest technique
 	Uses    [techCount]int
 }
 
-// logicState tracks each open cell's candidates as a bitmask over values
-// 1..3 and how many more of each value each house needs.
 type logicState struct {
 	value [cellCount]int
 	cand  [cellCount]uint8
@@ -106,8 +87,6 @@ func newLogicState(g *grid) (logicState, bool) {
 	return s, true
 }
 
-// assign places v in cell c and removes v from the other cells of any house
-// that no longer needs it.
 func (s *logicState) assign(c, v int) {
 	s.value[c] = v
 	s.cand[c] = 0
@@ -123,8 +102,6 @@ func (s *logicState) assign(c, v int) {
 	}
 }
 
-// consistent reports whether every open cell has a candidate and every house
-// has room for the copies it still needs.
 func (s *logicState) consistent() bool {
 	for c := range cellCount {
 		if s.value[c] == 0 && s.cand[c] == 0 {
@@ -141,7 +118,6 @@ func (s *logicState) consistent() bool {
 	return true
 }
 
-// room counts the open cells of house h that can still take v.
 func (s *logicState) room(h, v int) int {
 	n := 0
 	for _, c := range houses[h] {
@@ -152,8 +128,6 @@ func (s *logicState) room(h, v int) int {
 	return n
 }
 
-// gradeLogic solves g with human techniques only and reports which it
-// needed. Each use counts one cell filled or one candidate removed.
 func gradeLogic(g *grid) logicGrade {
 	grade := logicGrade{Hardest: -1}
 	s, ok := newLogicState(g)
@@ -181,8 +155,6 @@ func gradeLogic(g *grid) logicGrade {
 	return grade
 }
 
-// apply runs technique t once over the grid and returns how many cells it
-// filled or candidates it removed.
 func (s *logicState) apply(t technique) int {
 	switch t {
 	case techSingle:
@@ -227,11 +199,6 @@ func (s *logicState) applyQuotaFill() int {
 	return n
 }
 
-// applyQuotaLock checks each box against each row and column through it.
-// If the box can fit at most k copies of v outside the line, at least
-// need-k of its copies sit in the overlap; when that covers everything the
-// line still needs, the rest of the line cannot take v. The same holds with
-// box and line swapped.
 func (s *logicState) applyQuotaLock() int {
 	n := 0
 	for b := range gridSize {
@@ -250,8 +217,6 @@ func (s *logicState) applyQuotaLock() int {
 	return n
 }
 
-// lock removes v from cells of target outside source when source's copies
-// of v that must fall in the overlap cover all that target still needs.
 func (s *logicState) lock(source, target, v int) int {
 	need := s.need[target][v]
 	if need == 0 {
@@ -285,8 +250,6 @@ func inHouse(c, h int) bool {
 	return false
 }
 
-// applyContradiction removes the first candidate whose placement makes the
-// easier techniques reach an impossible state.
 func (s *logicState) applyContradiction() int {
 	for c := range cellCount {
 		if s.value[c] != 0 || bits.OnesCount8(s.cand[c]) < 2 {
@@ -308,8 +271,6 @@ func (s *logicState) applyContradiction() int {
 	return 0
 }
 
-// propagate applies the techniques easier than contradiction until none
-// makes progress, and reports false if the state becomes impossible.
 func (s *logicState) propagate() bool {
 	for s.open > 0 {
 		if !s.consistent() {

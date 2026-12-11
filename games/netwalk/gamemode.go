@@ -63,8 +63,6 @@ var (
 	}
 )
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []NetwalkMode{
 	NewMode(5, 0.50, miniProfile),
 	NewMode(7, 0.57, easyProfile),

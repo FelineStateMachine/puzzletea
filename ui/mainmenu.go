@@ -75,11 +75,8 @@ func (m MainMenu) ViewAsPanel(title string) string {
 
 // RenderItems returns the styled item list shared by View and ViewAsPanel.
 func (m MainMenu) RenderItems() string {
-	// Pre-compute the widest item line so the block has a stable width
-	// regardless of which item is selected.
 	maxW := 0
 	for _, item := range m.items {
-		// Selected cursor prefix ("⦾  ") is the widest variant at 3 chars.
 		w := lipgloss.Width("⦾  " + item.ItemTitle)
 		if dw := lipgloss.Width("  " + item.Desc); dw > w {
 			w = dw

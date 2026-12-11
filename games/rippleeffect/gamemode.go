@@ -28,8 +28,6 @@ func NewModeWithProfile(size, maxCage int, givenRatio float64, profile generatio
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []Mode{
 	NewModeWithProfile(
 		5,

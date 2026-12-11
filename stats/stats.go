@@ -121,8 +121,6 @@ func TruncateToDate(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
-// --- Stats card ---
-
 // Card holds the computed stats for a single game category.
 type Card struct {
 	GameType    string
@@ -157,7 +155,6 @@ func BuildCards(weights Weights, catStats []store.CategoryStat, modeStats []stor
 		})
 	}
 
-	// Sort by level descending, then by XP descending for ties.
 	slices.SortStableFunc(cards, func(a, b Card) int {
 		if a.Level != b.Level {
 			return b.Level - a.Level
@@ -167,8 +164,6 @@ func BuildCards(weights Weights, catStats []store.CategoryStat, modeStats []stor
 
 	return cards
 }
-
-// --- Profile banner ---
 
 // ProfileBanner holds the summary data shown above the card grid.
 type ProfileBanner struct {

@@ -22,8 +22,6 @@ func NewMode(w, h int) Mode {
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []Mode{
 	NewMode(3, 3),
 	NewMode(5, 5),

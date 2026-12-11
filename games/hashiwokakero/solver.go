@@ -2,22 +2,16 @@ package hashiwokakero
 
 import "slices"
 
-// hashiEdge is a possible bridge between two islands that see each other.
 type hashiEdge struct {
-	a, b  int // island slice indices
+	a, b  int
 	cross []int
 }
 
-// hashiSolver counts solutions with interval propagation over bridge counts:
-// each edge keeps a [lo, hi] range within 0..2, each island's remaining
-// requirement tightens its edges, a bridge that must exist closes every edge
-// it crosses, and states whose possible bridges cannot connect all islands
-// are pruned.
 type hashiSolver struct {
 	required []int
 	edges    []hashiEdge
-	incident [][]int  // island index -> edge indices
-	found    [][]int8 // bridge counts of solutions found, when collecting
+	incident [][]int
+	found    [][]int8
 	collect  bool
 }
 
@@ -53,8 +47,6 @@ func newHashiSolver(p Puzzle) *hashiSolver {
 	return s
 }
 
-// edgesCross reports whether a horizontal and a vertical bridge intersect
-// strictly between their endpoints.
 func edgesCross(islands []Island, e, f hashiEdge) bool {
 	ea, eb, fa, fb := islands[e.a], islands[e.b], islands[f.a], islands[f.b]
 	eh, fh := ea.Y == eb.Y, fa.Y == fb.Y
@@ -64,13 +56,11 @@ func edgesCross(islands []Island, e, f hashiEdge) bool {
 	if !eh {
 		ea, eb, fa, fb = fa, fb, ea, eb
 	}
-	// ea-eb horizontal at row ea.Y; fa-fb vertical at column fa.X.
 	minX, maxX := min(ea.X, eb.X), max(ea.X, eb.X)
 	minY, maxY := min(fa.Y, fb.Y), max(fa.Y, fb.Y)
 	return minX < fa.X && fa.X < maxX && minY < ea.Y && ea.Y < maxY
 }
 
-// countHashiSolutions returns the number of solutions, stopping at limit.
 func countHashiSolutions(p Puzzle, limit int) int {
 	if limit <= 0 || len(p.Islands) == 0 {
 		return 0
@@ -78,7 +68,6 @@ func countHashiSolutions(p Puzzle, limit int) int {
 	return newHashiSolver(p).run(limit)
 }
 
-// solutions returns up to limit solutions as bridge counts per s.edges.
 func (s *hashiSolver) solutions(limit int) [][]int8 {
 	s.collect, s.found = true, nil
 	s.run(limit)
@@ -142,8 +131,6 @@ func (s *hashiSolver) propagate(st hashiState) bool {
 	return s.canConnect(st)
 }
 
-// canConnect reports whether the edges that may still carry a bridge
-// connect every island.
 func (s *hashiSolver) canConnect(st hashiState) bool {
 	n := len(s.required)
 	seen := make([]bool, n)
@@ -179,8 +166,6 @@ func (s *hashiSolver) count(st hashiState, limit int) int {
 		}
 	}
 	if branch < 0 {
-		// Every edge is fixed: island sums and crossings hold by propagation,
-		// so only the fixed bridges themselves must connect the islands.
 		if s.collect {
 			s.found = append(s.found, slices.Clone(st.lo))
 		}

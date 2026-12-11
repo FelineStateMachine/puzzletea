@@ -39,7 +39,6 @@ func applyThemeListStyles(d *list.DefaultDelegate, p theme.Palette, width int) {
 	d.Styles.NormalTitle = d.Styles.NormalTitle.
 		Foreground(p.FG)
 
-	// Description lines carry the fixed width so the list column remains stable.
 	d.Styles.SelectedDesc = d.Styles.SelectedDesc.
 		Foreground(p.AccentSoft).
 		BorderLeftForeground(p.Accent).
@@ -84,7 +83,6 @@ func UpdateThemeListStyles(l *list.Model) {
 	p := theme.Current()
 	d := list.NewDefaultDelegate()
 
-	// Preserve the width that was set when the list was created.
 	w := l.Width()
 	applyThemeListStyles(&d, p, w)
 
@@ -99,7 +97,6 @@ func UpdateThemeListStyles(l *list.Model) {
 func ListHeight(l list.Model) int {
 	n := len(l.Items())
 	// Default delegate: height=2, spacing=1 → 3 lines per item.
-	// Title is hidden (rendered by Panel), so no extra title height needed.
 	const itemSlot = 3
 	return itemSlot * n
 }

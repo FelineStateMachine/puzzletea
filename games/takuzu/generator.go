@@ -66,12 +66,6 @@ func (s *lineStats) apply(x, y int, val rune, delta int) {
 	}
 }
 
-// fillNodeBudgetPerCell scales the per-attempt search budget for complete-grid
-// generation. Randomized backtracking on Takuzu has a heavy-tailed runtime:
-// most attempts finish in well under a millisecond, but an unlucky early
-// choice can trap the search for tens of seconds on 12x12 and 14x14 grids.
-// Restarting with a fresh random path once the budget is spent removes that
-// tail. Attempts that finish within budget consume the RNG exactly as before.
 const fillNodeBudgetPerCell = 16
 
 func generateCompleteSeeded(size int, rng *rand.Rand) grid {
@@ -93,13 +87,10 @@ func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 		if fillGridBudgeted(g, size, rng, stats, &nodes) {
 			return g
 		}
-		// Grow the budget so pathological sizes still terminate.
 		budget *= 2
 	}
 }
 
-// fillGridBudgeted fills g by randomized MRV backtracking. A negative *nodes
-// means unlimited; otherwise the search gives up once *nodes reaches zero.
 func fillGridBudgeted(g grid, size int, rng *rand.Rand, stats *lineStats, nodes *int) bool {
 	if *nodes == 0 {
 		return false
@@ -246,12 +237,6 @@ func generatePuzzleSeeded(complete grid, size int, prefilled float64, rng *rand.
 	return puzzle, provided
 }
 
-// removalBreaksUniqueness reports whether clearing p (which holds saved)
-// would give the puzzle a second solution. The puzzle before removal has
-// exactly one solution, the complete grid, so after removal any extra
-// solution must have the opposite value at p. Searching for that is
-// equivalent to counting solutions of the cleared puzzle but fails fast,
-// because the flipped value usually contradicts nearby clues at once.
 func removalBreaksUniqueness(solver *lineSolver, puzzle grid, p cellPos, saved rune) bool {
 	flipped := zeroCell
 	if saved == zeroCell {
@@ -298,7 +283,6 @@ func clueRemovalScore(p cellPos, puzzle grid, rowProvided, colProvided []int) in
 	return score
 }
 
-// checkConstraints verifies no-triples and equal-count rules for every row and column.
 func checkConstraints(g grid, size int) bool {
 	half := size / 2
 	for i := range size {
@@ -334,7 +318,6 @@ func checkConstraints(g grid, size int) bool {
 	return true
 }
 
-// hasUniqueLines checks that all rows are unique and all columns are unique.
 func hasUniqueLines(g grid, size int) bool {
 	for i := range size {
 		for j := i + 1; j < size; j++ {
@@ -374,7 +357,6 @@ func colEqual(g grid, size, c1, c2 int) bool {
 	return true
 }
 
-// canPlace checks whether placing val at (x,y) would violate Takuzu constraints.
 func canPlace(g grid, size, x, y int, val rune) bool {
 	stats := newLineStats(g, size)
 	return canPlaceWithStats(g, size, x, y, val, stats)

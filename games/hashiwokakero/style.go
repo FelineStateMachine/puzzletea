@@ -70,8 +70,6 @@ func bridgeColor(index int) color.Color {
 	return colors[index%len(colors)]
 }
 
-// isHighlightedNeighbor returns true if islandID is directly connectable
-// to the cursor (or selected) island in any cardinal direction.
 func isHighlightedNeighbor(m Model, islandID int) bool {
 	sourceID := m.cursorIsland
 	if m.selectedIsland != nil {

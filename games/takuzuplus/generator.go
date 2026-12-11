@@ -165,12 +165,6 @@ func tryDirectRemoval(puzzle grid, provided [][]bool, rels relations, size int, 
 	return true
 }
 
-// removalBreaksUniqueness reports whether clearing cell would give the puzzle
-// a second solution. Generation keeps the puzzle uniquely solved by the
-// complete grid, and adding a relation the complete grid satisfies keeps it
-// so. Any extra solution after the removal must therefore hold the opposite
-// value at cell, and searching only for that fails fast because the flipped
-// value usually contradicts nearby clues at once.
 func removalBreaksUniqueness(puzzle grid, size int, rels relations, cell cellPos) bool {
 	saved := puzzle[cell.y][cell.x]
 	flipped := zeroCell
@@ -185,8 +179,6 @@ func removalBreaksUniqueness(puzzle grid, size int, rels relations, cell cellPos
 	return found
 }
 
-// pairSolvers keeps one line-pattern solver per board size so its line
-// cache survives across the many uniqueness checks of one generation.
 var pairSolvers = func() map[int]*sync.Pool {
 	pools := make(map[int]*sync.Pool)
 	for size := 2; size <= 16; size += 2 {
@@ -195,8 +187,6 @@ var pairSolvers = func() map[int]*sync.Pool {
 	return pools
 }()
 
-// pairSolverFor takes a solver for size from the pool and loads rels into
-// it. Return it with pairSolvers[size].Put.
 func pairSolverFor(size int, rels relations) *takuzu.PairSolver {
 	solver := pairSolvers[size].Get().(*takuzu.PairSolver)
 	for y := range size {

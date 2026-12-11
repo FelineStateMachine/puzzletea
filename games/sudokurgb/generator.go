@@ -10,8 +10,6 @@ type quotaState struct {
 	col [gridSize][valueCount + 1]uint8
 	box [gridSize][valueCount + 1]uint8
 
-	// open*[i] has bit v set while house i still has quota for value v, so a
-	// cell's candidates are one AND of three masks.
 	openRow [gridSize]uint8
 	openCol [gridSize]uint8
 	openBox [gridSize]uint8

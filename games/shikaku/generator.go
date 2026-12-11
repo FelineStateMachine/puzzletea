@@ -7,7 +7,6 @@ import (
 
 const maxGenerateAttempts = 100
 
-// genRect is used during generation to track grid partitions.
 type genRect struct {
 	x, y, w, h int
 }
@@ -62,7 +61,6 @@ func (p *Puzzle) hasUniqueSolution() bool {
 }
 
 func tryGenerate(width, height, maxRectSize int, rng *rand.Rand) *Puzzle {
-	// Grid tracks which partition each cell belongs to (-1 = uncovered).
 	grid := make([][]int, height)
 	for y := range height {
 		grid[y] = make([]int, width)
@@ -76,9 +74,6 @@ func tryGenerate(width, height, maxRectSize int, rng *rand.Rand) *Puzzle {
 		return nil
 	}
 
-	// Place clues: pick a random cell within each partition. Clue position
-	// decides uniqueness, so re-roll positions a few times before giving up
-	// on this partition.
 	for range cluePlacementAttempts {
 		p := placeClues(width, height, partitions, rng)
 		if p == nil || p.hasUniqueSolution() {
@@ -224,7 +219,6 @@ func selectMostConstrainedAnchor(
 	return bestX, bestY, bestW, bestH, candidates, true
 }
 
-// partitionGrid recursively fills the grid with non-overlapping rectangles.
 func partitionGrid(grid [][]int, width, height, maxRectSize int, partitions *[]genRect, rng *rand.Rand) bool {
 	state := partitionSearchState{
 		templateCache: make(map[templateCacheKey][]dim, width*height),
@@ -251,7 +245,7 @@ func partitionGridRec(
 		state,
 	)
 	if !found {
-		return true // all cells covered
+		return true
 	}
 
 	failKey := failedStateKey{x: x, y: y, maxW: maxW, maxH: maxH, remaining: remaining}
@@ -271,7 +265,6 @@ func partitionGridRec(
 
 	id := len(*partitions)
 	for _, c := range order {
-		// Place rectangle.
 		place(grid, x, y, c.w, c.h, id)
 		*partitions = append(*partitions, genRect{x, y, c.w, c.h})
 
@@ -288,7 +281,6 @@ func partitionGridRec(
 			return true
 		}
 
-		// Backtrack.
 		*partitions = (*partitions)[:len(*partitions)-1]
 		clearGrid(grid, x, y, c.w, c.h)
 	}
@@ -297,7 +289,6 @@ func partitionGridRec(
 	return false
 }
 
-// fits checks if a rectangle of size w*h can be placed at (x, y) without overlap.
 func fits(grid [][]int, x, y, w, h int) bool {
 	for dy := range h {
 		for dx := range w {
@@ -309,7 +300,6 @@ func fits(grid [][]int, x, y, w, h int) bool {
 	return true
 }
 
-// place marks cells in the grid with the given partition ID.
 func place(grid [][]int, x, y, w, h, id int) {
 	for dy := range h {
 		for dx := range w {
@@ -318,7 +308,6 @@ func place(grid [][]int, x, y, w, h, id int) {
 	}
 }
 
-// clearGrid resets cells in the grid back to uncovered.
 func clearGrid(grid [][]int, x, y, w, h int) {
 	for dy := range h {
 		for dx := range w {

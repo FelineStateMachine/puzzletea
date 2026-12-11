@@ -75,8 +75,6 @@ func NewEntry(spec EntrySpec) Entry {
 	}
 }
 
-// seededSpawner draws an Elo seed from an RNG so daily, weekly and seeded
-// runs produce a puzzle at the variant's default Elo.
 type seededSpawner struct {
 	elo        game.EloSpawner
 	defaultElo difficulty.Elo

@@ -37,27 +37,22 @@ type Model struct {
 	keys          KeyMap
 	modeTitle     string
 	showFullHelp  bool
-	currentHints  Hints // cached tomography of the current grid
-	solved        bool  // cached solved state
+	currentHints  Hints
+	solved        bool
 
-	// Hold-to-paint support (requires keyboard enhancements).
-	paintBrush         rune // 0 = inactive, filledTile or markedTile when painting
-	supportsKeyRelease bool // set from tea.KeyboardEnhancementsMsg
+	paintBrush         rune
+	supportsKeyRelease bool
 
-	// Mouse drag support.
-	dragging     rune // 0 = not dragging, filledTile or markedTile while mouse held
+	dragging     rune
 	dragStartCol int
 	dragStartRow int
 	dragAxis     dragAxis
 
-	// Screen geometry for mouse hit-testing.
 	termWidth, termHeight int
 
-	// Cached grid origin for mouse hit-testing (recomputed on resize/solve).
 	originX, originY int
 	originValid      bool
 
-	// Debug: last mouse event info.
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
 	lastMouseGridCol       int
@@ -137,9 +132,6 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 		}
 
 	case tea.KeyReleaseMsg:
-		// Clear paint brush on key release. Cannot use key.Matches here
-		// because updateKeyBindings may have disabled the binding after the
-		// key was pressed (e.g. filling a cell disables FillTile).
 		switch msg.String() {
 		case "z", "x":
 			m.paintBrush = 0
@@ -180,7 +172,6 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 			break
 		}
 		m.cursor.X, m.cursor.Y = col, row
-		// While dragging, always set (don't toggle) to maintain consistency.
 		m.updateTile(m.dragging)
 
 	case tea.MouseReleaseMsg:
@@ -298,9 +289,6 @@ func (m *Model) updateTile(r rune) {
 	}
 }
 
-// toggleTile toggles a cell between the given target state and empty.
-// If the cell already has the target value, it becomes empty; otherwise
-// it becomes the target.
 func (m *Model) toggleTile(target rune) {
 	if m.grid[m.cursor.Y][m.cursor.X] == target {
 		m.updateTile(emptyTile)

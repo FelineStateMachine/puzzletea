@@ -4,8 +4,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-// screenToGrid converts terminal screen coordinates to grid cell coordinates.
-// Returns (col, row, ok) where ok is false if click landed outside a cell.
 func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	return m.screenToGridAt(screenX, screenY, false)
 }

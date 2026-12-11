@@ -31,8 +31,6 @@ func NewMode(width, height, wordCount, minLen, maxLen int, allowedDirs []Directi
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []WordSearchMode{
 	NewMode(10, 10, 6, 3, 5, []Direction{Right, Down, DownRight}),
 	NewMode(15, 15, 10, 4, 7, []Direction{Right, Down, DownRight, DownLeft, Left, Up}),

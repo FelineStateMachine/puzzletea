@@ -92,8 +92,6 @@ func forceDuplicateGroup(marks, drivers [][]cellMark, positions []cellPos) {
 	}
 }
 
-// hasNoDuplicatesInRows returns true if no row contains a duplicate number
-// among the non-shaded cells.
 func hasNoDuplicatesInRows(numbers grid, marks [][]cellMark, size int) bool {
 	for y := range size {
 		seen := map[rune]bool{}
@@ -111,8 +109,6 @@ func hasNoDuplicatesInRows(numbers grid, marks [][]cellMark, size int) bool {
 	return true
 }
 
-// hasNoDuplicatesInCols returns true if no column contains a duplicate number
-// among the non-shaded cells.
 func hasNoDuplicatesInCols(numbers grid, marks [][]cellMark, size int) bool {
 	for x := range size {
 		seen := map[rune]bool{}
@@ -130,7 +126,6 @@ func hasNoDuplicatesInCols(numbers grid, marks [][]cellMark, size int) bool {
 	return true
 }
 
-// hasNoAdjacentShaded returns true if no two shaded cells share an edge.
 func hasNoAdjacentShaded(marks [][]cellMark, size int) bool {
 	for y := range size {
 		for x := range size {
@@ -154,8 +149,6 @@ func hasNoAdjacentShaded(marks [][]cellMark, size int) bool {
 	return true
 }
 
-// allWhiteConnected returns true if all non-shaded cells form a single
-// orthogonally connected region. Uses BFS.
 func allWhiteConnected(marks [][]cellMark, size int) bool {
 	startX, startY := -1, -1
 	whiteCount := 0
@@ -174,7 +167,6 @@ func allWhiteConnected(marks [][]cellMark, size int) bool {
 		return true
 	}
 
-	// BFS from the first white cell.
 	type pos struct{ x, y int }
 	visited := make([][]bool, size)
 	for y := range size {
@@ -204,7 +196,6 @@ func allWhiteConnected(marks [][]cellMark, size int) bool {
 	return visitedCount == whiteCount
 }
 
-// isValidSolution checks all three Hitori constraints.
 func isValidSolution(numbers grid, marks [][]cellMark, size int) bool {
 	return hasNoDuplicatesInRows(numbers, marks, size) &&
 		hasNoDuplicatesInCols(numbers, marks, size) &&
@@ -212,11 +203,6 @@ func isValidSolution(numbers grid, marks [][]cellMark, size int) bool {
 		allWhiteConnected(marks, size)
 }
 
-// computeConflicts returns a grid of booleans indicating which cells are
-// involved in a rule violation. A cell is flagged if it participates in a
-// row/column duplicate among unshaded cells, if it is a shaded cell adjacent
-// to another shaded cell, or if it is an unshaded cell disconnected from the
-// largest connected white region.
 func computeConflicts(numbers grid, marks [][]cellMark, size int) [][]bool {
 	conflicts := make([][]bool, size)
 	for y := range size {
@@ -230,10 +216,6 @@ func computeConflicts(numbers grid, marks [][]cellMark, size int) [][]bool {
 	return conflicts
 }
 
-// markDuplicateConflicts flags unshaded cells that share a number with
-// another unshaded cell in the same row or column. A duplicate group is
-// only flagged when at least one cell in the group is circled, so that
-// the initial board is not immediately flooded with conflict markers.
 func markDuplicateConflicts(numbers grid, marks [][]cellMark, conflicts [][]bool, size int) {
 	for y := range size {
 		seen := map[rune][]int{}
@@ -292,8 +274,6 @@ func markDuplicateConflicts(numbers grid, marks [][]cellMark, conflicts [][]bool
 	}
 }
 
-// markAdjacentShadedConflicts flags shaded cells that share an edge with
-// another shaded cell.
 func markAdjacentShadedConflicts(marks [][]cellMark, conflicts [][]bool, size int) {
 	for y := range size {
 		for x := range size {
@@ -312,10 +292,7 @@ func markAdjacentShadedConflicts(marks [][]cellMark, conflicts [][]bool, size in
 	}
 }
 
-// markDisconnectedWhiteConflicts flags unshaded cells that are not part of the
-// largest orthogonally connected white region.
 func markDisconnectedWhiteConflicts(marks [][]cellMark, conflicts [][]bool, size int) {
-	// Find all connected components of unshaded cells via BFS.
 	type pos struct{ x, y int }
 	visited := make([][]bool, size)
 	for y := range size {
@@ -330,7 +307,6 @@ func markDisconnectedWhiteConflicts(marks [][]cellMark, conflicts [][]bool, size
 			if marks[sy][sx] == shaded || visited[sy][sx] {
 				continue
 			}
-			// BFS to find this component.
 			var component []pos
 			queue := []pos{{sx, sy}}
 			visited[sy][sx] = true
@@ -355,7 +331,6 @@ func markDisconnectedWhiteConflicts(marks [][]cellMark, conflicts [][]bool, size
 		return
 	}
 
-	// Find the largest component.
 	largest := 0
 	for i, comp := range components {
 		if len(comp) > len(components[largest]) {
@@ -363,7 +338,6 @@ func markDisconnectedWhiteConflicts(marks [][]cellMark, conflicts [][]bool, size
 		}
 	}
 
-	// Mark all cells NOT in the largest component as conflicts.
 	for i, comp := range components {
 		if i == largest {
 			continue

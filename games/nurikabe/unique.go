@@ -5,12 +5,6 @@ import (
 	"math/rand/v2"
 )
 
-// makeUnique moves clues within their islands until solution is the only
-// solution of the puzzle. Each round finds an alternate solution and moves
-// clues onto cells that the alternate leaves as sea, which rules that
-// alternate out while keeping solution valid. It gives up after maxRepairs
-// rounds and returns the repaired puzzle and true only when uniqueness was
-// proven.
 func makeUnique(
 	ctx context.Context,
 	puzzle Puzzle,
@@ -43,9 +37,6 @@ func makeUnique(
 			return Puzzle{}, false, nil
 		}
 
-		// Move one clue per island the alternate disturbs. Any one move rules
-		// the alternate out; moving them all also pins the other independent
-		// ambiguities the alternate exposes, so fewer rounds are needed.
 		candidates = candidates[:0]
 		for i, v := range solution {
 			if v == islandCell && alt[i] == seaCell {
@@ -75,7 +66,6 @@ func makeUnique(
 	}
 }
 
-// solutionIslands labels the island components of a flat solved grid.
 func solutionIslands(puzzle Puzzle, solution []cellState) ([]int, []int) {
 	w, h := puzzle.Width, puzzle.Height
 	labels := make([]int, len(solution))

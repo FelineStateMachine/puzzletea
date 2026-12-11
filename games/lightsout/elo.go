@@ -44,12 +44,6 @@ func lightsOutRandForElo(seed string, elo difficulty.Elo) *rand.Rand {
 	))
 }
 
-// generateLightsOutEloGrid builds puzzles by pressing a chosen number of
-// distinct cells. Difficulty within a board size follows the shortest
-// solution, so the press count is aimed at the move count the target Elo
-// asks for. On boards where some press patterns cancel out (5x5 and 9x9)
-// the shortest solution can be shorter than the presses, so candidates try a
-// few press counts at and above the aim and the closest rating wins.
 func generateLightsOutEloGrid(spec eloSpec, rng *rand.Rand, target difficulty.Elo) ([][]bool, difficulty.Report) {
 	cells := spec.width * spec.height
 	low, capMoves := lightsOutEloRange(spec.width, spec.height)
@@ -70,8 +64,6 @@ func generateLightsOutEloGrid(spec eloSpec, rng *rand.Rand, target difficulty.El
 	return best, bestReport
 }
 
-// pressDistinctCells presses n distinct random cells of an all-off board.
-// The board is never left solved.
 func pressDistinctCells(width, height, n int, rng *rand.Rand) [][]bool {
 	grid := make([][]bool, height)
 	for y := range height {
@@ -87,15 +79,8 @@ func pressDistinctCells(width, height, n int, rng *rand.Rand) [][]bool {
 	return grid
 }
 
-// lightsOutBandWidth is the Elo span one board size covers.
 const lightsOutBandWidth = 750
 
-// lightsOutEloRange gives the lowest Elo for a board and the longest
-// shortest solution it rates against. Board size sets the band: 3x3, 5x5,
-// 7x7 and 9x9 start at 0, 750, 1500 and 2250, the same split the Elo bands
-// use, and other sizes fall between by cell count. The longest shortest
-// solutions (9, 15, 35 and 33 moves) were measured over 3000 random boards
-// each; other sizes use 45 percent of their cells.
 func lightsOutEloRange(width, height int) (difficulty.Elo, int) {
 	cells := float64(width * height)
 	knots := [...]struct{ cells, low float64 }{{9, 0}, {25, 750}, {49, 1500}, {81, 2250}}
@@ -131,8 +116,6 @@ func lightsOutEloRange(width, height int) (difficulty.Elo, int) {
 	return difficulty.Elo(math.Round(low)), capMoves
 }
 
-// scoreLightsOutGrid rates a board by its size band plus how far its
-// shortest solution reaches toward the longest one for that size.
 func scoreLightsOutGrid(target difficulty.Elo, grid [][]bool) difficulty.Report {
 	metrics := lightsOutMetrics(grid)
 	low, capMoves := lightsOutEloRange(int(metrics["width"]), int(metrics["height"]))

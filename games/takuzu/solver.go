@@ -6,43 +6,22 @@ import (
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 )
 
-// lineSolver counts Takuzu solutions using bitmask line patterns.
-//
-// Every row and column must be one of a small set of valid lines (balanced,
-// no three equal in a row). For each line the solver intersects the valid
-// patterns that agree with the cells already known; cells that take the same
-// value in every compatible pattern are forced. Propagating these forced
-// cells across rows and columns until nothing changes resolves most cells
-// without branching, so uniqueness checks on 12x12 and 14x14 grids visit a
-// tiny fraction of the nodes a cell-by-cell backtracker needs.
-//
-// The solver is exact: it reports the same counts (up to limit) as a plain
-// backtracking search under the Takuzu rules, including distinct rows and
-// distinct columns.
 type lineSolver struct {
 	size     int
 	full     uint16
 	patterns []uint16
 	cache    map[uint64]lineInfo
 
-	// Optional pair constraints between neighbors in a line. Bit i of
-	// rowSame[y] requires cells i and i+1 of row y to be equal; rowDiff
-	// requires them to differ. colSame and colDiff do the same down a
-	// column. Plain Takuzu leaves them zero.
 	rowSame, rowDiff [maxSolverSize]uint16
 	colSame, colDiff [maxSolverSize]uint16
 }
 
-// lineInfo summarizes the valid patterns compatible with a partial line.
 type lineInfo struct {
-	forcedOne  uint16 // unknown cells that are 1 in every compatible pattern
-	forcedZero uint16 // unknown cells that are 0 in every compatible pattern
-	count      int    // number of compatible patterns
+	forcedOne  uint16
+	forcedZero uint16
+	count      int
 }
 
-// solverState holds known cells as bitmasks. Bit x of rowOne[y] is set when
-// cell (x, y) is 1; bit y of colOne[x] mirrors it. A cell is known when its
-// bit is set in either the one or zero mask.
 type solverState struct {
 	rowOne, rowZero [maxSolverSize]uint16
 	colOne, colZero [maxSolverSize]uint16
@@ -59,8 +38,6 @@ func newLineSolver(size int) *lineSolver {
 	}
 }
 
-// validLinePatterns lists every balanced line of the given size with no three
-// consecutive equal cells, encoded with bit i set when cell i is 1.
 func validLinePatterns(size int) []uint16 {
 	var out []uint16
 	for p := range 1 << size {
@@ -114,7 +91,6 @@ func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
 		if p&one != one || p&zero != 0 {
 			continue
 		}
-		// Bit i of changes is set when cells i and i+1 differ.
 		changes := p ^ p>>1
 		if changes&same != 0 || ^changes&diff != 0 {
 			continue
@@ -142,9 +118,6 @@ func (s *lineSolver) colInfo(st *solverState, x int) lineInfo {
 	return s.info(st.colOne[x], st.colZero[x], s.colSame[x], s.colDiff[x])
 }
 
-// propagate applies forced cells until a fixpoint. It returns false on a
-// contradiction: a line with no compatible pattern, or two equal complete
-// rows or columns.
 func (s *lineSolver) propagate(st *solverState) bool {
 	for changed := true; changed; {
 		changed = false
@@ -204,13 +177,11 @@ func (s *lineSolver) distinctCompleteLines(one, zero *[maxSolverSize]uint16) boo
 	return true
 }
 
-// count returns the number of solutions reachable from st, stopping at limit.
 func (s *lineSolver) count(st solverState, limit int) int {
 	if !s.propagate(&st) {
 		return 0
 	}
 
-	// Branch on the first unknown cell of the most constrained open line.
 	bestLine, bestCount, bestIsRow := -1, 0, true
 	for y := range s.size {
 		if st.rowOne[y]|st.rowZero[y] == s.full {
@@ -261,7 +232,6 @@ func (s *lineSolver) count(st solverState, limit int) int {
 	return total
 }
 
-// countGrid counts solutions of g up to limit without modifying g.
 func (s *lineSolver) countGrid(g grid, limit int) int {
 	if limit <= 0 {
 		return 0

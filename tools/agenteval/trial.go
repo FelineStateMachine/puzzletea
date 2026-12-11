@@ -38,19 +38,16 @@ type Result struct {
 }
 
 type trialConfig struct {
-	repo       string // source repo
-	commit     string // pinned commit to snapshot
-	instrFile  string // e.g. AGENTS.md
+	repo       string
+	commit     string
+	instrFile  string
 	model      string
-	appendSys  string // extra system prompt, e.g. project instructions
+	appendSys  string
 	maxBudget  string
 	timeout    time.Duration
 	claudeArgs []string
 }
 
-// runTrial snapshots the repo into a fresh, single-commit git repo so the
-// agent sees no history of the setup, swaps in the variant text, runs the
-// agent headless, then grades the result.
 func runTrial(ctx context.Context, cfg trialConfig, v Variant, t Task, rep int) Result {
 	res := Result{Variant: v.Name, Task: t.ID, Rep: rep}
 	dir, err := os.MkdirTemp("", "agenteval-")
@@ -129,7 +126,6 @@ func snapshot(cfg trialConfig, v Variant, t Task, dir string) error {
 	if err := untar.Wait(); err != nil {
 		return err
 	}
-	// The harness itself is not part of what the agent should see.
 	if err := os.RemoveAll(filepath.Join(dir, "tools", "agenteval")); err != nil {
 		return err
 	}
@@ -158,8 +154,6 @@ func snapshot(cfg trialConfig, v Variant, t Task, dir string) error {
 	return nil
 }
 
-// parseStream reads Claude Code's stream-json output: Bash tool calls from
-// assistant messages, and cost, turns and answer from the final result line.
 func parseStream(out []byte, res *Result) {
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
@@ -214,8 +208,6 @@ var (
 	justTestRe = regexp.MustCompile(`\bjust\s+test(-short)?\b`)
 )
 
-// scoreCommands checks the Bash commands the agent ran against the repo's
-// stated validation rules.
 func scoreCommands(res *Result) {
 	for _, c := range res.Commands {
 		if fmtRe.MatchString(c) {

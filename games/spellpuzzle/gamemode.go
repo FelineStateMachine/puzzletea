@@ -25,8 +25,6 @@ func NewMode(bankSize, boardWords, minBonusWords int) SpellPuzzleMode {
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []SpellPuzzleMode{
 	NewMode(6, 4, 3),
 	NewMode(7, 6, 4),

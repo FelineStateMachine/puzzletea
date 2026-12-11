@@ -178,8 +178,6 @@ func (a confirmThemeAction) applyToModel(m model) (model, tea.Cmd) {
 	return m.handleThemeConfirm()
 }
 
-// exportSubmitAction is a pure tea.Msg emitted by exportSubmitCmd.
-// It is handled in the root Update() and does not implement screenAction.
 type exportSubmitAction struct{}
 
 type screenModel interface {
@@ -233,9 +231,6 @@ func (m model) activeScreen() screenModel {
 	return m.screens[m.state]
 }
 
-// initScreen creates a fresh screen for the given state (using the registry
-// factory) and stores it in m.screens. It also calls Resize so dimensions
-// are set correctly.
 func (m model) initScreen(state viewState) model {
 	factory, ok := screenRegistry[state]
 	if !ok {

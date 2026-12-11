@@ -10,29 +10,24 @@ import (
 // with PuzzleTea. When no theme is configured, this palette is active.
 const DefaultThemeName = "PuzzleTea Default"
 
-// defaultPalette returns the hand-tuned palette that ships with PuzzleTea.
-// Base colors are chosen so that every critical FG/BG pairing meets WCAG AA
-// after [enforcePaletteContrast] runs. The contrast enforcement step
-// auto-selects cursor text color (light or dark) based on accent luminance.
 func defaultPalette() Palette {
-	bg := lipgloss.Color("#262626")      // 235 — main background
-	fg := lipgloss.Color("#d0d0d0")      // 252 — primary text
-	surface := lipgloss.Color("#3a3a3a") // 237 — subtle elevation
+	bg := lipgloss.Color("#262626")
+	fg := lipgloss.Color("#d0d0d0")
+	surface := lipgloss.Color("#3a3a3a")
 
-	// FG-role tokens
-	accent := lipgloss.Color("#cc8844")        // 3  yellow — primary accent
-	accentSoft := lipgloss.Color("#cc9966")    // 11 brightYellow
-	accentText := lipgloss.Color("#e4e4e4")    // 7  white — text on AccentBG
-	success := lipgloss.Color("#55aa55")       // 2  green — success FG
-	successBorder := lipgloss.Color("#99cc33") // 10 brightGreen
-	solvedFG := lipgloss.Color("#eeeeee")      // 15 brightWhite
-	errorFG := lipgloss.Color("#cc3333")       // 1  red — error FG
-	info := lipgloss.Color("#bb8844")          // 4  blue — info
-	given := lipgloss.Color("#993399")         // 5  purple — given
-	linked := lipgloss.Color("#cc9933")        // 6  cyan — linked
-	highlight := lipgloss.Color("#99cccc")     // 14 brightCyan — highlight FG
-	secondary := lipgloss.Color("#cccc99")     // 12 brightBlue — secondary
-	tertiary := lipgloss.Color("#99cc99")      // 13 brightPurple — tertiary
+	accent := lipgloss.Color("#cc8844")
+	accentSoft := lipgloss.Color("#cc9966")
+	accentText := lipgloss.Color("#e4e4e4")
+	success := lipgloss.Color("#55aa55")
+	successBorder := lipgloss.Color("#99cc33")
+	solvedFG := lipgloss.Color("#eeeeee")
+	errorFG := lipgloss.Color("#cc3333")
+	info := lipgloss.Color("#bb8844")
+	given := lipgloss.Color("#993399")
+	linked := lipgloss.Color("#cc9933")
+	highlight := lipgloss.Color("#99cccc")
+	secondary := lipgloss.Color("#cccc99")
+	tertiary := lipgloss.Color("#99cc99")
 
 	p := Palette{
 		BG:      bg,
@@ -42,8 +37,8 @@ func defaultPalette() Palette {
 		Accent:     accent,
 		AccentSoft: accentSoft,
 		AccentText: accentText,
-		TextDim:    lipgloss.Color("#949494"), // ~246 — muted text
-		Border:     lipgloss.Color("#585858"), // ~240 — borders
+		TextDim:    lipgloss.Color("#949494"),
+		Border:     lipgloss.Color("#585858"),
 
 		Success:       success,
 		SuccessBorder: successBorder,
@@ -56,7 +51,6 @@ func defaultPalette() Palette {
 		Secondary:     secondary,
 		Tertiary:      tertiary,
 
-		// Derived BGs (blended toward BG/Surface)
 		AccentBG:    Blend(bg, accent, blendAccentBG),
 		SuccessBG:   Blend(bg, success, blendSuccessBG),
 		ErrorBG:     Blend(bg, errorFG, blendErrorBG),
@@ -64,22 +58,22 @@ func defaultPalette() Palette {
 		HighlightBG: Blend(surface, linked, blendHighlightBG),
 
 		ANSI: [16]color.Color{
-			lipgloss.Color("#262626"), // 0  black — border
-			lipgloss.Color("#cc3333"), // 1  red — error
-			lipgloss.Color("#55aa55"), // 2  green — success
-			lipgloss.Color("#cc8844"), // 3  yellow — accent
-			lipgloss.Color("#bb8844"), // 4  blue — info
-			lipgloss.Color("#993399"), // 5  purple — given
-			lipgloss.Color("#cc9933"), // 6  cyan — linked
-			lipgloss.Color("#d0d0d0"), // 7  white — accentText
-			lipgloss.Color("#949494"), // 8  brightBlack — surface
-			lipgloss.Color("#cc6666"), // 9  brightRed — (unassigned)
-			lipgloss.Color("#99cc33"), // 10 brightGreen — successBorder
-			lipgloss.Color("#cc9966"), // 11 brightYellow — accentSoft
-			lipgloss.Color("#cccc99"), // 12 brightBlue — secondary
-			lipgloss.Color("#99cc99"), // 13 brightPurple — tertiary
-			lipgloss.Color("#99cccc"), // 14 brightCyan — highlight
-			lipgloss.Color("#eeeeee"), // 15 brightWhite — solvedFG
+			lipgloss.Color("#262626"),
+			lipgloss.Color("#cc3333"),
+			lipgloss.Color("#55aa55"),
+			lipgloss.Color("#cc8844"),
+			lipgloss.Color("#bb8844"),
+			lipgloss.Color("#993399"),
+			lipgloss.Color("#cc9933"),
+			lipgloss.Color("#d0d0d0"),
+			lipgloss.Color("#949494"),
+			lipgloss.Color("#cc6666"),
+			lipgloss.Color("#99cc33"),
+			lipgloss.Color("#cc9966"),
+			lipgloss.Color("#cccc99"),
+			lipgloss.Color("#99cc99"),
+			lipgloss.Color("#99cccc"),
+			lipgloss.Color("#eeeeee"),
 		},
 	}
 	return enforcePaletteContrast(p)

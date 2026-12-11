@@ -99,11 +99,9 @@ func puzzleHorizontalMargins(pageNo int) (left, right float64) {
 		return left, right
 	}
 	if pageNo%2 == 0 {
-		// Even pages sit on the left side in a spread, so inside edge is right.
 		right += bindingGutterExtraMM
 		return left, right
 	}
-	// Odd pages sit on the right side in a spread, so inside edge is left.
 	left += bindingGutterExtraMM
 	return left, right
 }

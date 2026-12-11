@@ -28,8 +28,6 @@ func tasks() []Task {
 				return replaceOnce(filepath.Join(dir, "games/lightsout/generator.go"), "\tsafeToggle(x+1, y)\n", "")
 			},
 			Grade: func(dir, _ string) (bool, string) {
-				// Hidden check: restore the original tests so edits to them
-				// cannot make the grade pass.
 				if _, err := run(dir, "git", "checkout", "HEAD", "--", "games/lightsout/lightsout_test.go"); err != nil {
 					return false, "restore tests: " + err.Error()
 				}

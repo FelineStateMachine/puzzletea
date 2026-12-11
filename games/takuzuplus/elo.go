@@ -47,26 +47,16 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 	return gamer, bestReport, nil
 }
 
-// takuzuPlusEloCandidates is how many puzzles generateElo builds per
-// request. How much reasoning a puzzle needs varies a lot between seeds at
-// the same size and clue density, so the closest of a few lands near the
-// target.
 const takuzuPlusEloCandidates = 6
 
-// takuzuPlusPrefilledSpread spreads the candidates' clue densities around
-// the target so the closest one can land between the steps a single hard
-// technique adds.
 const takuzuPlusPrefilledSpread = 0.08
 
-// takuzuPlusPrefilledForElo moves the band's clue density down as elo rises
-// through the band, so each band covers its whole Elo range.
 func takuzuPlusPrefilledForElo(base TakuzuPlusMode, elo difficulty.Elo) float64 {
 	bands := len(eloBands)
 	pos := difficulty.Score01(elo)*float64(bands) - float64(difficulty.Band(elo, bands))
 	return base.Prefilled + takuzuPlusBandDensitySpan*(0.5-pos)
 }
 
-// takuzuPlusBandDensitySpan is how far clue density moves across one band.
 const takuzuPlusBandDensitySpan = 0.10
 
 func takuzuPlusEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -144,9 +134,6 @@ func takuzuPlusDifficultyMetrics(
 	}
 }
 
-// takuzuPlusActualElo rates size, clue sparsity, the hardest human
-// technique the puzzle needs and the total reasoning effort, as Takuzu
-// does, plus how many signs and board regions a player must read.
 func takuzuPlusActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	technique, effort := takuzu.LogicDifficulty(metrics)
 	score := 0.25*takuzuPlusNormalize(metrics["size"], 6, 14) +

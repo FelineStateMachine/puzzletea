@@ -48,10 +48,6 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 	return gamer, bestReport, nil
 }
 
-// nurikabeEloCandidates is how many puzzles generateElo builds per request.
-// Board size fixes the band; within it, how many guesses a puzzle needs
-// varies widely from seed to seed, so the closest of a few lands near the
-// target.
 const nurikabeEloCandidates = 4
 
 func nurikabeCandidateSeed(seed string, candidate int) string {
@@ -151,14 +147,6 @@ func nurikabeDifficultyMetrics(puzzle Puzzle) difficulty.Metrics {
 	return metrics
 }
 
-// nurikabeActualElo rates a puzzle by its board size plus how hard it is
-// to solve for that size. Size sets the band: 5x5, 7x7, 9x9, 11x11 and
-// 12x12 start at 0, 600, 1200, 1800 and 2400, the split the Elo bands use,
-// and other sizes fall between by cell count. Within a band the rating
-// follows how often the propagating solver must guess (most of the weight)
-// and how sparse the clues are. Guesses stand in for the trial-and-error
-// steps that make logic puzzles hard for people (Pelanek 2014); raw search
-// nodes and size no longer add on top of the band.
 func nurikabeActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	cells := metrics["cells"]
 	low := nurikabeBandLow(cells)

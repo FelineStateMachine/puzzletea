@@ -76,7 +76,6 @@ func parseGrid(s string, width, height int) (grid, error) {
 			case unknownCell, seaCell, islandCell:
 				g[y][x] = cellState(r)
 			case legacyRequiredLand:
-				// Backward compatibility: old required marks now map to island.
 				g[y][x] = islandCell
 			default:
 				return nil, fmt.Errorf("invalid grid symbol %q at (%d,%d)", r, x, y)

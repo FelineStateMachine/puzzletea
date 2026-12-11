@@ -27,14 +27,12 @@ func PreviewPanel(themeName string, height int) string {
 
 	title := lipgloss.NewStyle().Bold(true).Foreground(p.Accent)
 	dim := lipgloss.NewStyle().Foreground(p.TextDim)
-	label := lipgloss.NewStyle().Foreground(p.FG)
 
 	var lines []string
 
 	lines = append(lines, title.Render(themeName))
 	lines = append(lines, "")
 
-	// Background + foreground sample text.
 	sample := lipgloss.NewStyle().
 		Background(p.BG).Foreground(p.FG).
 		Width(previewW).Padding(0, 1).
@@ -42,7 +40,6 @@ func PreviewPanel(themeName string, height int) string {
 	lines = append(lines, sample)
 	lines = append(lines, "")
 
-	// Semantic color swatches: two per row to keep labels readable.
 	lines = append(lines, dim.Render("FG Tokens"))
 	lines = append(lines, swatchPair(p, "Accent", p.Accent, "Soft", p.AccentSoft))
 	lines = append(lines, swatchPair(p, "OK", p.Success, "Error", p.Error))
@@ -54,13 +51,11 @@ func PreviewPanel(themeName string, height int) string {
 	lines = append(lines, swatchPair(p, "Error", p.ErrorBG, "Select", p.SelectionBG))
 	lines = append(lines, "")
 
-	// ANSI 16-color grid: 8 per row, compact 3-char swatches.
 	lines = append(lines, dim.Render("ANSI Palette"))
 	lines = append(lines, ansiRow(p.ANSI[0:8]))
 	lines = append(lines, ansiRow(p.ANSI[8:16]))
 	lines = append(lines, "")
 
-	// Game state previews.
 	lines = append(lines, dim.Render("Game States"))
 	lines = append(lines, lipgloss.NewStyle().
 		Background(p.AccentBG).Foreground(p.AccentText).Bold(true).
@@ -75,9 +70,6 @@ func PreviewPanel(themeName string, height int) string {
 		Width(previewW).Padding(0, 1).
 		Render("Conflict"))
 
-	_ = label // reserved for future use
-
-	// Truncate to available height.
 	if height > 0 && len(lines) > height {
 		lines = lines[:height]
 	}
@@ -85,7 +77,6 @@ func PreviewPanel(themeName string, height int) string {
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }
 
-// swatchPair renders two labeled color swatches side by side on two lines.
 func swatchPair(p Palette, lbl1 string, c1 color.Color, lbl2 string, c2 color.Color) string {
 	sw := func(c color.Color) string {
 		return lipgloss.NewStyle().Background(c).Width(swatchW).Render(strings.Repeat(" ", swatchW))
@@ -97,7 +88,6 @@ func swatchPair(p Palette, lbl1 string, c1 color.Color, lbl2 string, c2 color.Co
 	return sw(c1) + gap + sw(c2) + "\n" + lb(lbl1) + gap + lb(lbl2)
 }
 
-// ansiRow renders 8 color swatches in a single compact row.
 func ansiRow(colors []color.Color) string {
 	var cells []string
 	for _, c := range colors {

@@ -17,9 +17,6 @@ func GenerateSeeded(w, h int, rng *rand.Rand) [][]bool {
 		grid[y] = make([]bool, w)
 	}
 
-	// Iterate through every cell and randomly decide whether to "click" it.
-	// Since clicking a cell twice cancels out, and the order of clicks doesn't matter,
-	// iterating once through all cells covers all reachable states from "all off".
 	for y := range h {
 		for x := range w {
 			if rng.IntN(2) == 1 {
@@ -28,9 +25,7 @@ func GenerateSeeded(w, h int, rng *rand.Rand) [][]bool {
 		}
 	}
 
-	// Ensure the puzzle isn't already solved (all off).
 	if IsSolved(grid) {
-		// Toggle one random cell to ensure at least some lights are on.
 		Toggle(grid, rng.IntN(w), rng.IntN(h))
 	}
 
