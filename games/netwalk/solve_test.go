@@ -7,10 +7,9 @@ import (
 
 func TestCountSolutionsMatchesBruteForce(t *testing.T) {
 	for seed := range uint64(20) {
-		p, err := GenerateSeeded(3, 7+int(seed%3), rand.New(rand.NewPCG(seed, seed+1)))
-		if err != nil {
-			t.Fatal(err)
-		}
+		rng := rand.New(rand.NewPCG(seed, seed+1))
+		p := buildTreePuzzle(3, 7+int(seed%3), legacyGenerateProfile, rng)
+		scramblePuzzle(&p, rng)
 		want := min(bruteForceSolutions(p), 2)
 		if got := countSolutions(p, 2); got != want {
 			t.Fatalf("seed %d: countSolutions = %d, want %d", seed, got, want)
@@ -18,15 +17,15 @@ func TestCountSolutionsMatchesBruteForce(t *testing.T) {
 	}
 }
 
-func TestCountSolutionsFindsGeneratedSolution(t *testing.T) {
+func TestGeneratedPuzzlesHaveUniqueSolution(t *testing.T) {
 	for _, band := range eloBands {
 		for seed := range uint64(4) {
 			p, err := GenerateSeededWithDensity(band.Size, band.MaxFill, band.Profile, rand.New(rand.NewPCG(seed, 7)))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := countSolutions(p, 2); got < 1 {
-				t.Fatalf("size %d seed %d: countSolutions = %d, want >= 1", band.Size, seed, got)
+			if got := countSolutions(p, 2); got != 1 {
+				t.Fatalf("size %d seed %d: countSolutions = %d, want 1", band.Size, seed, got)
 			}
 		}
 	}
