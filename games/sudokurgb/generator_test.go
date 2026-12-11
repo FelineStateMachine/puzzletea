@@ -58,14 +58,14 @@ func sameSearchState(a, b *searcher) bool {
 	return inA == inB
 }
 
-func TestSwapIndexFindsAlternateSolutions(t *testing.T) {
+func TestRectangleSwapsAreAlternateSolutions(t *testing.T) {
 	total := 0
 	for i := range 16 {
 		solution := newGrid(nil)
 		if !fillGridSeeded(&solution, rand.New(rand.NewPCG(uint64(i), 5))) {
 			t.Fatalf("grid %d: fill failed", i)
 		}
-		for _, swap := range newSwapIndex(&solution) {
+		for _, swap := range newAltIndex(&solution).diffs {
 			var cells []int
 			for c := range cellCount {
 				var only cellSet
@@ -90,6 +90,33 @@ func TestSwapIndexFindsAlternateSolutions(t *testing.T) {
 	}
 	if total == 0 {
 		t.Fatal("no swaps found")
+	}
+}
+
+func TestLearnedAlternatesOnlyBlockNeededClues(t *testing.T) {
+	blocked := 0
+	for i := range 12 {
+		rng := rand.New(rand.NewPCG(uint64(i), 13))
+		dug := digPuzzle(minProvided, rng)
+		for range 8 {
+			dug.cells = redig(dug.cells, minProvided, dug.alts, rng)
+		}
+		g := newGrid(dug.cells)
+		clues := clueSet(&g)
+		for _, c := range dug.cells {
+			if !dug.alts.onlySeparatedBy(c.y*gridSize+c.x, clues) {
+				continue
+			}
+			g[c.y][c.x].v = 0
+			if countSolutions(&g, 2) != 2 {
+				t.Fatalf("puzzle %d: alternates block removing (%d,%d), but the puzzle stays unique without it", i, c.x, c.y)
+			}
+			g[c.y][c.x].v = c.v
+			blocked++
+		}
+	}
+	if blocked == 0 {
+		t.Fatal("no clue was blocked by a known alternate")
 	}
 }
 
