@@ -60,6 +60,8 @@ type logicSolver struct {
 
 	places []int
 	elims  []uint16
+	marked []int
+	stale  bool
 }
 
 func gradeLogic(givens grid, maxValue int) logicGrade {
@@ -80,6 +82,7 @@ func gradeLogic(givens grid, maxValue int) logicGrade {
 			if !s.probe(st, trial) {
 				return grade
 			}
+			s.stale = true
 			t, changed = techContradiction, 1
 		}
 		grade.Uses[t] += changed
@@ -88,11 +91,14 @@ func gradeLogic(givens grid, maxValue int) logicGrade {
 }
 
 func newLogicSolver(givens grid, maxValue int) (*logicSolver, logicState) {
-	h, w := len(givens), len(givens[0])
+	s := newLogicBoard(len(givens[0]), len(givens))
+	return s, s.load(givens, maxValue)
+}
+
+func newLogicBoard(w, h int) *logicSolver {
 	n := w * h
-	maxV := max(maxValue, maxCellValue(givens))
 	s := &logicSolver{
-		w: w, n: n, maxV: maxV,
+		w: w, n: n,
 		adj:    make([][]int, n),
 		comp:   make([]int, n),
 		mark:   make([]int, n),
@@ -103,32 +109,41 @@ func newLogicSolver(givens grid, maxValue int) (*logicSolver, logicState) {
 		places: make([]int, n),
 		elims:  make([]uint16, n),
 	}
+	links := make([]int, 0, 4*n)
 	for i := range n {
 		x, y := i%w, i/w
+		start := len(links)
 		if x > 0 {
-			s.adj[i] = append(s.adj[i], i-1)
+			links = append(links, i-1)
 		}
 		if x+1 < w {
-			s.adj[i] = append(s.adj[i], i+1)
+			links = append(links, i+1)
 		}
 		if y > 0 {
-			s.adj[i] = append(s.adj[i], i-w)
+			links = append(links, i-w)
 		}
 		if y+1 < h {
-			s.adj[i] = append(s.adj[i], i+w)
+			links = append(links, i+w)
 		}
+		s.adj[i] = links[start:len(links):len(links)]
 	}
-	full := uint16(1<<(maxV+1)) - 2
-	st := logicState{val: make([]int, n), cand: make([]uint16, n)}
-	for i := range n {
-		v := givens[i/w][i%w]
+	return s
+}
+
+func (s *logicSolver) load(givens grid, maxValue int) logicState {
+	s.maxV = max(maxValue, maxCellValue(givens))
+	s.stale = true
+	full := uint16(1<<(s.maxV+1)) - 2
+	st := logicState{val: make([]int, s.n), cand: make([]uint16, s.n)}
+	for i := range s.n {
+		v := givens[i/s.w][i%s.w]
 		st.val[i] = v
 		st.cand[i] = full
 		if v != 0 {
 			st.cand[i] = 1 << v
 		}
 	}
-	return s, st
+	return st
 }
 
 func (s *logicSolver) toGrid(st logicState) grid {
@@ -140,7 +155,7 @@ func (s *logicSolver) toGrid(st logicState) grid {
 }
 
 func (s *logicSolver) step(st logicState, limit technique) (technique, int, bool) {
-	if !s.components(st, true) {
+	if !s.refresh(st) {
 		return 0, 0, false
 	}
 	for t := range limit {
@@ -156,10 +171,11 @@ func (s *logicSolver) step(st logicState, limit technique) (technique, int, bool
 }
 
 func (s *logicSolver) run(st logicState, t technique) (int, bool) {
-	for i := range s.n {
+	for _, i := range s.marked {
 		s.places[i] = 0
 		s.elims[i] = 0
 	}
+	s.marked = s.marked[:0]
 	switch t {
 	case techComplete:
 		s.surroundComplete(st)
@@ -179,7 +195,7 @@ func (s *logicSolver) run(st logicState, t technique) (int, bool) {
 
 func (s *logicSolver) apply(st logicState) (int, bool) {
 	changed := 0
-	for i := range s.n {
+	for _, i := range s.marked {
 		if v := s.places[i]; v > 0 {
 			if st.cand[i]&(1<<v) == 0 {
 				return 0, false
@@ -188,6 +204,7 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 				st.val[i] = v
 				st.cand[i] = 1 << v
 				changed++
+				s.stale = true
 			}
 			continue
 		}
@@ -210,10 +227,35 @@ func (s *logicSolver) place(i, v int) {
 		s.places[i] = -1
 		return
 	}
+	s.touch(i)
 	s.places[i] = v
 }
 
-func (s *logicSolver) components(st logicState, checkReach bool) bool {
+func (s *logicSolver) elim(i int, mask uint16) {
+	s.touch(i)
+	s.elims[i] |= mask
+}
+
+func (s *logicSolver) touch(i int) {
+	if s.places[i] == 0 && s.elims[i] == 0 {
+		s.marked = append(s.marked, i)
+	}
+}
+
+func (s *logicSolver) refresh(st logicState) bool {
+	if s.stale && !s.components(st) {
+		return false
+	}
+	for c := range s.compVal {
+		if s.compSize(c) < s.compVal[c] && s.reach(st, c) < s.compVal[c] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *logicSolver) components(st logicState) bool {
+	s.stale = false
 	for i := range s.n {
 		s.comp[i] = -1
 		if st.val[i] == 0 && st.cand[i] == 0 {
@@ -247,14 +289,6 @@ func (s *logicSolver) components(st logicState, checkReach bool) bool {
 		}
 	}
 	s.compStart = append(s.compStart, len(s.order))
-	if !checkReach {
-		return true
-	}
-	for c := range s.compVal {
-		if s.compSize(c) < s.compVal[c] && s.reach(st, s.compCells(c), s.compVal[c], -1) < s.compVal[c] {
-			return false
-		}
-	}
 	return true
 }
 
@@ -266,18 +300,13 @@ func (s *logicSolver) compSize(c int) int {
 	return s.compStart[c+1] - s.compStart[c]
 }
 
-func (s *logicSolver) reach(st logicState, seeds []int, v, skip int) int {
+func (s *logicSolver) reach(st logicState, c int) int {
 	s.epoch++
-	s.queue = s.queue[:0]
-	for _, i := range seeds {
-		if s.mark[i] != s.epoch {
-			s.mark[i] = s.epoch
-			s.queue = append(s.queue, i)
-		}
+	s.queue = append(s.queue[:0], s.compCells(c)...)
+	for _, i := range s.queue {
+		s.mark[i] = s.epoch
 	}
-	if skip >= 0 {
-		s.mark[skip] = s.epoch
-	}
+	v := s.compVal[c]
 	bit := uint16(1) << v
 	for head := 0; head < len(s.queue) && len(s.queue) < v; head++ {
 		for _, j := range s.adj[s.queue[head]] {
@@ -299,7 +328,7 @@ func (s *logicSolver) surroundComplete(st logicState) {
 		for _, i := range s.compCells(c) {
 			for _, j := range s.adj[i] {
 				if st.val[j] == 0 {
-					s.elims[j] |= 1 << v
+					s.elim(j, 1<<v)
 				}
 			}
 		}
@@ -359,31 +388,42 @@ func (s *logicSolver) blockOversizedJoins(st logicState) {
 		if st.val[i] != 0 {
 			continue
 		}
-		for m := st.cand[i]; m != 0; m &= m - 1 {
+		var near uint16
+		for _, j := range s.adj[i] {
+			near |= 1 << st.val[j]
+		}
+		for m := st.cand[i] & near; m != 0; m &= m - 1 {
 			v := bits.TrailingZeros16(m)
 			if s.mergedSize(st, i, v) > v {
-				s.elims[i] |= 1 << v
+				s.elim(i, 1<<v)
 			}
 		}
 	}
 }
 
 func (s *logicSolver) blockUnfittable(st logicState) {
-	seed := make([]int, 1, 1+len(s.order))
-	for i := range s.n {
-		if st.val[i] != 0 {
-			continue
-		}
-		for m := st.cand[i]; m != 0; m &= m - 1 {
-			v := bits.TrailingZeros16(m)
-			seed = append(seed[:0], i)
-			for _, j := range s.adj[i] {
-				if st.val[j] == v {
-					seed = append(seed, s.compCells(s.comp[j])...)
+	for v := 2; v <= s.maxV; v++ {
+		bit := uint16(1) << v
+		s.epoch++
+		for i := range s.n {
+			if st.val[i] != 0 || st.cand[i]&bit == 0 || s.mark[i] == s.epoch {
+				continue
+			}
+			s.mark[i] = s.epoch
+			s.queue = append(s.queue[:0], i)
+			for head := 0; head < len(s.queue); head++ {
+				for _, j := range s.adj[s.queue[head]] {
+					if s.mark[j] != s.epoch && st.cand[j]&bit != 0 {
+						s.mark[j] = s.epoch
+						s.queue = append(s.queue, j)
+					}
 				}
 			}
-			if s.reach(st, seed, v, -1) < v {
-				s.elims[i] |= 1 << v
+			if len(s.queue) >= v {
+				continue
+			}
+			for _, j := range s.queue {
+				s.elim(j, bit)
 			}
 		}
 	}
@@ -474,6 +514,7 @@ func (s *logicSolver) propagate(st logicState) bool {
 }
 
 func (s *logicSolver) propagateWith(st logicState, limit technique) bool {
+	s.stale = true
 	for {
 		changed, ok := s.sweep(st, limit)
 		if !ok {
@@ -487,11 +528,11 @@ func (s *logicSolver) propagateWith(st logicState, limit technique) bool {
 
 func (s *logicSolver) sweep(st logicState, limit technique) (int, bool) {
 	total := 0
-	if !s.components(st, true) {
+	if !s.refresh(st) {
 		return 0, false
 	}
 	for t := range limit {
-		if t > 0 && total > 0 && !s.components(st, false) {
+		if s.stale && !s.components(st) {
 			return 0, false
 		}
 		changed, ok := s.run(st, t)
@@ -503,10 +544,11 @@ func (s *logicSolver) sweep(st logicState, limit technique) (int, bool) {
 	return total, true
 }
 
-func removalKeepsUnique(givens grid, maxValue int, cell point, value, budget int) bool {
-	working := cloneGrid(givens)
-	working[cell.y][cell.x] = 0
-	s, st := newLogicSolver(working, maxValue)
+func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, budget int) bool {
+	old := givens[cell.y][cell.x]
+	givens[cell.y][cell.x] = 0
+	st := s.load(givens, maxValue)
+	givens[cell.y][cell.x] = old
 	if !s.propagate(st) {
 		return false
 	}
