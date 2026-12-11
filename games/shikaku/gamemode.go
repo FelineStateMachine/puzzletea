@@ -26,8 +26,9 @@ func NewMode(width, height, maxRectSize int) ShikakuMode {
 }
 
 var eloBands = []ShikakuMode{
-	NewMode(5, 5, 5),
-	NewMode(7, 7, 8),
+	NewMode(5, 5, 8),
+	NewMode(6, 6, 8),
+	NewMode(7, 7, 10),
 	NewMode(8, 8, 12),
 	NewMode(10, 10, 15),
 	NewMode(12, 12, 20),
