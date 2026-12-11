@@ -82,14 +82,22 @@ type candidateResult struct {
 // the best-ranked puzzle proven to have exactly one solution. It never returns
 // a puzzle whose uniqueness was not proven; on timeout it returns an error.
 func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand.Rand) (Puzzle, error) {
+	puzzles, err := generateUniquePuzzles(ctx, mode, rng, 1)
+	if err != nil {
+		return Puzzle{}, err
+	}
+	return puzzles[0], nil
+}
+
+func generateUniquePuzzles(ctx context.Context, mode NurikabeMode, rng *rand.Rand, want int) ([]Puzzle, error) {
 	if rng == nil {
-		return Puzzle{}, fmt.Errorf("nil RNG")
+		return nil, fmt.Errorf("nil RNG")
 	}
 	if mode.Width <= 0 || mode.Height <= 0 {
-		return Puzzle{}, fmt.Errorf("invalid mode size %dx%d", mode.Width, mode.Height)
+		return nil, fmt.Errorf("invalid mode size %dx%d", mode.Width, mode.Height)
 	}
 	if mode.MaxIslandSize <= 0 {
-		return Puzzle{}, fmt.Errorf("invalid max island size: %d", mode.MaxIslandSize)
+		return nil, fmt.Errorf("invalid max island size: %d", mode.MaxIslandSize)
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -109,40 +117,52 @@ func GenerateSeededWithContext(ctx context.Context, mode NurikabeMode, rng *rand
 
 	candidates := buildRankedCandidates(timeboxedCtx, mode, clueTarget, budget.attempts, workers, masterA, masterB)
 
-	for start := 0; start < len(candidates); start += workers {
+	var found []Puzzle
+	batchSize := max(workers, want)
+	for start := 0; start < len(candidates) && len(found) < want; start += batchSize {
 		if timeboxedCtx.Err() != nil {
 			break
 		}
-		batch := candidates[start:min(start+workers, len(candidates))]
+		batch := candidates[start:min(start+batchSize, len(candidates))]
 		results := make([]Puzzle, len(batch))
 		unique := make([]bool, len(batch))
+		var next atomic.Int64
 		var wg sync.WaitGroup
-		for i := range batch {
+		for range min(workers, len(batch)) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				c := batch[i]
-				seedA, seedB := deriveAttemptSeeds(masterB, masterA, c.attemptID)
-				repairRNG := rand.New(rand.NewPCG(seedA, seedB))
-				p, ok, err := makeUnique(timeboxedCtx, c.puzzle, c.solution, budget.uniquenessNodes, maxClueRepairs, repairRNG)
-				results[i], unique[i] = p, ok && err == nil
+				for {
+					i := int(next.Add(1) - 1)
+					if i >= len(batch) {
+						return
+					}
+					c := batch[i]
+					seedA, seedB := deriveAttemptSeeds(masterB, masterA, c.attemptID)
+					repairRNG := rand.New(rand.NewPCG(seedA, seedB))
+					p, ok, err := makeUnique(timeboxedCtx, c.puzzle, c.solution, budget.uniquenessNodes, maxClueRepairs, repairRNG)
+					results[i], unique[i] = p, ok && err == nil
+				}
 			}()
 		}
 		wg.Wait()
 		for i := range batch {
-			if unique[i] {
-				return results[i], nil
+			if unique[i] && len(found) < want {
+				found = append(found, results[i])
 			}
 		}
+	}
+	if len(found) > 0 {
+		return found, nil
 	}
 
 	if err := timeboxedCtx.Err(); err != nil {
 		if errors.Is(err, context.Canceled) {
-			return Puzzle{}, fmt.Errorf("nurikabe generation canceled: %w", err)
+			return nil, fmt.Errorf("nurikabe generation canceled: %w", err)
 		}
-		return Puzzle{}, fmt.Errorf("nurikabe generation timed out: %w", err)
+		return nil, fmt.Errorf("nurikabe generation timed out: %w", err)
 	}
-	return Puzzle{}, fmt.Errorf("unable to generate unique %dx%d nurikabe puzzle within constraints", mode.Width, mode.Height)
+	return nil, fmt.Errorf("unable to generate unique %dx%d nurikabe puzzle within constraints", mode.Width, mode.Height)
 }
 
 func buildRankedCandidates(
@@ -810,7 +830,7 @@ var (
 		minLargestIsland:  4,
 		maxLargestIsland:  0,
 	}
-	defaultGenerationBudget = generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000}
+	defaultGenerationBudget = generationBudget{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 4000}
 
 	bandIslandProfiles = []islandProfile{
 		{
@@ -865,11 +885,11 @@ var (
 		},
 	}
 	bandGenerationBudgets = []generationBudget{
-		{attempts: 320, solvabilityNodes: 25000, uniquenessNodes: 20000},
-		{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 20000},
-		{attempts: 500, solvabilityNodes: 70000, uniquenessNodes: 20000},
-		{attempts: 420, solvabilityNodes: 70000, uniquenessNodes: 20000},
-		{attempts: 320, solvabilityNodes: 70000, uniquenessNodes: 20000},
+		{attempts: 320, solvabilityNodes: 25000, uniquenessNodes: 4000},
+		{attempts: 400, solvabilityNodes: 45000, uniquenessNodes: 4000},
+		{attempts: 500, solvabilityNodes: 70000, uniquenessNodes: 4000},
+		{attempts: 420, solvabilityNodes: 70000, uniquenessNodes: 4000},
+		{attempts: 320, solvabilityNodes: 70000, uniquenessNodes: 4000},
 	}
 )
 

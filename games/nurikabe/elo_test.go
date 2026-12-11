@@ -79,9 +79,10 @@ func TestSpawnEloReportPopulated(t *testing.T) {
 		"clue_count",
 		"unknown_count",
 		"solution_count",
-		"solver_nodes",
-		"branches",
-		"max_depth",
+		"logic_solved",
+		"logic_effort",
+		"hardest_technique",
+		"uses_contradiction",
 	} {
 		if _, ok := report.Metrics[key]; !ok {
 			t.Fatalf("metric %q missing from %+v", key, report.Metrics)
