@@ -130,6 +130,7 @@ func spellPuzzleMetrics(puzzle GeneratedPuzzle) difficulty.Metrics {
 		"board_width":         float64(board.Width),
 		"board_height":        float64(board.Height),
 		"occupied_cell_count": float64(occupiedCellCount(board)),
+		"solution_count":      float64(countBoardSolutions(puzzle, 2)),
 	}
 }
 
@@ -201,4 +202,56 @@ func normalizedMetric(value, low, high float64) float64 {
 		return 1
 	}
 	return (value - low) / (high - low)
+}
+
+func countBoardSolutions(puzzle GeneratedPuzzle, limit int) int {
+	byLength := make(map[int][]string)
+	for _, word := range puzzle.AllowedWord {
+		byLength[len(word)] = append(byLength[len(word)], word)
+	}
+	slots := puzzle.Placements
+	letters := make(map[Position]byte)
+	owners := make(map[Position]int)
+	used := make(map[string]bool)
+	count := 0
+	var fill func(int)
+	fill = func(i int) {
+		if i == len(slots) {
+			count++
+			return
+		}
+		for _, word := range byLength[len(slots[i].Text)] {
+			if count >= limit {
+				return
+			}
+			if used[word] || !fitsSlot(slots[i], word, letters) {
+				continue
+			}
+			positions := slots[i].Positions()
+			for j, pos := range positions {
+				letters[pos] = word[j]
+				owners[pos]++
+			}
+			used[word] = true
+			fill(i + 1)
+			used[word] = false
+			for _, pos := range positions {
+				owners[pos]--
+				if owners[pos] == 0 {
+					delete(letters, pos)
+				}
+			}
+		}
+	}
+	fill(0)
+	return count
+}
+
+func fitsSlot(slot WordPlacement, word string, letters map[Position]byte) bool {
+	for i, pos := range slot.Positions() {
+		if letter, ok := letters[pos]; ok && letter != word[i] {
+			return false
+		}
+	}
+	return true
 }

@@ -31,7 +31,7 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 		if len(hints.rows) == 0 || len(hints.cols) == 0 {
 			continue
 		}
-		report := nonogramDifficultyReport(elo, mode, hints, grade)
+		report := nonogramDifficultyReport(ctx, elo, mode, hints, grade)
 		if haveBest && grade.Solved != (bestReport.Confidence == difficulty.ConfidenceHigh) {
 			if grade.Solved {
 				bestHints, bestReport = hints, report
@@ -83,7 +83,7 @@ func nonogramCandidateSeed(seed string, candidate int) string {
 	return seed + "\x00candidate:" + strconv.Itoa(candidate)
 }
 
-func nonogramDifficultyReport(target difficulty.Elo, mode NonogramMode, hints Hints, grade lineGrade) difficulty.Report {
+func nonogramDifficultyReport(ctx context.Context, target difficulty.Elo, mode NonogramMode, hints Hints, grade lineGrade) difficulty.Report {
 	metrics := nonogramDifficultyMetrics(mode, hints)
 	solved := 0.0
 	confidence := difficulty.ConfidenceLow
@@ -93,12 +93,20 @@ func nonogramDifficultyReport(target difficulty.Elo, mode NonogramMode, hints Hi
 	}
 	metrics["line_solvable"] = solved
 	metrics["line_rounds"] = float64(grade.Rounds)
+	metrics["solution_count"] = float64(nonogramSolutionCount(ctx, mode, hints, grade))
 	return difficulty.Report{
 		TargetElo:  target,
 		ActualElo:  nonogramActualElo(metrics),
 		Confidence: confidence,
 		Metrics:    metrics,
 	}
+}
+
+func nonogramSolutionCount(ctx context.Context, mode NonogramMode, hints Hints, grade lineGrade) int {
+	if grade.Solved {
+		return 1
+	}
+	return countSolutions(hints, mode.Width, mode.Height, 2, ctx)
 }
 
 func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metrics {

@@ -42,7 +42,7 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 			spec.allowedDirs,
 			rng,
 		)
-		report := wordSearchDifficultyReport(elo, spec, words, stats)
+		report := wordSearchDifficultyReport(elo, spec, g, words, stats)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestSpec = spec
 			bestGrid = g
@@ -132,10 +132,12 @@ func wordSearchCandidateSeed(seed string, candidate int) string {
 func wordSearchDifficultyReport(
 	target difficulty.Elo,
 	spec wordSearchEloSpec,
+	g grid,
 	words []Word,
 	stats placementStats,
 ) difficulty.Report {
 	metrics := wordSearchDifficultyMetrics(spec, words, stats)
+	metrics["solution_count"] = float64(wordSearchSolutionCount(g, words, 2))
 	actual := wordSearchActualElo(metrics)
 
 	confidence := difficulty.ConfidenceHigh
@@ -256,4 +258,56 @@ func normalize(value, min, max float64) float64 {
 		return 1
 	}
 	return (value - min) / (max - min)
+}
+
+func wordSearchSolutionCount(g grid, words []Word, limit int) int {
+	count := 1
+	for _, word := range words {
+		count = min(limit, count*wordOccurrences(g, word.Text, limit))
+		if count == 0 {
+			return 0
+		}
+	}
+	return count
+}
+
+func wordOccurrences(g grid, text string, limit int) int {
+	letters := []rune(text)
+	if len(letters) == 0 {
+		return 0
+	}
+	type segment struct{ ax, ay, bx, by int }
+	seen := make(map[segment]struct{})
+	for y := range g {
+		for x := range g[y] {
+			if g[y][x] != letters[0] {
+				continue
+			}
+			for dir := Right; dir <= UpLeft; dir++ {
+				dx, dy := dir.Vector()
+				if !wordAt(g, letters, x, y, dx, dy) {
+					continue
+				}
+				ex, ey := x+dx*(len(letters)-1), y+dy*(len(letters)-1)
+				key := segment{x, y, ex, ey}
+				if ey < y || (ey == y && ex < x) {
+					key = segment{ex, ey, x, y}
+				}
+				seen[key] = struct{}{}
+				if len(seen) >= limit {
+					return len(seen)
+				}
+			}
+		}
+	}
+	return len(seen)
+}
+
+func wordAt(g grid, letters []rune, x, y, dx, dy int) bool {
+	for i, letter := range letters {
+		if g.Get(x+dx*i, y+dy*i) != letter {
+			return false
+		}
+	}
+	return true
 }
