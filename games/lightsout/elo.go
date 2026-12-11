@@ -3,6 +3,7 @@ package lightsout
 import (
 	"context"
 	"math"
+	"math/bits"
 	"math/rand/v2"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
@@ -154,6 +155,9 @@ func lightsOutMetrics(grid [][]bool) difficulty.Metrics {
 	}
 }
 
+// lightsOutSolutions counts the press sets that clear grid and the size of
+// the smallest. Each first-row press set forces every later row by light
+// chasing, so trying all of them covers every solution; rows are bitmasks.
 func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 	height := len(grid)
 	if height == 0 {
@@ -164,28 +168,31 @@ func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 		return 0, 1
 	}
 
+	rows := make([]uint64, height)
+	for y := range grid {
+		for x, on := range grid[y] {
+			if on {
+				rows[y] |= 1 << x
+			}
+		}
+	}
+	full := uint64(1)<<width - 1
+	work := make([]uint64, height)
+
 	best := width*height + 1
-	for firstRowMask := range 1 << width {
-		work := copyBoolGrid(grid)
+	for firstRow := range uint64(1) << width {
+		copy(work, rows)
 		moves := 0
-
-		for x := range width {
-			if firstRowMask&(1<<x) != 0 {
-				Toggle(work, x, 0)
-				moves++
+		press := firstRow
+		for y := range height {
+			moves += bits.OnesCount64(press)
+			work[y] ^= (press ^ press<<1 ^ press>>1) & full
+			if y+1 < height {
+				work[y+1] ^= press
 			}
+			press = work[y]
 		}
-
-		for y := 1; y < height; y++ {
-			for x := range width {
-				if work[y-1][x] {
-					Toggle(work, x, y)
-					moves++
-				}
-			}
-		}
-
-		if IsSolved(work) {
+		if press == 0 {
 			solutions++
 			best = min(best, moves)
 		}
@@ -195,15 +202,6 @@ func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 		return 0, 0
 	}
 	return best, solutions
-}
-
-func copyBoolGrid(grid [][]bool) [][]bool {
-	copied := make([][]bool, len(grid))
-	for y := range grid {
-		copied[y] = make([]bool, len(grid[y]))
-		copy(copied[y], grid[y])
-	}
-	return copied
 }
 
 func ratio(numerator, denominator int) float64 {
@@ -221,5 +219,18 @@ func eloDistance(a, b difficulty.Elo) difficulty.Elo {
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
+	return eloBandFor(elo).generateElo(ctx, seed, elo)
+}
+
+// eloBandFor picks the largest board whose graded range starts at or below
+// elo, so a band's first target is its easiest puzzle rather than the
+// previous board's hardest, which random presses rarely reach.
+func eloBandFor(elo difficulty.Elo) Mode {
+	band := eloBands[0]
+	for _, mode := range eloBands[1:] {
+		if low, _ := lightsOutEloRange(mode.Width, mode.Height); low <= elo {
+			band = mode
+		}
+	}
+	return band
 }
