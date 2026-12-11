@@ -20,34 +20,32 @@ func (h HitoriMode) generateElo(ctx context.Context, seed string, elo difficulty
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := hitoriModeForElo(h, elo)
-	puzzle, err := GenerateSeededContext(ctx, mode.Size, mode.BlackRatio, hitoriEloRNG(seed, elo))
-	counted := err == nil
-	if err != nil {
-		if ctx.Err() == nil {
-			return nil, difficulty.Report{}, err
+	rng := hitoriEloRNG(seed, elo)
+	var best grid
+	var bestReport difficulty.Report
+	for candidate := range hitoriCandidateCount(h, elo) {
+		puzzle, err := GenerateSeededContext(ctx, h.Size, h.BlackRatio, rng)
+		if err != nil {
+			if ctx.Err() == nil {
+				return nil, difficulty.Report{}, err
+			}
+			if candidate == 0 {
+				best = generateFastHitoriEloPuzzle(h, hitoriEloRNG(seed+"\x00fallback", elo))
+				bestReport = hitoriDifficultyReport(elo, h, best, -1)
+			}
+			break
 		}
-		puzzle = generateFastHitoriEloPuzzle(mode, hitoriEloRNG(seed+"\x00fallback", elo))
+		report := hitoriDifficultyReport(elo, h, puzzle, 1)
+		if difficulty.BetterCandidate(report, bestReport, elo, candidate > 0) {
+			best, bestReport = puzzle, report
+		}
 	}
 
-	gamer, err := New(mode, puzzle)
+	gamer, err := New(h, best)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	if !counted {
-		return gamer, hitoriDifficultyReportWithoutCounting(elo, mode, puzzle), nil
-	}
-	report := hitoriDifficultyReport(ctx, elo, mode, puzzle)
-	return gamer, report, nil
-}
-
-func hitoriModeForElo(base HitoriMode, elo difficulty.Elo) HitoriMode {
-	score := difficulty.Score01(elo)
-	blackRatio := 0.32 - score*0.04
-
-	mode := base
-	mode.BlackRatio = blackRatio
-	return mode
+	return gamer, bestReport, nil
 }
 
 func hitoriEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -64,10 +62,21 @@ func generateFastHitoriEloPuzzle(mode HitoriMode, rng *rand.Rand) grid {
 	return constructPuzzleSeeded(baseGrid, mask, rng)
 }
 
-func hitoriDifficultyReport(ctx context.Context, target difficulty.Elo, mode HitoriMode, puzzle grid) difficulty.Report {
-	metrics := hitoriDifficultyMetrics(ctx, mode, puzzle)
-	confidence := difficulty.ConfidenceMedium
-	if metrics["solution_count"] < 0 {
+// hitoriDifficultyReport grades puzzle with the technique solver. solutions
+// is 1 for a puzzle the generator proved unique, or -1 for the unchecked
+// fallback puzzle.
+func hitoriDifficultyReport(target difficulty.Elo, mode HitoriMode, puzzle grid, solutions int) difficulty.Report {
+	size := len(puzzle)
+	metrics := difficulty.Metrics{
+		"size":           float64(size),
+		"cells":          float64(size * size),
+		"black_ratio":    mode.BlackRatio,
+		"solution_count": float64(solutions),
+	}
+	addLogicMetrics(metrics, newLogicSolver(puzzle).gradeLogic())
+
+	confidence := difficulty.ConfidenceHigh
+	if solutions != 1 {
 		confidence = difficulty.ConfidenceLow
 	}
 	return difficulty.Report{
@@ -78,91 +87,55 @@ func hitoriDifficultyReport(ctx context.Context, target difficulty.Elo, mode Hit
 	}
 }
 
-func hitoriDifficultyReportWithoutCounting(target difficulty.Elo, mode HitoriMode, puzzle grid) difficulty.Report {
-	metrics := hitoriDifficultyMetricsWithoutCounting(mode, puzzle)
-	metrics["solution_count"] = -1
-	metrics["solver_limited"] = 1
-	return difficulty.Report{
-		TargetElo:  target,
-		ActualElo:  hitoriActualElo(metrics),
-		Confidence: difficulty.ConfidenceLow,
-		Metrics:    metrics,
-	}
+// techniqueEffort is how much one filled cell adds to a puzzle's reasoning
+// load. The direct rules are near free; pattern spotting costs more, and a
+// contradiction is a whole chain of trial reasoning for one cell.
+var techniqueEffort = [techCount]float64{
+	techNeighbor:      0.05,
+	techDuplicate:     0.05,
+	techLone:          0.1,
+	techSandwich:      0.3,
+	techPair:          0.3,
+	techConnectivity:  1,
+	techContradiction: 3,
 }
 
-func hitoriDifficultyMetrics(ctx context.Context, mode HitoriMode, puzzle grid) difficulty.Metrics {
-	metrics := hitoriDifficultyMetricsWithoutCounting(mode, puzzle)
-	metrics["solution_count"] = float64(countPuzzleSolutionsContext(ctx, puzzle, len(puzzle), 2))
-	return metrics
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
 }
 
-func hitoriDifficultyMetricsWithoutCounting(mode HitoriMode, puzzle grid) difficulty.Metrics {
-	size := len(puzzle)
-	cells := size * size
-	duplicateCells, duplicateGroups := hitoriDuplicatePressure(puzzle)
-
-	return difficulty.Metrics{
-		"size":             float64(size),
-		"cells":            float64(cells),
-		"target_black_pct": mode.BlackRatio,
-		"duplicate_cells":  float64(duplicateCells),
-		"duplicate_groups": float64(duplicateGroups),
-		"duplicate_pct":    hitoriRatio(duplicateCells, cells),
-	}
-}
-
-func hitoriDuplicatePressure(puzzle grid) (int, int) {
-	duplicateCells := 0
-	duplicateGroups := 0
-
-	for _, row := range puzzle {
-		cells, groups := hitoriDuplicateLinePressure(row)
-		duplicateCells += cells
-		duplicateGroups += groups
-	}
-
-	size := len(puzzle)
-	for x := range size {
-		col := make([]rune, size)
-		for y := range size {
-			col[y] = puzzle[y][x]
-		}
-		cells, groups := hitoriDuplicateLinePressure(col)
-		duplicateCells += cells
-		duplicateGroups += groups
-	}
-
-	return duplicateCells, duplicateGroups
-}
-
-func hitoriDuplicateLinePressure(line []rune) (int, int) {
-	counts := make(map[rune]int, len(line))
-	for _, value := range line {
-		counts[value]++
-	}
-
-	cells := 0
-	groups := 0
-	for _, count := range counts {
-		if count < 2 {
-			continue
-		}
-		cells += count
-		groups++
-	}
-	return cells, groups
-}
-
+// hitoriActualElo rates a puzzle by its size and the log-scaled reasoning
+// effort the technique solver spent on it, the technique-based grading
+// Sudoku uses (Pelánek 2014). A puzzle the techniques cannot finish rates
+// as the most effort.
 func hitoriActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	metricScore := 0.50*hitoriNormalize(metrics["size"], 5, 12) +
-		0.28*hitoriNormalize(metrics["duplicate_pct"], 0.20, 1.20) +
-		0.17*(1-hitoriNormalize(metrics["target_black_pct"], 0.27, 0.32)) +
-		0.05*hitoriNormalize(metrics["duplicate_groups"], 4, 36)
-	targetScore := 1 - hitoriNormalize(metrics["target_black_pct"], 0.28, 0.32)
-	score := 0.50*targetScore + 0.50*metricScore
-
+	effort := 1.0
+	if metrics["logic_solved"] == 1 {
+		effort = hitoriNormalize(math.Log(metrics["logic_effort"]), math.Log(hitoriMinEffort), math.Log(hitoriMaxEffort))
+	}
+	score := hitoriSizeWeight*hitoriNormalize(metrics["size"], 5, 12) + (1-hitoriSizeWeight)*effort
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
+
+const (
+	// hitoriSizeWeight is the share of the rating that grid size alone sets.
+	hitoriSizeWeight = 0.4
+	// hitoriMinEffort is the reasoning effort of the easiest 5x5 puzzles.
+	hitoriMinEffort = 2.2
+	// hitoriMaxEffort is the reasoning effort of the hardest 12x12 puzzles.
+	hitoriMaxEffort = 15.0
+)
 
 func hitoriNormalize(value, low, high float64) float64 {
 	if high <= low || value <= low {
@@ -174,13 +147,17 @@ func hitoriNormalize(value, low, high float64) float64 {
 	return (value - low) / (high - low)
 }
 
-func hitoriRatio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
-}
-
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
+}
+
+// hitoriCandidateCount is how many puzzles generateElo builds for one
+// request. Effort varies in coarse steps on small grids, and small grids
+// are cheap to build, so each band builds about as many cells as the
+// largest band does: a 5x5 request builds almost six times as many
+// candidates as a 12x12 one.
+func hitoriCandidateCount(h HitoriMode, elo difficulty.Elo) int {
+	largest := eloBands[len(eloBands)-1].Size
+	scale := float64(largest*largest) / float64(h.Size*h.Size)
+	return int(math.Round(float64(difficulty.CandidateCount(elo)) * max(1, scale)))
 }
