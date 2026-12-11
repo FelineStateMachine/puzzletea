@@ -612,3 +612,30 @@ func TestEloScoreCountsBonusWordsOnce(t *testing.T) {
 		t.Fatalf("bonus words did not raise the rating: %d vs %d", a, b)
 	}
 }
+
+func TestGeneratedPuzzlesHaveUniqueFill(t *testing.T) {
+	for elo := difficulty.Elo(0); elo <= difficulty.SoftCapElo; elo += 500 {
+		for seed := range uint64(2) {
+			puzzle, err := GeneratePuzzleSeeded(spellPuzzleModeForElo(elo), newTestRNG(seed))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := countBoardSolutions(puzzle.Placements, puzzle.AllowedWord, 2); got != 1 {
+				t.Fatalf("Elo %d seed %d: %d fills, want 1", elo, seed, got)
+			}
+		}
+	}
+}
+
+func TestCountBoardSolutionsFindsSecondFill(t *testing.T) {
+	slots := []WordPlacement{
+		{Text: "ABC", Start: Position{X: 0, Y: 0}, Orientation: Horizontal},
+		{Text: "BED", Start: Position{X: 1, Y: 0}, Orientation: Vertical},
+	}
+	if got := countBoardSolutions(slots, []string{"ABC", "BED"}, 2); got != 1 {
+		t.Fatalf("fills = %d, want 1", got)
+	}
+	if got := countBoardSolutions(slots, []string{"ABC", "BED", "EBC"}, 2); got != 2 {
+		t.Fatalf("fills = %d, want 2", got)
+	}
+}

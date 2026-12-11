@@ -38,9 +38,10 @@ Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
 picks a row of the difficulty bands table. Its position inside the row picks
 the board word count and a window of allowed bonus words, moving from the
 row's low end to its high end. Several candidates are generated and the one
-whose rating is closest to the target is kept. The rating weighs bank size,
-board words, crossings, average board word length and the bonus word count
-(on a log scale). The default is 1500.
+whose rating is closest to the target is kept. Every board has exactly one
+way to fill it with words the bank spells. The rating weighs bank size, board
+words, crossings, average board word length and the bonus word count (on a
+log scale). The default is 1500.
 
 ## Quick Start
 

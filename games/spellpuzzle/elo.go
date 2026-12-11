@@ -130,7 +130,7 @@ func spellPuzzleMetrics(puzzle GeneratedPuzzle) difficulty.Metrics {
 		"board_width":         float64(board.Width),
 		"board_height":        float64(board.Height),
 		"occupied_cell_count": float64(occupiedCellCount(board)),
-		"solution_count":      float64(countBoardSolutions(puzzle, 2)),
+		"solution_count":      float64(countBoardSolutions(puzzle.Placements, puzzle.AllowedWord, 2)),
 	}
 }
 
@@ -204,12 +204,11 @@ func normalizedMetric(value, low, high float64) float64 {
 	return (value - low) / (high - low)
 }
 
-func countBoardSolutions(puzzle GeneratedPuzzle, limit int) int {
+func countBoardSolutions(slots []WordPlacement, words []string, limit int) int {
 	byLength := make(map[int][]string)
-	for _, word := range puzzle.AllowedWord {
+	for _, word := range words {
 		byLength[len(word)] = append(byLength[len(word)], word)
 	}
-	slots := puzzle.Placements
 	letters := make(map[Position]byte)
 	owners := make(map[Position]int)
 	used := make(map[string]bool)
