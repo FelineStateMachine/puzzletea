@@ -636,7 +636,7 @@ func TestTryPlaceWordSeededWithFallback(t *testing.T) {
 	g := createEmptyGrid(1, 5)
 	rng := testRNG(123)
 
-	word, stats := tryPlaceWordSeededWithFallback(g, "HELLO", []Direction{Right}, 0, rng)
+	word, stats := tryPlaceWordSeededWithFallback(g, &wordIndex{}, "HELLO", []Direction{Right}, 0, rng)
 	if word == nil {
 		t.Fatal("expected fallback to place word")
 	}
@@ -715,7 +715,7 @@ func TestOrderWordsForPlacement(t *testing.T) {
 func TestFillEmptyCells(t *testing.T) {
 	t.Run("fills all spaces", func(t *testing.T) {
 		g := createEmptyGrid(5, 5)
-		fillEmptyCellsSeeded(g, testRNG(10))
+		fillEmptyCellsSeeded(g, &wordIndex{}, testRNG(10))
 		for y := range g {
 			for x := range g[y] {
 				if g[y][x] == ' ' {
@@ -728,7 +728,7 @@ func TestFillEmptyCells(t *testing.T) {
 	t.Run("preserves existing letters", func(t *testing.T) {
 		g := createEmptyGrid(5, 5)
 		g.Set(0, 0, 'Z')
-		fillEmptyCellsSeeded(g, testRNG(11))
+		fillEmptyCellsSeeded(g, &wordIndex{}, testRNG(11))
 		if got := g.Get(0, 0); got != 'Z' {
 			t.Errorf("cell (0,0) = %c, want Z", got)
 		}
@@ -736,7 +736,7 @@ func TestFillEmptyCells(t *testing.T) {
 
 	t.Run("only uppercase letters", func(t *testing.T) {
 		g := createEmptyGrid(5, 5)
-		fillEmptyCellsSeeded(g, testRNG(12))
+		fillEmptyCellsSeeded(g, &wordIndex{}, testRNG(12))
 		for y := range g {
 			for x := range g[y] {
 				c := g[y][x]
