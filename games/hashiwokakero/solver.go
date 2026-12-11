@@ -89,42 +89,70 @@ func (s *hashiSolver) run(limit int) int {
 	return s.count(st, limit)
 }
 
-func (s *hashiSolver) propagate(st hashiState) bool {
-	for changed := true; changed; {
-		changed = false
-		for i, req := range s.required {
-			sumLo, sumHi := 0, 0
-			for _, e := range s.incident[i] {
-				sumLo += int(st.lo[e])
-				sumHi += int(st.hi[e])
-			}
-			if sumLo > req || sumHi < req {
+func (s *hashiSolver) propagate(st hashiState, seeds ...int) bool {
+	queued := make([]bool, len(s.required))
+	var queue []int
+	push := func(i int) {
+		if !queued[i] {
+			queued[i] = true
+			queue = append(queue, i)
+		}
+	}
+	block := func(e int) bool {
+		for _, f := range s.edges[e].cross {
+			if st.lo[f] > 0 {
 				return false
 			}
-			for _, e := range s.incident[i] {
-				lo := max(int(st.lo[e]), req-(sumHi-int(st.hi[e])))
-				hi := min(int(st.hi[e]), req-(sumLo-int(st.lo[e])))
-				if lo > hi {
-					return false
-				}
-				if lo != int(st.lo[e]) || hi != int(st.hi[e]) {
-					st.lo[e], st.hi[e] = int8(lo), int8(hi)
-					changed = true
-				}
+			if st.hi[f] > 0 {
+				st.hi[f] = 0
+				push(s.edges[f].a)
+				push(s.edges[f].b)
 			}
 		}
-		for e, edge := range s.edges {
-			if st.lo[e] == 0 {
+		return true
+	}
+	if len(seeds) == 0 {
+		for i := range s.required {
+			push(i)
+		}
+	}
+	for _, e := range seeds {
+		if st.lo[e] > 0 && !block(e) {
+			return false
+		}
+		push(s.edges[e].a)
+		push(s.edges[e].b)
+	}
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		queued[i] = false
+		req := s.required[i]
+		sumLo, sumHi := 0, 0
+		for _, e := range s.incident[i] {
+			sumLo += int(st.lo[e])
+			sumHi += int(st.hi[e])
+		}
+		if sumLo > req || sumHi < req {
+			return false
+		}
+		for _, e := range s.incident[i] {
+			lo := max(int(st.lo[e]), req-(sumHi-int(st.hi[e])))
+			hi := min(int(st.hi[e]), req-(sumLo-int(st.lo[e])))
+			if lo > hi {
+				return false
+			}
+			if lo == int(st.lo[e]) && hi == int(st.hi[e]) {
 				continue
 			}
-			for _, f := range edge.cross {
-				if st.lo[f] > 0 {
-					return false
-				}
-				if st.hi[f] > 0 {
-					st.hi[f] = 0
-					changed = true
-				}
+			wasZero := st.lo[e] == 0
+			sumLo += lo - int(st.lo[e])
+			sumHi += hi - int(st.hi[e])
+			st.lo[e], st.hi[e] = int8(lo), int8(hi)
+			push(s.edges[e].a)
+			push(s.edges[e].b)
+			if wasZero && lo > 0 && !block(e) {
+				return false
 			}
 		}
 	}
@@ -159,12 +187,7 @@ func (s *hashiSolver) canConnect(st hashiState) bool {
 }
 
 func (s *hashiSolver) count(st hashiState, limit int) int {
-	branch := -1
-	for e := range s.edges {
-		if st.lo[e] != st.hi[e] && (branch < 0 || st.hi[e]-st.lo[e] < st.hi[branch]-st.lo[branch]) {
-			branch = e
-		}
-	}
+	branch := s.pickBranch(st)
 	if branch < 0 {
 		if s.collect {
 			s.found = append(s.found, slices.Clone(st.lo))
@@ -175,7 +198,7 @@ func (s *hashiSolver) count(st hashiState, limit int) int {
 	for v := st.lo[branch]; v <= st.hi[branch]; v++ {
 		next := hashiState{lo: slices.Clone(st.lo), hi: slices.Clone(st.hi)}
 		next.lo[branch], next.hi[branch] = v, v
-		if !s.propagate(next) {
+		if !s.propagate(next, branch) {
 			continue
 		}
 		total += s.count(next, limit-total)
@@ -184,4 +207,25 @@ func (s *hashiSolver) count(st hashiState, limit int) int {
 		}
 	}
 	return total
+}
+
+func (s *hashiSolver) pickBranch(st hashiState) int {
+	open := make([]int, len(s.required))
+	for e, edge := range s.edges {
+		if st.lo[e] != st.hi[e] {
+			open[edge.a]++
+			open[edge.b]++
+		}
+	}
+	branch, best := -1, 0
+	for e, edge := range s.edges {
+		if st.lo[e] == st.hi[e] {
+			continue
+		}
+		score := min(open[edge.a], open[edge.b])*4 + int(st.hi[e]-st.lo[e])
+		if branch < 0 || score < best {
+			branch, best = e, score
+		}
+	}
+	return branch
 }

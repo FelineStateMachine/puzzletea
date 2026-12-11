@@ -28,18 +28,18 @@ func NewMode(width, height, minIslands, maxIslands int) HashiMode {
 }
 
 var eloBands = []HashiMode{
-	NewMode(7, 7, 8, 10),
-	NewMode(7, 7, 12, 15),
-	NewMode(7, 7, 17, 20),
-	NewMode(9, 9, 12, 16),
-	NewMode(9, 9, 20, 24),
-	NewMode(9, 9, 28, 32),
-	NewMode(11, 11, 18, 24),
-	NewMode(11, 11, 30, 36),
-	NewMode(11, 11, 42, 48),
-	NewMode(13, 13, 25, 34),
-	NewMode(13, 13, 42, 51),
-	NewMode(13, 13, 59, 68),
+	NewMode(7, 7, 3, 5),
+	NewMode(7, 7, 5, 8),
+	NewMode(7, 7, 8, 11),
+	NewMode(9, 9, 8, 11),
+	NewMode(9, 9, 11, 14),
+	NewMode(9, 9, 14, 18),
+	NewMode(11, 11, 16, 21),
+	NewMode(11, 11, 22, 28),
+	NewMode(11, 11, 30, 37),
+	NewMode(13, 13, 34, 42),
+	NewMode(13, 13, 46, 56),
+	NewMode(13, 13, 62, 74),
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{

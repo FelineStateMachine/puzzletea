@@ -72,8 +72,8 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	if err := difficulty.ValidateElo(report.ActualElo); err != nil {
 		t.Fatalf("ActualElo = %d is invalid: %v", report.ActualElo, err)
 	}
-	if report.Confidence != difficulty.ConfidenceMedium {
-		t.Fatalf("Confidence = %q, want %q", report.Confidence, difficulty.ConfidenceMedium)
+	if report.Confidence != difficulty.ConfidenceHigh {
+		t.Fatalf("Confidence = %q, want %q", report.Confidence, difficulty.ConfidenceHigh)
 	}
 
 	requiredMetrics := map[string]float64{
@@ -82,15 +82,14 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 		"cells":             1,
 		"islands":           1,
 		"island_density":    0,
-		"target_minlands":   1,
-		"target_maxlands":   1,
 		"total_required":    1,
 		"avg_required":      1,
 		"max_required":      1,
-		"high_required":     0,
 		"connectable_pairs": 1,
-		"pair_density":      1,
 		"solution_count":    1,
+		"logic_solved":      0,
+		"logic_effort":      0,
+		"uses_limit":        0,
 	}
 	for key, min := range requiredMetrics {
 		got, ok := report.Metrics[key]

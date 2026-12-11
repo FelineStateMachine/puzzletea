@@ -13,27 +13,38 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func (h HashiMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (h HashiMode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return generateHashiElo(ctx, seed, elo, []HashiMode{h})
+}
+
+func generateHashiElo(_ context.Context, seed string, elo difficulty.Elo, modes []HashiMode) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := hashiModeForElo(h, elo)
+	var bestMode HashiMode
 	var bestPuzzle Puzzle
 	var bestReport difficulty.Report
 	haveBest := false
 	var lastErr error
-	for candidate := range difficulty.CandidateCount(elo) {
-		puzzle, err := GeneratePuzzleSeeded(mode, hashiEloRNG(hashiCandidateSeed(seed, candidate), elo))
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		report := hashiDifficultyReport(elo, mode, puzzle)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestPuzzle = puzzle
-			bestReport = report
-			haveBest = true
+	candidate := 0
+	for _, mode := range modes {
+		for range difficulty.CandidateCount(elo) {
+			rng := hashiEloRNG(hashiCandidateSeed(seed, candidate), elo)
+			candidate++
+			puzzle, err := GeneratePuzzleSeeded(mode, rng)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			report := hashiDifficultyReport(elo, puzzle)
+			if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+				bestMode, bestPuzzle, bestReport = mode, puzzle, report
+				haveBest = true
+			}
+			if hashiCloseEnough(bestReport, elo) {
+				return New(bestMode, bestPuzzle), bestReport, nil
+			}
 		}
 	}
 	if !haveBest {
@@ -42,24 +53,12 @@ func (h HashiMode) generateElo(_ context.Context, seed string, elo difficulty.El
 		}
 		return nil, difficulty.Report{}, lastErr
 	}
-	return New(mode, bestPuzzle), bestReport, nil
+	return New(bestMode, bestPuzzle), bestReport, nil
 }
 
-func hashiModeForElo(base HashiMode, elo difficulty.Elo) HashiMode {
-	score := difficulty.Score01(elo)
-	density := 0.11 + score*0.29
-	cells := base.Width * base.Height
-	target := int(math.Round(float64(cells) * density))
-	minIslands := max(3, target-2)
-	maxIslands := min(cells, target+2)
-	if minIslands > maxIslands {
-		minIslands = maxIslands
-	}
-
-	mode := base
-	mode.MinIslands = minIslands
-	mode.MaxIslands = maxIslands
-	return mode
+func hashiCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
+	delta := report.ActualElo - elo
+	return report.Confidence == difficulty.ConfidenceHigh && delta >= -hashiEloTolerance && delta <= hashiEloTolerance
 }
 
 func hashiEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -81,61 +80,88 @@ func hashiCandidateSeed(seed string, candidate int) string {
 	return seed + "\x00candidate:" + strconv.Itoa(candidate)
 }
 
-func hashiDifficultyReport(target difficulty.Elo, mode HashiMode, puzzle Puzzle) difficulty.Report {
-	metrics := hashiDifficultyMetrics(mode, puzzle)
+func hashiDifficultyReport(target difficulty.Elo, puzzle Puzzle) difficulty.Report {
+	grade := gradeHashiLogic(puzzle)
+	solutions := 1
+	if !grade.Solved {
+		solutions = countHashiSolutions(puzzle, 2)
+	}
+	metrics := hashiDifficultyMetrics(puzzle, solutions)
+	addLogicMetrics(metrics, grade)
+	confidence := difficulty.ConfidenceHigh
+	if solutions != 1 {
+		confidence = difficulty.ConfidenceLow
+	}
 	return difficulty.Report{
 		TargetElo:  target,
 		ActualElo:  hashiActualElo(metrics),
-		Confidence: difficulty.ConfidenceMedium,
+		Confidence: confidence,
 		Metrics:    metrics,
 	}
 }
 
-func hashiDifficultyMetrics(mode HashiMode, puzzle Puzzle) difficulty.Metrics {
+func hashiDifficultyMetrics(puzzle Puzzle, solutions int) difficulty.Metrics {
 	cells := puzzle.Width * puzzle.Height
 	islands := len(puzzle.Islands)
 	totalRequired := 0
 	maxRequired := 0
-	highRequired := 0
 	for _, island := range puzzle.Islands {
 		totalRequired += island.Required
-		if island.Required > maxRequired {
-			maxRequired = island.Required
-		}
-		if island.Required >= 5 {
-			highRequired++
-		}
+		maxRequired = max(maxRequired, island.Required)
 	}
-
-	connectablePairs := len(connectableIslandPairs(&puzzle))
 	return difficulty.Metrics{
 		"width":             float64(puzzle.Width),
 		"height":            float64(puzzle.Height),
 		"cells":             float64(cells),
 		"islands":           float64(islands),
 		"island_density":    hashiRatio(islands, cells),
-		"target_minlands":   float64(mode.MinIslands),
-		"target_maxlands":   float64(mode.MaxIslands),
 		"total_required":    float64(totalRequired),
 		"avg_required":      hashiRatio(totalRequired, islands),
 		"max_required":      float64(maxRequired),
-		"high_required":     float64(highRequired),
-		"connectable_pairs": float64(connectablePairs),
-		"pair_density":      hashiRatio(connectablePairs, max(1, islands)),
-		"solution_count":    float64(countHashiSolutions(puzzle, 2)),
+		"connectable_pairs": float64(len(connectableIslandPairs(&puzzle))),
+		"solution_count":    float64(solutions),
 	}
 }
 
-func hashiActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	score := 0.24*normalizeHashi(metrics["width"], 7, 13) +
-		0.20*normalizeHashi(metrics["island_density"], 0.14, 0.42) +
-		0.17*normalizeHashi(metrics["total_required"]/metrics["cells"], 0.16, 0.58) +
-		0.15*normalizeHashi(metrics["avg_required"], 1.6, 5.0) +
-		0.13*normalizeHashi(metrics["pair_density"], 1.0, 1.7) +
-		0.11*normalizeHashi(metrics["high_required"], 0, metrics["islands"]*0.45)
+var techniqueEffort = [techCount]float64{
+	techComplete:      0.25,
+	techFull:          0.5,
+	techLimit:         1,
+	techIsolation:     4,
+	techContradiction: 10,
+}
 
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
+}
+
+func hashiActualElo(metrics difficulty.Metrics) difficulty.Elo {
+	effort := 1.0
+	if metrics["logic_solved"] == 1 {
+		effort = normalizeHashi(math.Log(metrics["logic_effort"]), math.Log(hashiMinEffort), math.Log(hashiMaxEffort))
+	}
+	size := normalizeHashi(math.Sqrt(metrics["cells"]), 7, 13)
+	score := hashiSizeWeight*size + (1-hashiSizeWeight)*effort
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
+
+const (
+	hashiSizeWeight   = 0.2
+	hashiMinEffort    = 2.0
+	hashiMaxEffort    = 150.0
+	hashiEloTolerance = 20
+)
 
 func normalizeHashi(value, low, high float64) float64 {
 	if high <= low || value <= low {
@@ -155,5 +181,19 @@ func hashiRatio(numerator, denominator int) float64 {
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
+	return generateHashiElo(ctx, seed, elo, hashiModesForElo(elo))
+}
+
+func hashiModesForElo(elo difficulty.Elo) []HashiMode {
+	n := len(eloBands)
+	pos := difficulty.Score01(elo) * float64(n)
+	band := difficulty.Band(elo, n)
+	neighbor := band - 1
+	if pos-float64(band) >= 0.5 {
+		neighbor = band + 1
+	}
+	if neighbor < 0 || neighbor >= n {
+		return []HashiMode{eloBands[band]}
+	}
+	return []HashiMode{eloBands[band], eloBands[neighbor]}
 }
