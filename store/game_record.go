@@ -49,6 +49,7 @@ type GameRecord struct {
 	TargetDifficultyElo  *int
 	ActualDifficultyElo  *int
 	DifficultyConfidence string
+	ActivePlay           time.Duration
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	CompletedAt          *time.Time
