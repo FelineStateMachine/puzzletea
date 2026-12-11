@@ -42,24 +42,34 @@ bridges and all islands are connected.
 
 | Elo | Grid | Islands |
 |---|---|---|
-| 0–250 | 7x7 | 8-10 |
-| 251–500 | 7x7 | 12-15 |
-| 501–750 | 7x7 | 17-20 |
-| 751–1000 | 9x9 | 12-16 |
-| 1001–1250 | 9x9 | 20-24 |
-| 1251–1500 | 9x9 | 28-32 |
-| 1501–1750 | 11x11 | 18-24 |
-| 1751–2000 | 11x11 | 30-36 |
-| 2001–2250 | 11x11 | 42-48 |
-| 2251–2500 | 13x13 | 25-34 |
-| 2501–2750 | 13x13 | 42-51 |
-| 2751–3000 | 13x13 | 59-68 |
+| 0–250 | 7x7 | 3-5 |
+| 251–500 | 7x7 | 5-8 |
+| 501–750 | 7x7 | 8-11 |
+| 751–1000 | 9x9 | 8-11 |
+| 1001–1250 | 9x9 | 11-14 |
+| 1251–1500 | 9x9 | 14-18 |
+| 1501–1750 | 11x11 | 16-21 |
+| 1751–2000 | 11x11 | 22-28 |
+| 2001–2250 | 11x11 | 30-37 |
+| 2251–2500 | 13x13 | 34-42 |
+| 2501–2750 | 13x13 | 46-56 |
+| 2751–3000 | 13x13 | 62-74 |
 
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
-The default is 1300.
+picks a row of the difficulty bands table and its nearest neighbor, builds
+candidates from both, and keeps the one that rates closest. The default is
+1300.
+
+Each puzzle is rated by solving it the way a person would, always using the
+easiest technique that makes progress: complete (an island has all its
+bridges, so its other links close; a bridge blocks the ones it crosses),
+full (an island needs every bridge it can take), limit (count arithmetic
+forces or caps a link), isolation (a link that would close off a group
+before every island joins), and last a contradiction probe. The Elo mixes
+grid size with log-scaled effort, where harder techniques cost more. A
+puzzle the techniques can't finish rates at the top.
 
 ## Quick Start
 
