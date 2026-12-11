@@ -21,6 +21,6 @@ func GenerateWordSearchSeeded(width, height, wordCount, minLen, maxLen int, allo
 }
 
 func tryPlaceWordSeeded(g grid, text string, allowedDirs []Direction, maxAttempts int, rng *rand.Rand) *Word {
-	word, _ := tryPlaceWordSeededWithFallback(g, text, allowedDirs, maxAttempts, rng)
+	word, _ := tryPlaceWordSeededWithFallback(g, &wordIndex{}, text, allowedDirs, maxAttempts, rng)
 	return word
 }

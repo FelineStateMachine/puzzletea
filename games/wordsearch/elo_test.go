@@ -134,3 +134,52 @@ func TestSpecForEloSpansRatingAnchors(t *testing.T) {
 		t.Fatalf("hardest spec = %+v, want 20x20, %d words, all directions", hard, maxEloWords)
 	}
 }
+
+func TestSpawnEloPlacesEachWordOnce(t *testing.T) {
+	for target := difficulty.MinElo; target <= difficulty.SoftCapElo; target += 250 {
+		for i := range 8 {
+			gamer, report, err := spawnElo(context.Background(), fmt.Sprint("once-", i), target)
+			if err != nil {
+				t.Fatalf("spawnElo(%d) returned error: %v", target, err)
+			}
+			model := gamer.(*Model)
+			for _, word := range model.words {
+				if n := wordOccurrences(model.grid, word.Text, 3); n != 1 {
+					t.Fatalf("Elo %d seed %d: %s appears %d times\n%s", target, i, word.Text, n, model.grid)
+				}
+			}
+			if report.Metrics["solution_count"] != 1 {
+				t.Fatalf("Elo %d seed %d: solution_count = %v, want 1", target, i, report.Metrics["solution_count"])
+			}
+		}
+	}
+}
+
+func TestFillAvoidsRepeatingPlacedWord(t *testing.T) {
+	g := createEmptyGrid(1, 7)
+	placed := &wordIndex{}
+	word := placeUniqueWordAt(g, placed, "CAT", 0, 0, Right)
+	if word == nil {
+		t.Fatal("placeUniqueWordAt returned nil on an empty grid")
+	}
+	g.Set(4, 0, 'C')
+	g.Set(5, 0, 'A')
+	fillEmptyCellsSeeded(g, placed, testRNG(1))
+	if n := wordOccurrences(g, "CAT", 3); n != 1 {
+		t.Fatalf("CAT appears %d times in %q", n, g)
+	}
+}
+
+func TestPlacementRejectsRepeatOfPlacedWord(t *testing.T) {
+	g := createEmptyGrid(1, 9)
+	placed := &wordIndex{}
+	if placeUniqueWordAt(g, placed, "CATS", 0, 0, Right) == nil {
+		t.Fatal("placeUniqueWordAt returned nil on an empty grid")
+	}
+	if word, _ := tryPlaceWordSeededWithFallback(g, placed, "CAT", []Direction{Right}, 100, testRNG(2)); word != nil {
+		t.Fatalf("CAT placed although CATS already contains it: %q", g)
+	}
+	if got := g.String(); got != "CATS     " {
+		t.Fatalf("grid = %q, want rejected placement undone", got)
+	}
+}

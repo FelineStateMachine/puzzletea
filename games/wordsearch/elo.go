@@ -276,7 +276,6 @@ func wordOccurrences(g grid, text string, limit int) int {
 	if len(letters) == 0 {
 		return 0
 	}
-	type segment struct{ ax, ay, bx, by int }
 	seen := make(map[segment]struct{})
 	for y := range g {
 		for x := range g[y] {
@@ -288,12 +287,8 @@ func wordOccurrences(g grid, text string, limit int) int {
 				if !wordAt(g, letters, x, y, dx, dy) {
 					continue
 				}
-				ex, ey := x+dx*(len(letters)-1), y+dy*(len(letters)-1)
-				key := segment{x, y, ex, ey}
-				if ey < y || (ey == y && ex < x) {
-					key = segment{ex, ey, x, y}
-				}
-				seen[key] = struct{}{}
+				last := len(letters) - 1
+				seen[newSegment(x, y, x+dx*last, y+dy*last)] = struct{}{}
 				if len(seen) >= limit {
 					return len(seen)
 				}
