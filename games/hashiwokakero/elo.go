@@ -25,7 +25,7 @@ func generateHashiElo(_ context.Context, seed string, elo difficulty.Elo, modes 
 	var lastErr error
 	candidate := 0
 	for _, mode := range modes {
-		for range difficulty.CandidateCount(elo) {
+		for range hashiCandidateCount(elo, mode) {
 			rng := difficulty.EloRNG("hashiwokakero", difficulty.CandidateSeed(seed, candidate), elo)
 			candidate++
 			puzzle, err := GeneratePuzzleSeeded(mode, rng)
@@ -156,4 +156,16 @@ func hashiModesForElo(elo difficulty.Elo) []HashiMode {
 		return []HashiMode{eloBands[band]}
 	}
 	return []HashiMode{eloBands[band], eloBands[neighbor]}
+}
+
+// hashiCandidateCount gives boards below 13x13 three times the shared
+// candidate budget. Their effort scores move in coarse steps, so a few draws
+// often miss the target, and each draw costs well under a millisecond. The
+// search still stops at the first candidate within hashiEloTolerance.
+func hashiCandidateCount(elo difficulty.Elo, mode HashiMode) int {
+	n := difficulty.CandidateCount(elo)
+	if mode.Width < 13 {
+		n *= 3
+	}
+	return n
 }
