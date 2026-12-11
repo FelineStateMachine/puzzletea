@@ -25,16 +25,18 @@ func NewMode(width, height int, density float64) NonogramMode {
 }
 
 var eloBands = []NonogramMode{
-	NewMode(5, 5, 0.65),
-	NewMode(5, 5, 0.50),
-	NewMode(5, 5, 0.35),
-	NewMode(10, 10, 0.67),
-	NewMode(10, 10, 0.52),
-	NewMode(10, 10, 0.37),
-	NewMode(15, 15, 0.69),
-	NewMode(15, 15, 0.54),
-	NewMode(20, 20, 0.71),
-	NewMode(20, 20, 0.56),
+	NewMode(5, 5, 0.70),
+	NewMode(6, 6, 0.70),
+	NewMode(7, 7, 0.70),
+	NewMode(8, 8, 0.70),
+	NewMode(10, 10, 0.70),
+	NewMode(11, 11, 0.70),
+	NewMode(12, 12, 0.70),
+	NewMode(14, 14, 0.70),
+	NewMode(15, 15, 0.70),
+	NewMode(17, 17, 0.70),
+	NewMode(19, 19, 0.70),
+	NewMode(20, 20, 0.70),
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{
