@@ -84,6 +84,8 @@ func steerTakuzuPlusElo(
 		return report
 	}
 	size := len(puzzle)
+	solver := pairSolverFor(size, rels)
+	defer pairSolvers[size].Put(solver)
 	cells := make([]cellPos, 0, size*size)
 	for range takuzuPlusSteerSteps {
 		gap := eloGap(report)
@@ -106,11 +108,13 @@ func steerTakuzuPlusElo(
 
 		moved := false
 		for _, p := range cells {
-			if !addClue && removalBreaksUniqueness(puzzle, size, rels, p) {
+			if !addClue && flipHasSolution(solver, puzzle, p) {
 				continue
 			}
 			setClue(complete, puzzle, provided, p, addClue)
-			next := scoreTakuzuPlusElo(report.TargetElo, puzzle, provided, rels, targetPrefilled)
+			// A clue added to a unique puzzle keeps it unique, and a removal
+			// that passed the check above leaves only the original solution.
+			next := gradeTakuzuPlusElo(solver, report.TargetElo, puzzle, provided, rels, targetPrefilled, 1)
 			if eloGap(next) < gap {
 				report, moved = next, true
 				break
@@ -155,7 +159,21 @@ func scoreTakuzuPlusElo(
 	size := len(puzzle)
 	solver := pairSolverFor(size, rels)
 	defer pairSolvers[size].Put(solver)
-	solutions := solver.Count(puzzle, 2)
+	return gradeTakuzuPlusElo(solver, target, puzzle, provided, rels, targetPrefilled, solver.Count(puzzle, 2))
+}
+
+// gradeTakuzuPlusElo scores a puzzle whose solution count, up to 2, is
+// known. solver must already hold rels.
+func gradeTakuzuPlusElo(
+	solver *takuzu.PairSolver,
+	target difficulty.Elo,
+	puzzle grid,
+	provided [][]bool,
+	rels relations,
+	targetPrefilled float64,
+	solutions int,
+) difficulty.Report {
+	size := len(puzzle)
 	relationMetrics := analyzeRelations(rels, provided, size)
 	metrics := takuzuPlusDifficultyMetrics(puzzle, provided, rels, targetPrefilled, solutions, relationMetrics)
 	solver.AddLogicMetrics(puzzle, metrics)

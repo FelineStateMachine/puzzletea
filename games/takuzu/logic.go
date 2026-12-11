@@ -1,6 +1,9 @@
 package takuzu
 
-import "math/bits"
+import (
+	"math/bits"
+	"slices"
+)
 
 type technique int
 
@@ -137,30 +140,22 @@ func (s *lineSolver) forcedAvoiding(st *solverState, row bool, one, zero, same, 
 	if row {
 		done, doneZero = &st.rowOne, &st.rowZero
 	}
-	and, or := s.full, uint16(0)
-	count := 0
-next:
-	for _, p := range s.patterns {
-		if p&one != one || p&zero != 0 {
-			continue
-		}
-		if changes := p ^ p>>1; changes&same != 0 || ^changes&diff != 0 {
-			continue
-		}
-		for j := range s.size {
-			if done[j]|doneZero[j] == s.full && done[j] == p {
-				continue next
-			}
-		}
-		and &= p
-		or |= p
-		count++
-	}
-	if count == 0 {
+	var match [maxLineWords]uint64
+	if s.lines.match(&match, one, zero, same, diff) == 0 {
 		return 0, 0
 	}
-	known := one | zero
-	return and &^ known, s.full &^ or &^ known
+	m := match[:s.lines.words]
+	for j := range s.size {
+		if done[j]|doneZero[j] == s.full {
+			if k, ok := slices.BinarySearch(s.lines.patterns, done[j]); ok {
+				m[k/64] &^= 1 << (k % 64)
+			}
+		}
+	}
+	if !slices.ContainsFunc(m, func(w uint64) bool { return w != 0 }) {
+		return 0, 0
+	}
+	return s.lines.forced(m, s.full&^(one|zero))
 }
 
 func (s *lineSolver) fill(st *solverState, row bool, i int, forcedOne, forcedZero uint16) {
@@ -172,6 +167,8 @@ func (s *lineSolver) fill(st *solverState, row bool, i int, forcedOne, forcedZer
 		}
 		st.rowOne[y] |= 1 << x
 		st.colOne[x] |= 1 << y
+		st.dirtyRows |= 1 << y
+		st.dirtyCols |= 1 << x
 	}
 	for m := forcedZero; m != 0; m &= m - 1 {
 		j := bits.TrailingZeros16(m)
@@ -181,6 +178,8 @@ func (s *lineSolver) fill(st *solverState, row bool, i int, forcedOne, forcedZer
 		}
 		st.rowZero[y] |= 1 << x
 		st.colZero[x] |= 1 << y
+		st.dirtyRows |= 1 << y
+		st.dirtyCols |= 1 << x
 	}
 }
 

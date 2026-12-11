@@ -9,7 +9,7 @@ func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 		panic("takuzu: grid size must be even and at most 16")
 	}
 	solver := newLineSolver(size)
-	var st solverState
+	st := solverState{dirtyRows: solver.full, dirtyCols: solver.full}
 	if !solver.randomSolution(&st, rng) {
 		panic("takuzu: no complete grid")
 	}
