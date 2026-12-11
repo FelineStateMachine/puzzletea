@@ -3,15 +3,16 @@ package takuzu
 import (
 	"math/bits"
 	"math/rand/v2"
+	"sync"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 )
 
 type lineSolver struct {
-	size     int
-	full     uint16
-	patterns []uint16
-	cache    map[uint64]lineInfo
+	size  int
+	full  uint16
+	lines *lineTable
+	cache map[uint64]lineInfo
 
 	rowSame, rowDiff [maxSolverSize]uint16
 	colSame, colDiff [maxSolverSize]uint16
@@ -26,17 +27,63 @@ type lineInfo struct {
 type solverState struct {
 	rowOne, rowZero [maxSolverSize]uint16
 	colOne, colZero [maxSolverSize]uint16
+
+	// dirtyRows and dirtyCols mark lines that gained a cell since propagate
+	// last saw them. A line propagate has already applied stays fixed until
+	// a crossing line fills one of its cells, so propagate checks only these.
+	dirtyRows, dirtyCols uint16
 }
 
 const maxSolverSize = 16
 
 func newLineSolver(size int) *lineSolver {
 	return &lineSolver{
-		size:     size,
-		full:     uint16(1<<size - 1),
-		patterns: validLinePatterns(size),
-		cache:    make(map[uint64]lineInfo),
+		size:  size,
+		full:  uint16(1<<size - 1),
+		lines: lineTables[size/2](),
+		cache: make(map[uint64]lineInfo),
 	}
+}
+
+// lineTable lists the valid line patterns of one size, with bitsets over
+// pattern indexes so a line's candidates are found with word-wide ANDs
+// instead of a scan of every pattern.
+type lineTable struct {
+	patterns []uint16
+	words    int
+	// oneAt[i] holds the patterns with a one in cell i, and changeAt[i]
+	// those whose cells i and i+1 differ. Each is words long.
+	oneAt, changeAt [maxSolverSize][]uint64
+}
+
+const maxLineWords = 21 // 1296 valid lines of 16 cells
+
+var lineTables = func() (out [maxSolverSize/2 + 1]func() *lineTable) {
+	for half := range out {
+		out[half] = sync.OnceValue(func() *lineTable { return newLineTable(2 * half) })
+	}
+	return out
+}()
+
+func newLineTable(size int) *lineTable {
+	t := &lineTable{patterns: validLinePatterns(size)}
+	t.words = (len(t.patterns) + 63) / 64
+	for i := range size {
+		t.oneAt[i] = make([]uint64, t.words)
+		t.changeAt[i] = make([]uint64, t.words)
+	}
+	for k, p := range t.patterns {
+		changes := p ^ p>>1
+		for i := range size {
+			if p&(1<<i) != 0 {
+				t.oneAt[i][k/64] |= 1 << (k % 64)
+			}
+			if changes&(1<<i) != 0 {
+				t.changeAt[i][k/64] |= 1 << (k % 64)
+			}
+		}
+	}
+	return t
 }
 
 func validLinePatterns(size int) []uint16 {
@@ -60,8 +107,74 @@ func validLinePatterns(size int) []uint16 {
 	return out
 }
 
+// match sets out to the patterns that fit one, zero, same and diff and
+// returns how many there are.
+func (t *lineTable) match(out *[maxLineWords]uint64, one, zero, same, diff uint16) int {
+	m := out[:t.words]
+	for w := range m {
+		m[w] = ^uint64(0)
+	}
+	if r := len(t.patterns) % 64; r != 0 {
+		m[t.words-1] = 1<<r - 1
+	}
+	for b := one; b != 0; b &= b - 1 {
+		andWords(m, t.oneAt[bits.TrailingZeros16(b)])
+	}
+	for b := zero; b != 0; b &= b - 1 {
+		andNotWords(m, t.oneAt[bits.TrailingZeros16(b)])
+	}
+	for b := same; b != 0; b &= b - 1 {
+		andNotWords(m, t.changeAt[bits.TrailingZeros16(b)])
+	}
+	for b := diff; b != 0; b &= b - 1 {
+		andWords(m, t.changeAt[bits.TrailingZeros16(b)])
+	}
+	count := 0
+	for _, w := range m {
+		count += bits.OnesCount64(w)
+	}
+	return count
+}
+
+// forced returns the cells of unknown that every pattern in the non-empty
+// set m fills with a one, and those it fills with a zero.
+func (t *lineTable) forced(m []uint64, unknown uint16) (one, zero uint16) {
+	for b := unknown; b != 0; b &= b - 1 {
+		i := bits.TrailingZeros16(b)
+		if !intersects(m, t.oneAt[i], false) {
+			zero |= 1 << i
+		} else if !intersects(m, t.oneAt[i], true) {
+			one |= 1 << i
+		}
+	}
+	return one, zero
+}
+
+// intersects reports whether m shares a pattern with b, or with the
+// complement of b when not is set.
+func intersects(m, b []uint64, not bool) bool {
+	for w := range m {
+		if not && m[w]&^b[w] != 0 || !not && m[w]&b[w] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func andWords(m, b []uint64) {
+	for w := range m {
+		m[w] &= b[w]
+	}
+}
+
+func andNotWords(m, b []uint64) {
+	for w := range m {
+		m[w] &^= b[w]
+	}
+}
+
 func (s *lineSolver) stateFromGrid(g grid) (solverState, bool) {
-	var st solverState
+	st := solverState{dirtyRows: s.full, dirtyCols: s.full}
 	for y := range s.size {
 		for x := range s.size {
 			switch g[y][x] {
@@ -86,26 +199,10 @@ func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
 		return info
 	}
 
-	and, or := s.full, uint16(0)
-	count := 0
-	for _, p := range s.patterns {
-		if p&one != one || p&zero != 0 {
-			continue
-		}
-		changes := p ^ p>>1
-		if changes&same != 0 || ^changes&diff != 0 {
-			continue
-		}
-		and &= p
-		or |= p
-		count++
-	}
-
-	known := one | zero
-	info := lineInfo{count: count}
-	if count > 0 {
-		info.forcedOne = and &^ known
-		info.forcedZero = s.full &^ or &^ known
+	var match [maxLineWords]uint64
+	info := lineInfo{count: s.lines.match(&match, one, zero, same, diff)}
+	if info.count > 0 {
+		info.forcedOne, info.forcedZero = s.lines.forced(match[:s.lines.words], s.full&^(one|zero))
 	}
 	s.cache[key] = info
 	return info
@@ -120,17 +217,15 @@ func (s *lineSolver) colInfo(st *solverState, x int) lineInfo {
 }
 
 func (s *lineSolver) propagate(st *solverState) bool {
-	for changed := true; changed; {
-		changed = false
-		for y := range s.size {
+	for st.dirtyRows|st.dirtyCols != 0 {
+		rows := st.dirtyRows
+		st.dirtyRows = 0
+		for ; rows != 0; rows &= rows - 1 {
+			y := bits.TrailingZeros16(rows)
 			info := s.rowInfo(st, y)
 			if info.count == 0 {
 				return false
 			}
-			if info.forcedOne|info.forcedZero == 0 {
-				continue
-			}
-			changed = true
 			st.rowOne[y] |= info.forcedOne
 			st.rowZero[y] |= info.forcedZero
 			for m := info.forcedOne; m != 0; m &= m - 1 {
@@ -139,16 +234,16 @@ func (s *lineSolver) propagate(st *solverState) bool {
 			for m := info.forcedZero; m != 0; m &= m - 1 {
 				st.colZero[bits.TrailingZeros16(m)] |= 1 << y
 			}
+			st.dirtyCols |= info.forcedOne | info.forcedZero
 		}
-		for x := range s.size {
+		cols := st.dirtyCols
+		st.dirtyCols = 0
+		for ; cols != 0; cols &= cols - 1 {
+			x := bits.TrailingZeros16(cols)
 			info := s.colInfo(st, x)
 			if info.count == 0 {
 				return false
 			}
-			if info.forcedOne|info.forcedZero == 0 {
-				continue
-			}
-			changed = true
 			st.colOne[x] |= info.forcedOne
 			st.colZero[x] |= info.forcedZero
 			for m := info.forcedOne; m != 0; m &= m - 1 {
@@ -157,6 +252,7 @@ func (s *lineSolver) propagate(st *solverState) bool {
 			for m := info.forcedZero; m != 0; m &= m - 1 {
 				st.rowZero[bits.TrailingZeros16(m)] |= 1 << x
 			}
+			st.dirtyRows |= info.forcedOne | info.forcedZero
 		}
 	}
 
@@ -218,13 +314,7 @@ func (s *lineSolver) count(st solverState, limit int) int {
 	total := 0
 	for _, one := range [2]bool{false, true} {
 		next := st
-		if one {
-			next.rowOne[y] |= 1 << x
-			next.colOne[x] |= 1 << y
-		} else {
-			next.rowZero[y] |= 1 << x
-			next.colZero[x] |= 1 << y
-		}
+		s.fill(&next, true, y, boolMask(one, 1<<x), boolMask(!one, 1<<x))
 		total += s.count(next, limit-total)
 		if total >= limit {
 			return total

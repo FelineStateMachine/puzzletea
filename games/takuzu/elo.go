@@ -101,7 +101,9 @@ func steerTakuzuElo(complete, puzzle grid, provided [][]bool, report difficulty.
 				continue
 			}
 			setClue(complete, puzzle, provided, p, addClue)
-			next := scoreTakuzuElo(report.TargetElo, puzzle, provided, targetPrefilled)
+			// A clue added to a unique puzzle keeps it unique, and a removal
+			// that passed the check above leaves only the original solution.
+			next := gradeTakuzuElo(solver, report.TargetElo, puzzle, provided, targetPrefilled, 1)
 			if eloGap(next) < gap {
 				report, moved = next, true
 				break
@@ -138,7 +140,11 @@ const takuzuBandDensitySpan = 0.10
 
 func scoreTakuzuElo(target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64) difficulty.Report {
 	solver := newLineSolver(len(puzzle))
-	solutions := solver.countGrid(grid(puzzle), 2)
+	return gradeTakuzuElo(solver, target, puzzle, provided, targetPrefilled, solver.countGrid(grid(puzzle), 2))
+}
+
+// gradeTakuzuElo scores a puzzle whose solution count, up to 2, is known.
+func gradeTakuzuElo(solver *lineSolver, target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64, solutions int) difficulty.Report {
 	metrics := takuzuDifficultyMetrics(puzzle, provided, targetPrefilled, solutions)
 	addLogicMetrics(metrics, solver.gradeLogic(grid(puzzle)))
 	confidence := difficulty.ConfidenceHigh

@@ -166,15 +166,20 @@ func tryDirectRemoval(puzzle grid, provided [][]bool, rels relations, size int, 
 }
 
 func removalBreaksUniqueness(puzzle grid, size int, rels relations, cell cellPos) bool {
-	saved := puzzle[cell.y][cell.x]
-	flipped := zeroCell
-	if saved == zeroCell {
-		flipped = oneCell
-	}
-	puzzle[cell.y][cell.x] = flipped
 	solver := pairSolverFor(size, rels)
+	defer pairSolvers[size].Put(solver)
+	return flipHasSolution(solver, puzzle, cell)
+}
+
+// flipHasSolution reports whether puzzle still has a solution with the
+// clue at cell flipped, using a solver that already holds the relations.
+func flipHasSolution(solver *takuzu.PairSolver, puzzle grid, cell cellPos) bool {
+	saved := puzzle[cell.y][cell.x]
+	puzzle[cell.y][cell.x] = zeroCell
+	if saved == zeroCell {
+		puzzle[cell.y][cell.x] = oneCell
+	}
 	found := solver.Count(puzzle, 1) > 0
-	pairSolvers[size].Put(solver)
 	puzzle[cell.y][cell.x] = saved
 	return found
 }

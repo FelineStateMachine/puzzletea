@@ -66,6 +66,52 @@ func TestLineSolverMatchesReference(t *testing.T) {
 	}
 }
 
+func TestLineInfoMatchesPatternScan(t *testing.T) {
+	rng := rand.New(rand.NewPCG(11, 3))
+	for _, size := range []int{6, 10, 16} {
+		s := newLineSolver(size)
+		nonEmpty := 0
+		for range 2000 {
+			known := sparseMask(rng) & s.full
+			one := known & uint16(rng.Uint32())
+			zero := known &^ one
+			links := uint16(rng.Uint32()) & (s.full >> 1)
+			same := links & sparseMask(rng)
+			diff := links &^ same & sparseMask(rng)
+			want := lineInfo{}
+			and, or := s.full, uint16(0)
+			for _, p := range validLinePatterns(size) {
+				changes := p ^ p>>1
+				if p&one != one || p&zero != 0 || changes&same != 0 || ^changes&diff != 0 {
+					continue
+				}
+				and &= p
+				or |= p
+				want.count++
+			}
+			if want.count > 0 {
+				want.forcedOne = and &^ known
+				want.forcedZero = s.full &^ or &^ known
+			}
+			if want.count > 0 {
+				nonEmpty++
+			}
+			if got := s.info(one, zero, same, diff); got != want {
+				t.Fatalf("size %d one %b zero %b same %b diff %b: got %+v, want %+v", size, one, zero, same, diff, got, want)
+			}
+		}
+		if nonEmpty < 200 {
+			t.Fatalf("size %d: only %d of 2000 lines had a pattern", size, nonEmpty)
+		}
+	}
+}
+
+// sparseMask returns a random mask with about a quarter of its bits set.
+func sparseMask(rng *rand.Rand) uint16 {
+	r := rng.Uint32()
+	return uint16(r & (r >> 16))
+}
+
 func TestLineSolverExactCountSmallGrid(t *testing.T) {
 	// Exhaustive count on an empty grid exercises branching and line distinctness.
 	empty := newGrid(createEmptyState(6))
