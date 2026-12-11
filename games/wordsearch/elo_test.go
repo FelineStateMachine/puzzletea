@@ -10,15 +10,13 @@ import (
 )
 
 func TestSpawnEloRejectsInvalidElo(t *testing.T) {
-	mode := NewMode(10, 10, 6, 3, 5, []Direction{Right, Down, DownRight})
-
 	tests := []difficulty.Elo{
 		difficulty.MinElo - 1,
 		difficulty.SoftCapElo + 1,
 	}
 	for _, elo := range tests {
 		t.Run(fmt.Sprint(elo), func(t *testing.T) {
-			gamer, report, err := mode.generateElo(context.Background(), "seed", elo)
+			gamer, report, err := spawnElo(context.Background(), "seed", elo)
 			if err == nil {
 				t.Fatalf("SpawnElo(%d) error = nil, want invalid Elo error", elo)
 			}
@@ -33,15 +31,14 @@ func TestSpawnEloRejectsInvalidElo(t *testing.T) {
 }
 
 func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
-	mode := NewMode(10, 10, 6, 3, 5, []Direction{Right, Down, DownRight})
 	const seed = "wordsearch-deterministic"
 	const elo = difficulty.Elo(1735)
 
-	gamerA, reportA, err := mode.generateElo(context.Background(), seed, elo)
+	gamerA, reportA, err := spawnElo(context.Background(), seed, elo)
 	if err != nil {
 		t.Fatalf("first SpawnElo returned error: %v", err)
 	}
-	gamerB, reportB, err := mode.generateElo(context.Background(), seed, elo)
+	gamerB, reportB, err := spawnElo(context.Background(), seed, elo)
 	if err != nil {
 		t.Fatalf("second SpawnElo returned error: %v", err)
 	}
@@ -61,10 +58,9 @@ func TestSpawnEloDeterministicForSameSeedAndElo(t *testing.T) {
 }
 
 func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
-	mode := NewMode(10, 10, 6, 3, 5, []Direction{Right, Down, DownRight})
 	const target = difficulty.Elo(2200)
 
-	gamer, report, err := mode.generateElo(context.Background(), "report-fields", target)
+	gamer, report, err := spawnElo(context.Background(), "report-fields", target)
 	if err != nil {
 		t.Fatalf("SpawnElo returned error: %v", err)
 	}
@@ -104,5 +100,36 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 		if got < min {
 			t.Fatalf("Metrics[%q] = %v, want >= %v", key, got, min)
 		}
+	}
+}
+
+func TestSpawnEloReachesBothEnds(t *testing.T) {
+	for _, target := range []difficulty.Elo{difficulty.MinElo, 1500, difficulty.SoftCapElo} {
+		total := 0
+		const seeds = 6
+		for i := range seeds {
+			_, report, err := spawnElo(context.Background(), fmt.Sprint("ends-", i), target)
+			if err != nil {
+				t.Fatalf("spawnElo(%d) returned error: %v", target, err)
+			}
+			total += max(int(report.ActualElo-target), int(target-report.ActualElo))
+		}
+		if mean := total / seeds; mean > 100 {
+			t.Fatalf("mean |ActualElo-%d| = %d, want <= 100", target, mean)
+		}
+	}
+}
+
+func TestSpecForEloSpansRatingAnchors(t *testing.T) {
+	easy := wordSearchSpecForElo(difficulty.MinElo)
+	if easy.width*easy.height != minEloCells || easy.wordCount != minEloWords ||
+		easy.minWordLen != 3 || easy.maxWordLen != 3 || !reflect.DeepEqual(easy.allowedDirs, []Direction{Right}) {
+		t.Fatalf("easiest spec = %+v, want 10x10, 4 words of length 3, Right only", easy)
+	}
+
+	hard := wordSearchSpecForElo(difficulty.SoftCapElo)
+	if hard.width*hard.height != maxEloCells || hard.wordCount != maxEloWords ||
+		!reflect.DeepEqual(hard.allowedDirs, selectionDirections) {
+		t.Fatalf("hardest spec = %+v, want 20x20, %d words, all directions", hard, maxEloWords)
 	}
 }
