@@ -1,6 +1,7 @@
 package fillomino
 
 import (
+	"math"
 	"math/rand/v2"
 	"testing"
 )
@@ -94,7 +95,7 @@ func TestRemovalKeepsUniqueMatchesCount(t *testing.T) {
 		for y := range givens {
 			for x := range givens[y] {
 				value := givens[y][x]
-				got := removalKeepsUnique(givens, maxRegion, point{x: x, y: y}, value, 0)
+				got := removalKeepsUnique(givens, maxRegion, point{x: x, y: y}, value, math.MaxInt)
 				givens[y][x] = 0
 				want := countSolutions(givens, maxRegion, 2) == 1
 				if got != want {

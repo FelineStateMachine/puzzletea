@@ -63,7 +63,7 @@ func TestSpawnEloReportPopulated(t *testing.T) {
 	if report.Confidence == "" {
 		t.Fatal("Confidence is empty")
 	}
-	for _, key := range []string{"width", "height", "cells", "given_count", "unknown_count", "given_ratio", "target_ratio", "max_region", "solution_count"} {
+	for _, key := range []string{"width", "height", "cells", "given_count", "unknown_count", "given_ratio", "logic_effort", "max_region", "solution_count"} {
 		if _, ok := report.Metrics[key]; !ok {
 			t.Fatalf("metric %q missing from %+v", key, report.Metrics)
 		}
