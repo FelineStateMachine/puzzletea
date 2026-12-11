@@ -24,25 +24,30 @@ func generateShikakuElo(_ context.Context, seed string, elo difficulty.Elo, mode
 	haveBest := false
 	var lastErr error
 	candidate := 0
-	for _, base := range modes {
-		count := shikakuCandidateCount(base, elo)
-		for i := range count {
-			mode := base
-			mode.MaxRectSize = shikakuCandidateRectSize(base.MaxRectSize, i, count)
-			rng := difficulty.EloRNG("shikaku", difficulty.CandidateSeed(seed, candidate), elo)
-			candidate++
-			puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
-			if err != nil {
-				lastErr = err
-				continue
-			}
-			report := scoreShikakuElo(elo, mode, puzzle)
-			if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-				bestMode, bestPuzzle, bestReport = mode, puzzle, report
-				haveBest = true
-			}
-			if shikakuCloseEnough(bestReport, elo) {
-				return New(bestMode, bestPuzzle), bestReport, nil
+	for round := range shikakuMaxRounds {
+		if round > 0 && haveBest && shikakuWithin(bestReport, elo, shikakuRetryTolerance) {
+			break
+		}
+		for _, base := range modes {
+			count := shikakuCandidateCount(base, elo)
+			for i := range count {
+				mode := base
+				mode.MaxRectSize = shikakuCandidateRectSize(base.MaxRectSize, i, count)
+				rng := difficulty.EloRNG("shikaku", difficulty.CandidateSeed(seed, candidate), elo)
+				candidate++
+				puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
+				if err != nil {
+					lastErr = err
+					continue
+				}
+				report := scoreShikakuElo(elo, mode, puzzle)
+				if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+					bestMode, bestPuzzle, bestReport = mode, puzzle, report
+					haveBest = true
+				}
+				if shikakuWithin(bestReport, elo, shikakuEloTolerance) {
+					return New(bestMode, bestPuzzle), bestReport, nil
+				}
 			}
 		}
 	}
@@ -55,9 +60,9 @@ func generateShikakuElo(_ context.Context, seed string, elo difficulty.Elo, mode
 	return New(bestMode, bestPuzzle), bestReport, nil
 }
 
-func shikakuCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
+func shikakuWithin(report difficulty.Report, elo, tolerance difficulty.Elo) bool {
 	delta := report.ActualElo - elo
-	return report.Confidence == difficulty.ConfidenceHigh && delta >= -shikakuEloTolerance && delta <= shikakuEloTolerance
+	return report.Confidence == difficulty.ConfidenceHigh && delta >= -tolerance && delta <= tolerance
 }
 
 func shikakuCandidateRectSize(maxRectSize, candidate, count int) int {
@@ -150,11 +155,13 @@ func shikakuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 }
 
 const (
-	shikakuSizeWeight   = 0.4
-	shikakuMinEffort    = 0.5
-	shikakuMaxEffort    = 22.0
-	shikakuMinRectSize  = 4
-	shikakuEloTolerance = 20
+	shikakuSizeWeight     = 0.4
+	shikakuMinEffort      = 0.5
+	shikakuMaxEffort      = 22.0
+	shikakuMinRectSize    = 4
+	shikakuEloTolerance   = 20
+	shikakuRetryTolerance = 40
+	shikakuMaxRounds      = 4
 )
 
 func shikakuCandidateCount(mode ShikakuMode, elo difficulty.Elo) int {
