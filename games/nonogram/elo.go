@@ -23,7 +23,10 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 	var bestReport difficulty.Report
 	haveBest := false
 	density, step := mode.Density, nonogramDensityStep
-	for candidate := range difficulty.CandidateCount(elo) {
+	for candidate := range nonogramMaxCandidates {
+		if haveBest && bestReport.Confidence == difficulty.ConfidenceHigh && absElo(bestReport.ActualElo-elo) <= nonogramTolerance {
+			break
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, difficulty.Report{}, err
 		}
@@ -71,6 +74,13 @@ func nonogramModeForElo(base NonogramMode, elo difficulty.Elo) NonogramMode {
 	return mode
 }
 
+func absElo(e difficulty.Elo) difficulty.Elo {
+	if e < 0 {
+		return -e
+	}
+	return e
+}
+
 func steerDensity(density, step float64, actual, target difficulty.Elo) float64 {
 	switch {
 	case actual < target:
@@ -82,12 +92,14 @@ func steerDensity(density, step float64, actual, target difficulty.Elo) float64 
 }
 
 const (
-	nonogramEasyDensity = 0.70
-	nonogramDensitySpan = 0.25
-	nonogramDensityStep = 0.08
-	nonogramStepDecay   = 0.7
-	nonogramMinDensity  = 0.30
-	nonogramMaxDensity  = 0.85
+	nonogramEasyDensity   = 0.70
+	nonogramDensitySpan   = 0.25
+	nonogramDensityStep   = 0.08
+	nonogramStepDecay     = 0.7
+	nonogramMinDensity    = 0.30
+	nonogramMaxDensity    = 0.85
+	nonogramMaxCandidates = 16
+	nonogramTolerance     = 15
 )
 
 func nonogramEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
