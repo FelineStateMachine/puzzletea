@@ -60,7 +60,9 @@ type logicSolver struct {
 
 	places []int
 	elims  []uint16
+	safe   []uint16
 	marked []int
+	watch  int
 	stale  bool
 }
 
@@ -108,6 +110,8 @@ func newLogicBoard(w, h int) *logicSolver {
 		cut:    make([]int, n),
 		places: make([]int, n),
 		elims:  make([]uint16, n),
+		safe:   make([]uint16, n),
+		watch:  -1,
 	}
 	links := make([]int, 0, 4*n)
 	for i := range n {
@@ -204,7 +208,7 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 				st.val[i] = v
 				st.cand[i] = 1 << v
 				changed++
-				s.stale = true
+				s.join(st, i, v)
 			}
 			continue
 		}
@@ -220,6 +224,34 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 		}
 	}
 	return changed, true
+}
+
+// join adds a newly placed cell to the component table, merging it with
+// any same-valued neighbors, so a placement does not force a full rebuild.
+func (s *logicSolver) join(st logicState, i, v int) {
+	if s.stale {
+		return
+	}
+	start := len(s.order)
+	for _, j := range s.adj[i] {
+		if st.val[j] != v || s.comp[j] < 0 || s.compVal[s.comp[j]] == 0 {
+			continue
+		}
+		c := s.comp[j]
+		s.order = append(s.order, s.compCells(c)...)
+		s.compVal[c] = 0
+	}
+	s.order = append(s.order, i)
+	if len(s.order)-start > v {
+		s.stale = true
+		return
+	}
+	id := len(s.compVal)
+	for _, j := range s.order[start:] {
+		s.comp[j] = id
+	}
+	s.compVal = append(s.compVal, v)
+	s.compStart = append(s.compStart, len(s.order))
 }
 
 func (s *logicSolver) place(i, v int) {
@@ -325,10 +357,11 @@ func (s *logicSolver) surroundComplete(st logicState) {
 		if s.compSize(c) != v {
 			continue
 		}
+		bit := uint16(1) << v
 		for _, i := range s.compCells(c) {
 			for _, j := range s.adj[i] {
-				if st.val[j] == 0 {
-					s.elim(j, 1<<v)
+				if st.val[j] == 0 && st.cand[j]&bit != 0 {
+					s.elim(j, bit)
 				}
 			}
 		}
@@ -345,7 +378,7 @@ func (s *logicSolver) placeSingles(st logicState) {
 
 func (s *logicSolver) extendSingleExit(st logicState) {
 	for c, v := range s.compVal {
-		if s.compSize(c) == v {
+		if v == 0 || s.compSize(c) == v {
 			continue
 		}
 		exit, exits := -1, 0
@@ -368,16 +401,18 @@ func (s *logicSolver) extendSingleExit(st logicState) {
 
 func (s *logicSolver) mergedSize(st logicState, i, v int) int {
 	size := 1
-	s.epoch++
+	var seen [4]int
+	n := 0
 	for _, j := range s.adj[i] {
 		if st.val[j] != v {
 			continue
 		}
 		c := s.comp[j]
-		if s.mark[s.compStart[c]] == s.epoch {
+		if slices.Contains(seen[:n], c) {
 			continue
 		}
-		s.mark[s.compStart[c]] = s.epoch
+		seen[n] = c
+		n++
 		size += s.compSize(c)
 	}
 	return size
@@ -431,7 +466,7 @@ func (s *logicSolver) blockUnfittable(st logicState) {
 
 func (s *logicSolver) fillBottlenecks(st logicState) {
 	for c, v := range s.compVal {
-		if s.compSize(c) == v {
+		if v == 0 || s.compSize(c) == v {
 			continue
 		}
 		s.epoch++
@@ -486,27 +521,61 @@ func (s *logicSolver) probe(st, trial logicState) bool {
 }
 
 func (s *logicSolver) probeWith(st, trial logicState, limit technique) bool {
+	clear(s.safe)
+	s.stale = true
+	if !s.components(st) {
+		return false
+	}
+	base := s.saveComponents()
 	for want := 2; want <= s.maxV; want++ {
 		for k := range s.n {
 			i := (s.probeAt + k) % s.n
 			if st.val[i] != 0 || bits.OnesCount16(st.cand[i]) != want {
 				continue
 			}
-			for m := st.cand[i]; m != 0; m &= m - 1 {
+			for m := st.cand[i] &^ s.safe[i]; m != 0; m &= m - 1 {
 				v := bits.TrailingZeros16(m)
 				copy(trial.val, st.val)
 				copy(trial.cand, st.cand)
 				trial.val[i] = v
 				trial.cand[i] = 1 << v
-				if !s.propagateWith(trial, limit) {
+				s.restoreComponents(base)
+				s.join(trial, i, v)
+				if !s.settle(trial, limit) {
 					st.cand[i] &^= 1 << v
 					s.probeAt = i
 					return true
+				}
+				for j, w := range trial.val {
+					if st.val[j] == 0 {
+						s.safe[j] |= 1 << w
+					}
 				}
 			}
 		}
 	}
 	return false
+}
+
+type componentTable struct {
+	comp, compVal, compStart, order []int
+}
+
+func (s *logicSolver) saveComponents() componentTable {
+	return componentTable{
+		comp:      slices.Clone(s.comp),
+		compVal:   slices.Clone(s.compVal),
+		compStart: slices.Clone(s.compStart),
+		order:     slices.Clone(s.order),
+	}
+}
+
+func (s *logicSolver) restoreComponents(t componentTable) {
+	copy(s.comp, t.comp)
+	s.compVal = append(s.compVal[:0], t.compVal...)
+	s.compStart = append(s.compStart[:0], t.compStart...)
+	s.order = append(s.order[:0], t.order...)
+	s.stale = false
 }
 
 func (s *logicSolver) propagate(st logicState) bool {
@@ -515,6 +584,12 @@ func (s *logicSolver) propagate(st logicState) bool {
 
 func (s *logicSolver) propagateWith(st logicState, limit technique) bool {
 	s.stale = true
+	return s.settle(st, limit)
+}
+
+// settle sweeps until nothing changes, starting from the current
+// component table.
+func (s *logicSolver) settle(st logicState, limit technique) bool {
 	for {
 		changed, ok := s.sweep(st, limit)
 		if !ok {
@@ -539,6 +614,9 @@ func (s *logicSolver) sweep(st logicState, limit technique) (int, bool) {
 		if !ok {
 			return 0, false
 		}
+		if s.watch >= 0 && changed > 0 && bits.OnesCount16(st.cand[s.watch]) == 1 {
+			return 0, true
+		}
 		total += changed
 	}
 	return total, true
@@ -549,10 +627,16 @@ func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, 
 	givens[cell.y][cell.x] = 0
 	st := s.load(givens, maxValue)
 	givens[cell.y][cell.x] = old
-	if !s.propagate(st) {
+	// The givens without cell still have their solution, and every
+	// technique is sound, so once the cell is fixed it holds its value
+	// and the rest of the propagation cannot change the answer.
+	i := cell.y*s.w + cell.x
+	s.watch = i
+	ok := s.propagate(st)
+	s.watch = -1
+	if !ok {
 		return false
 	}
-	i := cell.y*s.w + cell.x
 	for m := st.cand[i] &^ (1 << value); m != 0; m &= m - 1 {
 		v := bits.TrailingZeros16(m)
 		child := logicState{val: slices.Clone(st.val), cand: slices.Clone(st.cand)}
