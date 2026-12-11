@@ -141,7 +141,7 @@ func TestGeneratedPuzzlesHaveUniqueSolution(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n, _ := countShikakuSolutionsWithEloStats(p, 2); n != 1 {
+			if n := countShikakuSolutions(p, 2); n != 1 {
 				t.Fatalf("%s seed %d: %d solutions, want 1", fmt.Sprintf("%dx%d", mode.Width, mode.Height), seed, n)
 			}
 		}

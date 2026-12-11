@@ -13,33 +13,41 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-type shikakuEloSolveStats struct {
-	Nodes    int
-	Branches int
-	MaxDepth int
+func (s ShikakuMode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	return generateShikakuElo(ctx, seed, elo, []ShikakuMode{s})
 }
 
-func (s ShikakuMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func generateShikakuElo(_ context.Context, seed string, elo difficulty.Elo, modes []ShikakuMode) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	mode := shikakuModeForElo(s, elo)
+	var bestMode ShikakuMode
 	var bestPuzzle Puzzle
 	var bestReport difficulty.Report
 	haveBest := false
 	var lastErr error
-	for candidate := range difficulty.CandidateCount(elo) {
-		puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, shikakuEloRNG(shikakuCandidateSeed(seed, candidate), elo))
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		report := scoreShikakuElo(elo, mode, puzzle)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestPuzzle = puzzle
-			bestReport = report
-			haveBest = true
+	candidate := 0
+	for _, base := range modes {
+		count := shikakuCandidateCount(base, elo)
+		for i := range count {
+			mode := base
+			mode.MaxRectSize = shikakuCandidateRectSize(base.MaxRectSize, i, count)
+			rng := shikakuEloRNG(shikakuCandidateSeed(seed, candidate), elo)
+			candidate++
+			puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			report := scoreShikakuElo(elo, mode, puzzle)
+			if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+				bestMode, bestPuzzle, bestReport = mode, puzzle, report
+				haveBest = true
+			}
+			if shikakuCloseEnough(bestReport, elo) {
+				return New(bestMode, bestPuzzle), bestReport, nil
+			}
 		}
 	}
 	if !haveBest {
@@ -48,15 +56,19 @@ func (s ShikakuMode) generateElo(_ context.Context, seed string, elo difficulty.
 		}
 		return nil, difficulty.Report{}, lastErr
 	}
-	return New(mode, bestPuzzle), bestReport, nil
+	return New(bestMode, bestPuzzle), bestReport, nil
 }
 
-func shikakuModeForElo(base ShikakuMode, elo difficulty.Elo) ShikakuMode {
-	score := difficulty.Score01(elo)
-	maxRectSize := 5 + int(math.Round(score*15))
-	mode := base
-	mode.MaxRectSize = min(maxRectSize, max(1, mode.Width*mode.Height))
-	return mode
+func shikakuCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
+	delta := report.ActualElo - elo
+	return report.Confidence == difficulty.ConfidenceHigh && delta >= -shikakuEloTolerance && delta <= shikakuEloTolerance
+}
+
+func shikakuCandidateRectSize(maxRectSize, candidate, count int) int {
+	if maxRectSize <= shikakuMinRectSize || count <= 1 {
+		return maxRectSize
+	}
+	return maxRectSize - candidate*(maxRectSize-shikakuMinRectSize)/(count-1)
 }
 
 func shikakuEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -75,11 +87,16 @@ func shikakuCandidateSeed(seed string, candidate int) string {
 }
 
 func scoreShikakuElo(target difficulty.Elo, mode ShikakuMode, puzzle Puzzle) difficulty.Report {
-	solutions, stats := countShikakuSolutionsWithEloStats(puzzle, 2)
-	metrics := shikakuDifficultyMetrics(mode, puzzle, solutions, stats)
+	grade := gradeShikakuLogic(puzzle)
+	solutions := 1
+	if !grade.Solved {
+		solutions = countShikakuSolutions(puzzle, 2)
+	}
+	metrics := shikakuDifficultyMetrics(mode, puzzle, solutions)
+	addLogicMetrics(metrics, grade)
 	confidence := difficulty.ConfidenceHigh
 	if solutions != 1 {
-		confidence = difficulty.ConfidenceMedium
+		confidence = difficulty.ConfidenceLow
 	}
 	return difficulty.Report{
 		TargetElo:  target,
@@ -89,12 +106,7 @@ func scoreShikakuElo(target difficulty.Elo, mode ShikakuMode, puzzle Puzzle) dif
 	}
 }
 
-func shikakuDifficultyMetrics(
-	mode ShikakuMode,
-	puzzle Puzzle,
-	solutions int,
-	stats shikakuEloSolveStats,
-) difficulty.Metrics {
+func shikakuDifficultyMetrics(mode ShikakuMode, puzzle Puzzle, solutions int) difficulty.Metrics {
 	cells := puzzle.Width * puzzle.Height
 	clueCount := len(puzzle.Clues)
 	metrics := difficulty.Metrics{
@@ -104,173 +116,70 @@ func shikakuDifficultyMetrics(
 		"clue_count":     float64(clueCount),
 		"max_rect_size":  float64(mode.MaxRectSize),
 		"solution_count": float64(solutions),
-		"solver_nodes":   float64(stats.Nodes),
-		"branches":       float64(stats.Branches),
-		"max_depth":      float64(stats.MaxDepth),
 	}
 	if cells == 0 || clueCount == 0 {
 		return metrics
 	}
-
 	totalCandidates := 0
 	maxCandidates := 0
 	for _, clue := range puzzle.Clues {
-		if clue.Value == 1 {
-			metrics["singleton_clues"]++
-		}
-		if float64(clue.Value) > metrics["largest_clue"] {
-			metrics["largest_clue"] = float64(clue.Value)
-		}
-		candidateCount := len((&puzzle).CandidateRectanglesForClue(clue.ID))
-		totalCandidates += candidateCount
-		if candidateCount > maxCandidates {
-			maxCandidates = candidateCount
-		}
+		n := len((&puzzle).CandidateRectanglesForClue(clue.ID))
+		totalCandidates += n
+		maxCandidates = max(maxCandidates, n)
 	}
 	metrics["average_rect_area"] = float64(cells) / float64(clueCount)
 	metrics["clue_density"] = float64(clueCount) / float64(cells)
-	metrics["singleton_ratio"] = metrics["singleton_clues"] / float64(clueCount)
 	metrics["candidate_count"] = float64(totalCandidates)
 	metrics["average_candidates"] = float64(totalCandidates) / float64(clueCount)
 	metrics["max_candidates"] = float64(maxCandidates)
-
 	return metrics
 }
 
-func countShikakuSolutionsWithEloStats(puzzle Puzzle, limit int) (int, shikakuEloSolveStats) {
-	if limit <= 0 || puzzle.Width <= 0 || puzzle.Height <= 0 {
-		return 0, shikakuEloSolveStats{}
-	}
-
-	candidates := make(map[int][]Rectangle, len(puzzle.Clues))
-	for _, clue := range puzzle.Clues {
-		candidates[clue.ID] = (&puzzle).CandidateRectanglesForClue(clue.ID)
-		if len(candidates[clue.ID]) == 0 {
-			return 0, shikakuEloSolveStats{}
-		}
-	}
-
-	covered := make([][]bool, puzzle.Height)
-	for y := range puzzle.Height {
-		covered[y] = make([]bool, puzzle.Width)
-	}
-	placed := make(map[int]bool, len(puzzle.Clues))
-	stats := shikakuEloSolveStats{}
-	count := countShikakuSolutionsRec(puzzle, candidates, covered, placed, 0, limit, 0, &stats)
-	return count, stats
+var techniqueEffort = [techCount]float64{
+	techSingle:        0.1,
+	techOverlap:       1,
+	techHidden:        1.5,
+	techBlock:         4,
+	techContradiction: 10,
 }
 
-func countShikakuSolutionsRec(
-	puzzle Puzzle,
-	candidates map[int][]Rectangle,
-	covered [][]bool,
-	placed map[int]bool,
-	coveredCells int,
-	limit int,
-	depth int,
-	stats *shikakuEloSolveStats,
-) int {
-	stats.Nodes++
-	if depth > stats.MaxDepth {
-		stats.MaxDepth = depth
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
 	}
-	if len(placed) == len(puzzle.Clues) {
-		if coveredCells == puzzle.Width*puzzle.Height {
-			return 1
-		}
-		return 0
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
 	}
-
-	clueID, choices := shikakuNextEloChoices(puzzle, candidates, covered, placed)
-	if len(choices) == 0 {
-		return 0
-	}
-
-	total := 0
-	for _, rect := range choices {
-		stats.Branches++
-		placed[clueID] = true
-		markShikakuCovered(covered, rect, true)
-		total += countShikakuSolutionsRec(
-			puzzle,
-			candidates,
-			covered,
-			placed,
-			coveredCells+rect.Area(),
-			limit-total,
-			depth+1,
-			stats,
-		)
-		markShikakuCovered(covered, rect, false)
-		delete(placed, clueID)
-		if total >= limit {
-			return total
-		}
-	}
-	return total
-}
-
-func shikakuNextEloChoices(
-	puzzle Puzzle,
-	candidates map[int][]Rectangle,
-	covered [][]bool,
-	placed map[int]bool,
-) (int, []Rectangle) {
-	bestID := -1
-	var best []Rectangle
-	for _, clue := range puzzle.Clues {
-		if placed[clue.ID] {
-			continue
-		}
-		choices := make([]Rectangle, 0, len(candidates[clue.ID]))
-		for _, rect := range candidates[clue.ID] {
-			if shikakuRectAvailable(covered, rect) {
-				choices = append(choices, rect)
-			}
-		}
-		if bestID == -1 || len(choices) < len(best) {
-			bestID = clue.ID
-			best = choices
-			if len(best) == 0 {
-				break
-			}
-		}
-	}
-	return bestID, best
-}
-
-func shikakuRectAvailable(covered [][]bool, rect Rectangle) bool {
-	for y := rect.Y; y < rect.Y+rect.H; y++ {
-		for x := rect.X; x < rect.X+rect.W; x++ {
-			if covered[y][x] {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func markShikakuCovered(covered [][]bool, rect Rectangle, value bool) {
-	for y := rect.Y; y < rect.Y+rect.H; y++ {
-		for x := rect.X; x < rect.X+rect.W; x++ {
-			covered[y][x] = value
-		}
-	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
 }
 
 func shikakuActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	metricScore := 0.30*normalizeShikakuMetric(metrics["cells"], 25, 144) +
-		0.20*normalizeShikakuMetric(metrics["average_candidates"], 1.5, 8.0) +
-		0.20*normalizeShikakuMetric(math.Log10(metrics["solver_nodes"]+1), 1.0, 3.2) +
-		0.15*normalizeShikakuMetric(metrics["branches"], 8, 80) +
-		0.10*normalizeShikakuMetric(metrics["max_rect_size"], 5, 20) +
-		0.05*(1-normalizeShikakuMetric(metrics["clue_density"], 0.18, 0.55))
-	targetScore := normalizeShikakuMetric(metrics["max_rect_size"], 5, 20)
-	score := 0.55*targetScore + 0.45*metricScore
-	if metrics["solution_count"] != 1 {
-		score *= 0.85
+	effort := 1.0
+	if metrics["logic_solved"] == 1 {
+		effort = normalizeShikakuMetric(math.Log(metrics["logic_effort"]), math.Log(shikakuMinEffort), math.Log(shikakuMaxEffort))
 	}
+	size := normalizeShikakuMetric(math.Sqrt(metrics["cells"]), 5, 12)
+	score := shikakuSizeWeight*size + (1-shikakuSizeWeight)*effort
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
+}
+
+const (
+	shikakuSizeWeight   = 0.4
+	shikakuMinEffort    = 0.5
+	shikakuMaxEffort    = 22.0
+	shikakuMinRectSize  = 4
+	shikakuEloTolerance = 20
+)
+
+func shikakuCandidateCount(mode ShikakuMode, elo difficulty.Elo) int {
+	largest := eloBands[len(eloBands)-1]
+	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
+	return int(math.Round(float64(difficulty.CandidateCount(elo)) * max(1, scale)))
 }
 
 func normalizeShikakuMetric(value, low, high float64) float64 {
@@ -284,5 +193,19 @@ func normalizeShikakuMetric(value, low, high float64) float64 {
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
+	return generateShikakuElo(ctx, seed, elo, shikakuModesForElo(elo))
+}
+
+func shikakuModesForElo(elo difficulty.Elo) []ShikakuMode {
+	n := len(eloBands)
+	pos := difficulty.Score01(elo) * float64(n)
+	band := difficulty.Band(elo, n)
+	neighbor := band - 1
+	if pos-float64(band) >= 0.5 {
+		neighbor = band + 1
+	}
+	if neighbor < 0 || neighbor >= n {
+		return []ShikakuMode{eloBands[band]}
+	}
+	return []ShikakuMode{eloBands[band], eloBands[neighbor]}
 }

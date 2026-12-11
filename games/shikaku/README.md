@@ -42,16 +42,27 @@ clue and the clue's value equals the rectangle's area.
 
 | Elo | Grid | Max Rect |
 |---|---|---|
-| 0–600 | 5x5 | 5 |
-| 601–1200 | 7x7 | 8 |
-| 1201–1800 | 8x8 | 12 |
-| 1801–2400 | 10x10 | 15 |
-| 2401–3000 | 12x12 | 20 |
+| 0–500 | 5x5 | 8 |
+| 501–1000 | 6x6 | 8 |
+| 1001–1500 | 7x7 | 10 |
+| 1501–2000 | 8x8 | 12 |
+| 2001–2500 | 10x10 | 15 |
+| 2501–3000 | 12x12 | 20 |
 
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
+picks a row of the difficulty bands table and its nearest neighbor. Each
+request builds candidates with rectangle limits from 4 up to Max Rect and
+keeps the one whose rating is closest to the target.
+
+A puzzle's rating comes from its grid size and the effort a human solver
+needs. A technique solver always applies the easiest technique that makes
+progress: a clue with one rectangle left, cells every rectangle of a clue
+covers, a cell only one clue can reach, a rectangle that would leave
+another clue or cell with no option, and a rectangle that leads to a
+contradiction. Harder techniques cost more effort.
+
 The default is 1400.
 
 ## Quick Start
