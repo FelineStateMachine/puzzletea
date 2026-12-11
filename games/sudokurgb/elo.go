@@ -15,75 +15,92 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	}
 
 	providedCount := providedCountForElo(elo)
-	var bestProvided []cell
-	var bestReport difficulty.Report
-	haveBest := false
-	for candidate := range difficulty.CandidateCount(elo) {
+	var best scoredPuzzle
+	for candidate := range candidateCount {
 		count := min(max(providedCount+candidateProvidedOffset(candidate), minProvided), maxProvided)
-		provided := GenerateProvidedCellsSeeded(count, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, candidate), elo))
-		report := scoreSudokuRGBElo(elo, provided)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestProvided = provided
-			bestReport = report
-			haveBest = true
+		dug := digPuzzle(count, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, candidate), elo))
+		next := scoredPuzzle{dug, scoreDug(elo, dug.cells)}
+		if difficulty.BetterCandidate(next.report, best.report, elo, candidate > 0) {
+			best = next
 		}
 	}
-	if int(elo)-int(bestReport.ActualElo) > climbTolerance {
-		bestProvided, bestReport = climbTowardElo(elo, bestProvided, bestReport, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, -1), elo))
+	if eloGap(best.report, elo) > climbTolerance {
+		best = climbTowardElo(elo, best, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, -1), elo))
 	}
-	g, err := New(bestProvided)
+	g, err := New(best.cells)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	return g, bestReport, nil
+	return g, scoreSudokuRGBElo(elo, best.cells), nil
+}
+
+type scoredPuzzle struct {
+	dugPuzzle
+	report difficulty.Report
 }
 
 const (
-	climbSteps     = 400
+	// candidateCount fresh digs seed the climb; past four, the climb's own
+	// restarts find more per millisecond.
+	candidateCount = 4
+	climbSteps     = 500
+	climbStall     = 80
 	climbSlack     = 60
 	climbTolerance = 30
 )
 
-func climbTowardElo(target difficulty.Elo, provided []cell, report difficulty.Report, rng *rand.Rand) ([]cell, difficulty.Report) {
-	solution := newGrid(provided)
-	if !fillGridSeeded(&solution, rng) {
-		return provided, report
-	}
-	swaps := newSwapIndex(&solution)
-	best, bestReport := provided, report
-	current := provided
+// climbTowardElo walks from start, redigging to get harder or adding a clue
+// to get easier, and keeps any move that lands within climbSlack of the
+// current gap. After climbStall steps without a new best it restarts from a
+// fresh dig, since the top of the scale is reached by few solution grids.
+func climbTowardElo(target difficulty.Elo, start scoredPuzzle, rng *rand.Rand) scoredPuzzle {
+	best, current := start, start
+	stall := 0
 	for range climbSteps {
-		if int(target)-int(bestReport.ActualElo) <= climbTolerance {
+		if eloGap(best.report, target) <= climbTolerance {
 			break
 		}
-		next := redig(current, min(len(current), providedCountForElo(target)), &solution, swaps, rng)
-		nextReport := scoreSudokuRGBElo(target, next)
-		if eloGap(nextReport, target) > eloGap(report, target)+climbSlack {
+		if stall >= climbStall {
+			dug := digPuzzle(providedCountForElo(target), rng)
+			current = scoredPuzzle{dug, scoreDug(target, dug.cells)}
+			stall = 0
+		}
+		var cells []cell
+		if current.report.ActualElo > target {
+			cells = addClue(current.cells, current.alts.solution, rng)
+		} else {
+			cells = redig(current.cells, min(len(current.cells), providedCountForElo(target)), current.alts, rng)
+		}
+		report := scoreDug(target, cells)
+		stall++
+		if eloGap(report, target) > eloGap(current.report, target)+climbSlack {
 			continue
 		}
-		current, report = next, nextReport
-		if eloGap(report, target) < eloGap(bestReport, target) {
-			best, bestReport = current, report
+		current.cells, current.report = cells, report
+		if eloGap(report, target) < eloGap(best.report, target) {
+			best = current
+			stall = 0
 		}
 	}
-	return best, bestReport
+	return best
 }
 
 func eloGap(report difficulty.Report, target difficulty.Elo) int {
 	return abs(int(report.ActualElo) - int(target))
 }
 
-func redig(provided []cell, floor int, solution *grid, swaps swapIndex, rng *rand.Rand) []cell {
+func redig(provided []cell, floor int, alts *altIndex, rng *rand.Rand) []cell {
+	solution := alts.solution
 	g := newGrid(provided)
-	for range 1 + rng.IntN(3) {
+	for range 1 + rng.IntN(2) {
 		c := provided[rng.IntN(len(provided))]
 		g[c.y][c.x].v = 0
 	}
-	for unique := isUnique(&g, swaps); !unique; {
+	for unique := isUnique(&g, alts); !unique; {
 		x, y := rng.IntN(gridSize), rng.IntN(gridSize)
 		if g[y][x].v == 0 {
 			g[y][x].v = solution[y][x].v
-			unique = isUnique(&g, swaps)
+			unique = isUnique(&g, alts)
 		}
 	}
 	positions := make([]pos, 0, cellCount)
@@ -100,18 +117,23 @@ func redig(provided []cell, floor int, solution *grid, swaps swapIndex, rng *ran
 		}
 	}
 	rng.Shuffle(len(positions), func(i, j int) { positions[i], positions[j] = positions[j], positions[i] })
-	digClues(&g, swaps, positions, &empties, filled, floor, rng)
+	digClues(&g, alts, positions, &empties, filled, floor, rng)
 	return collectFilledCells(&g)
 }
 
-func isUnique(g *grid, swaps swapIndex) bool {
-	clues := clueSet(g)
-	for _, swap := range swaps {
-		if swap.and(clues) == (cellSet{}) {
-			return false
+func addClue(provided []cell, solution *grid, rng *rand.Rand) []cell {
+	g := newGrid(provided)
+	for {
+		x, y := rng.IntN(gridSize), rng.IntN(gridSize)
+		if g[y][x].v == 0 {
+			g[y][x].v = solution[y][x].v
+			return collectFilledCells(&g)
 		}
 	}
-	return countSolutions(g, 2) == 1
+}
+
+func isUnique(g *grid, alts *altIndex) bool {
+	return !alts.unseparated(clueSet(g)) && countSolutions(g, 2) == 1
 }
 
 const (
@@ -125,7 +147,7 @@ func providedCountForElo(elo difficulty.Elo) int {
 }
 
 func candidateProvidedOffset(candidate int) int {
-	step := 2 * ((candidate + 1) / 2)
+	step := (candidate + 1) / 2
 	if candidate%2 == 1 {
 		return -step
 	}
@@ -134,13 +156,22 @@ func candidateProvidedOffset(candidate int) int {
 
 func scoreSudokuRGBElo(target difficulty.Elo, provided []cell) difficulty.Report {
 	g := newGrid(provided)
-	solutions := countSolutions(&g, 2)
+	return scoreGrid(target, &g, len(provided), countSolutions(&g, 2))
+}
+
+// scoreDug rates a puzzle that digging already proved unique.
+func scoreDug(target difficulty.Elo, provided []cell) difficulty.Report {
+	g := newGrid(provided)
+	return scoreGrid(target, &g, len(provided), 1)
+}
+
+func scoreGrid(target difficulty.Elo, g *grid, clues, solutions int) difficulty.Report {
 	metrics := difficulty.Metrics{
-		"clue_count":     float64(len(provided)),
-		"unknown_count":  float64(gridSize*gridSize - len(provided)),
+		"clue_count":     float64(clues),
+		"unknown_count":  float64(cellCount - clues),
 		"solution_count": float64(solutions),
 	}
-	addLogicMetrics(metrics, gradeLogic(&g))
+	addLogicMetrics(metrics, gradeLogic(g))
 
 	confidence := difficulty.ConfidenceHigh
 	if solutions != 1 {
