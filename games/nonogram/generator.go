@@ -10,26 +10,27 @@ const maxAttempts = 100
 
 const lineSolvableDensityTarget = 0.72
 
-func generateLineSolvableContext(ctx context.Context, mode NonogramMode, rng *rand.Rand) (Hints, lineGrade) {
+func generateLineSolvableContext(ctx context.Context, mode NonogramMode, rng *rand.Rand) (grid, Hints, lineGrade) {
 	var fallback Hints
 	for attempt := range maxAttempts {
 		if ctx.Err() != nil {
-			return Hints{}, lineGrade{}
+			return nil, Hints{}, lineGrade{}
 		}
 		density := lerp(mode.Density, lineSolvableDensityTarget, float64(attempt)*0.02)
 		s := generateRandomStateSeeded(mode.Height, mode.Width, density, rng)
-		hints := generateTomography(newGrid(s))
+		g := newGrid(s)
+		hints := generateTomography(g)
 		if !isValidPuzzle(hints, mode.Height, mode.Width) {
 			continue
 		}
 		if grade := gradeLineSolve(hints, mode.Width, mode.Height); grade.Solved {
-			return hints, grade
+			return g, hints, grade
 		}
 		if fallback.rows == nil {
 			fallback = hints
 		}
 	}
-	return fallback, lineGrade{}
+	return nil, fallback, lineGrade{}
 }
 
 func lerp(a, b, t float64) float64 {
