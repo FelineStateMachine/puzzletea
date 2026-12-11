@@ -22,7 +22,7 @@ func TestTechniquesOnSingleHouse(t *testing.T) {
 		g := full
 		g[0][0].v = 0
 		s, _ := newLogicState(&g)
-		if n := s.apply(techSingle); n != 1 || s.value[0] != full[0][0].v {
+		if n := s.apply(techSingle); n != 1 || int(s.value[0]) != full[0][0].v {
 			t.Fatalf("single filled %d cells, value %d, want 1 and %d", n, s.value[0], full[0][0].v)
 		}
 	})
