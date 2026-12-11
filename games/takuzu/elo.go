@@ -22,7 +22,7 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 
 	target := takuzuPrefilledForElo(t, elo)
 	rng := takuzuEloRNG(seed, elo)
-	var bestPuzzle [][]rune
+	var bestComplete, bestPuzzle [][]rune
 	var bestProvided [][]bool
 	var bestReport difficulty.Report
 	for i := range takuzuEloCandidates {
@@ -34,9 +34,10 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 		puzzle, provided := GeneratePuzzleFromCompleteSeeded(complete, t.Size, prefilled, rng)
 		report := scoreTakuzuElo(elo, puzzle, provided, target)
 		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
-			bestPuzzle, bestProvided, bestReport = puzzle, provided, report
+			bestComplete, bestPuzzle, bestProvided, bestReport = complete, puzzle, provided, report
 		}
 	}
+	bestReport = steerTakuzuElo(grid(bestComplete), grid(bestPuzzle), bestProvided, bestReport, target, rng)
 
 	gamer, err := New(t, bestPuzzle, bestProvided)
 	if err != nil {
@@ -48,6 +49,72 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 const takuzuEloCandidates = 6
 
 const takuzuPrefilledSpread = 0.08
+
+const (
+	takuzuEloTolerance = 40
+	takuzuSteerSteps   = 24
+
+	takuzuMaxSteerDensity = 0.66
+)
+
+func steerTakuzuElo(complete, puzzle grid, provided [][]bool, report difficulty.Report, targetPrefilled float64, rng *rand.Rand) difficulty.Report {
+	if report.Metrics["solution_count"] != 1 {
+		return report
+	}
+	size := len(puzzle)
+	solver := newLineSolver(size)
+	cells := make([]cellPos, 0, size*size)
+	for range takuzuSteerSteps {
+		gap := eloGap(report)
+		if gap <= takuzuEloTolerance {
+			break
+		}
+		addClue := report.ActualElo > report.TargetElo
+		if addClue && report.Metrics["clue_density"] >= takuzuMaxSteerDensity {
+			break
+		}
+		cells = cells[:0]
+		for y := range size {
+			for x := range size {
+				if provided[y][x] != addClue {
+					cells = append(cells, cellPos{x, y})
+				}
+			}
+		}
+		rng.Shuffle(len(cells), func(i, j int) { cells[i], cells[j] = cells[j], cells[i] })
+
+		moved := false
+		for _, p := range cells {
+			if !addClue && removalBreaksUniqueness(solver, puzzle, p, puzzle[p.y][p.x]) {
+				continue
+			}
+			setClue(complete, puzzle, provided, p, addClue)
+			next := scoreTakuzuElo(report.TargetElo, puzzle, provided, targetPrefilled)
+			if eloGap(next) < gap {
+				report, moved = next, true
+				break
+			}
+			setClue(complete, puzzle, provided, p, !addClue)
+		}
+		if !moved {
+			break
+		}
+	}
+	return report
+}
+
+func setClue(complete, puzzle grid, provided [][]bool, p cellPos, given bool) {
+	provided[p.y][p.x] = given
+	puzzle[p.y][p.x] = emptyCell
+	if given {
+		puzzle[p.y][p.x] = complete[p.y][p.x]
+	}
+}
+
+func eloGap(report difficulty.Report) int {
+	gap := int(report.ActualElo) - int(report.TargetElo)
+	return max(gap, -gap)
+}
 
 func takuzuPrefilledForElo(base TakuzuMode, elo difficulty.Elo) float64 {
 	bands := len(eloBands)
