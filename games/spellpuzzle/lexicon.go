@@ -2,6 +2,7 @@ package spellpuzzle
 
 import (
 	_ "embed"
+	"sort"
 	"strings"
 )
 
@@ -16,15 +17,16 @@ type lexiconWord struct {
 }
 
 var (
-	allWords          []lexiconWord
-	wordsByLength     map[int][]lexiconWord
+	// wordsByLetters groups words by the set of distinct letters they use
+	// (bit i set for letter 'A'+i), so spellableWords only visits words whose
+	// letters all appear in the bank.
+	wordsByLetters    map[uint32][]lexiconWord
 	exactWordSet      map[string]struct{}
 	seedWordsByLength map[int][]string
 )
 
 func init() {
-	allWords = make([]lexiconWord, 0, 96000)
-	wordsByLength = map[int][]lexiconWord{}
+	wordsByLetters = map[uint32][]lexiconWord{}
 	exactWordSet = map[string]struct{}{}
 	seedWordsByLength = map[int][]string{}
 
@@ -37,12 +39,12 @@ func init() {
 		if !isAlphaWord(word) {
 			continue
 		}
-		entry := lexiconWord{
+		counts := countLetters(word)
+		letters := letterSet(counts)
+		wordsByLetters[letters] = append(wordsByLetters[letters], lexiconWord{
 			Text:   word,
-			Counts: countLetters(word),
-		}
-		allWords = append(allWords, entry)
-		wordsByLength[len(word)] = append(wordsByLength[len(word)], entry)
+			Counts: counts,
+		})
 		exactWordSet[word] = struct{}{}
 		if len(word) >= 3 && len(word) <= 9 {
 			seedWordsByLength[len(word)] = append(seedWordsByLength[len(word)], word)
@@ -67,23 +69,38 @@ func countLetters(word string) letterCounts {
 	return counts
 }
 
+func letterSet(counts letterCounts) uint32 {
+	var set uint32
+	for i, count := range counts {
+		if count > 0 {
+			set |= 1 << i
+		}
+	}
+	return set
+}
+
 func spellableWords(bank string, minLen int) []string {
 	counts := countLetters(bank)
+	bankLetters := letterSet(counts)
 	result := make([]string, 0, 64)
 	seen := make(map[string]struct{})
-	for _, word := range allWords {
-		if len(word.Text) < minLen || len(word.Text) > len(bank) {
-			continue
+	// Visit every non-empty subset of the bank's letters.
+	for letters := bankLetters; letters != 0; letters = (letters - 1) & bankLetters {
+		for _, word := range wordsByLetters[letters] {
+			if len(word.Text) < minLen || len(word.Text) > len(bank) {
+				continue
+			}
+			if !canSpellEntry(word, counts) {
+				continue
+			}
+			if _, ok := seen[word.Text]; ok {
+				continue
+			}
+			seen[word.Text] = struct{}{}
+			result = append(result, word.Text)
 		}
-		if !canSpellEntry(word, counts) {
-			continue
-		}
-		if _, ok := seen[word.Text]; ok {
-			continue
-		}
-		seen[word.Text] = struct{}{}
-		result = append(result, word.Text)
 	}
+	sort.Strings(result)
 	return result
 }
 

@@ -21,18 +21,26 @@ as a bonus word instead.
 
 ## Difficulty bands
 
-| Elo | Bank Letters | Board Words | Bonus Minimum |
+| Elo | Bank Letters | Board Words | Bonus Words |
 |---|---|---|---|
-| 0–750 | 6 | 4 | 3 |
-| 751–1500 | 7 | 6 | 4 |
-| 1501–2250 | 8 | 8 | 6 |
-| 2251–3000 | 9 | 9 | 8 |
+| 0–599 | 5 | 3–5 | 0–10 |
+| 600–1199 | 6 | 3–6 | 4–20 |
+| 1200–1799 | 7 | 4–7 | 10–50 |
+| 1800–2399 | 8 | 5–8 | 30–120 |
+| 2400–3000 | 9 | 6–9 | 80–400 |
+
+Bonus words are the extra words the bank spells beyond the board, so a bank
+with few of them is easier to read.
 
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
-The default is 1500.
+picks a row of the difficulty bands table. Its position inside the row picks
+the board word count and a window of allowed bonus words, moving from the
+row's low end to its high end. Several candidates are generated and the one
+whose rating is closest to the target is kept. The rating weighs bank size,
+board words, crossings, average board word length and the bonus word count
+(on a log scale). The default is 1500.
 
 ## Quick Start
 
