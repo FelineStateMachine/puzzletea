@@ -2,11 +2,7 @@ package sudoku
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"math"
-	"math/rand/v2"
-	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -28,7 +24,7 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	var bestReport difficulty.Report
 	haveBest := false
 	for candidate := range difficulty.CandidateCount(elo) {
-		provided := GenerateProvidedCellsSeeded(providedCount, sudokuEloRNG(sudokuCandidateSeed(seed, candidate), elo))
+		provided := GenerateProvidedCellsSeeded(providedCount, difficulty.EloRNG("sudoku", difficulty.CandidateSeed(seed, candidate), elo))
 		report := scoreSudokuElo(elo, provided)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
 			bestProvided = provided
@@ -46,21 +42,6 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 func providedCountForElo(elo difficulty.Elo) int {
 	score := difficulty.Score01(elo)
 	return max(45-int(math.Round(score*28)), 17)
-}
-
-func sudokuEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	sum := sha256.Sum256([]byte("sudoku\x00" + seed + "\x00" + strconv.Itoa(int(elo))))
-	return rand.New(rand.NewPCG(
-		binary.LittleEndian.Uint64(sum[0:8]),
-		binary.LittleEndian.Uint64(sum[8:16]),
-	))
-}
-
-func sudokuCandidateSeed(seed string, candidate int) string {
-	if candidate == 0 {
-		return seed
-	}
-	return seed + "\x00candidate:" + strconv.Itoa(candidate)
 }
 
 func scoreSudokuElo(target difficulty.Elo, provided []cell) difficulty.Report {
@@ -180,21 +161,11 @@ func sudokuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	}
 	search := 0.0
 	if metrics["logic_solved"] != 1 {
-		search = normalizeSudokuMetric(math.Log10(metrics["solver_nodes"]+1), 1.2, 4.0)
+		search = difficulty.Normalize(math.Log10(metrics["solver_nodes"]+1), 1.2, 4.0)
 	}
-	score := normalizeSudokuMetric(metrics["unknown_count"], 36, 64) +
+	score := difficulty.Normalize(metrics["unknown_count"], 36, 64) +
 		0.30*technique +
-		0.05*normalizeSudokuMetric(metrics["advanced_steps"], 0, 12) +
+		0.05*difficulty.Normalize(metrics["advanced_steps"], 0, 12) +
 		0.05*search
 	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
-}
-
-func normalizeSudokuMetric(value, low, high float64) float64 {
-	if value <= low {
-		return 0
-	}
-	if value >= high {
-		return 1
-	}
-	return (value - low) / (high - low)
 }
