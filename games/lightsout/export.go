@@ -43,8 +43,6 @@ func ImportModel(data []byte) (*Model, error) {
 	h := len(s.Grid)
 	w := len(s.Grid[0])
 
-	// Fall back to a copy of the current grid for saves that predate
-	// the initialGrid field.
 	initial := s.InitialGrid
 	if len(initial) == 0 {
 		initial = make([][]bool, h)

@@ -150,13 +150,6 @@ func countSolutions(givens grid, maxValue, limit int) int {
 	return c.search(working, maxValue, limit)
 }
 
-// removalKeepsUnique reports whether clearing cell, which holds value in the
-// puzzle's unique solution, leaves the puzzle uniquely solvable. Any second
-// solution after the removal must hold another value at cell, since with
-// value there it would already solve the puzzle before the removal. So the
-// check searches only for a solution with each other value at cell, which
-// skips finding the intended solution again. A search that runs past budget
-// nodes counts as ambiguous and keeps the clue.
 func removalKeepsUnique(givens grid, maxValue int, cell point, value, budget int) bool {
 	working := cloneGrid(givens)
 	working[cell.y][cell.x] = 0
@@ -177,21 +170,13 @@ func removalKeepsUnique(givens grid, maxValue int, cell point, value, budget int
 	return true
 }
 
-// localChecker prunes the solution search. After a value is written at a
-// cell it re-checks only the component holding that cell and the components
-// next to it, which are the ones the write changes most. Every prune is sound
-// (it never discards a state that has a completion) and each full grid is
-// checked by validateGridState, so counts are exact.
 type localChecker struct {
-	stamp  [][]int // component cells visited in the current placement check
-	fstamp [][]int // cells reached by the current component's growth bound
+	stamp  [][]int
+	fstamp [][]int
 	epoch  int
 	fepoch int
 	queue  []point
 
-	// nodes counts search calls. When budget is positive and nodes passes
-	// it, search gives up and reports limit solutions, so callers treat an
-	// unfinished search as ambiguous.
 	nodes    int
 	budget   int
 	exceeded bool
@@ -273,8 +258,6 @@ func (c *localChecker) candidatesForCell(g grid, cell point, maxValue int) []int
 	return candidates
 }
 
-// placementValid checks the component at cell and each neighboring
-// component after a value was written at cell.
 func (c *localChecker) placementValid(g grid, cell point) bool {
 	c.epoch++
 	if !c.componentValid(g, cell) {
@@ -291,15 +274,6 @@ func (c *localChecker) placementValid(g grid, cell point) bool {
 	return true
 }
 
-// componentValid checks the component containing start: it must not exceed
-// its value, it must be able to reach its value by growing through empty
-// cells, and with no empty neighbor it must be exactly its value. Cells it
-// visits are stamped with the current epoch so a component shared by several
-// neighbors is checked once.
-//
-// The growth bound counts every empty cell reachable through empty cells,
-// not just the immediate frontier: a component can extend along a chain of
-// empty cells, so a frontier-only bound wrongly prunes real solutions.
 func (c *localChecker) componentValid(g grid, start point) bool {
 	width, height := len(g[0]), len(g)
 	value := g[start.y][start.x]
@@ -323,8 +297,6 @@ func (c *localChecker) componentValid(g grid, start point) bool {
 		}
 	}
 
-	// Grow from the component until the value is reachable or there is
-	// nowhere left to grow.
 	reach := size
 	for _, cell := range c.queue {
 		c.fstamp[cell.y][cell.x] = reachMark
@@ -334,8 +306,6 @@ func (c *localChecker) componentValid(g grid, start point) bool {
 			if next.x < 0 || c.fstamp[next.y][next.x] == reachMark {
 				continue
 			}
-			// Growth passes through empty cells and may absorb other
-			// components of the same value.
 			if v := g[next.y][next.x]; v != 0 && v != value {
 				continue
 			}
@@ -347,7 +317,6 @@ func (c *localChecker) componentValid(g grid, start point) bool {
 	return reach >= value
 }
 
-// neighbors4 returns the orthogonal neighbors of p; off-grid ones have x = -1.
 func neighbors4(p point, width, height int) [4]point {
 	n := [4]point{{p.x - 1, p.y}, {p.x + 1, p.y}, {p.x, p.y - 1}, {p.x, p.y + 1}}
 	for i, q := range n {
@@ -358,7 +327,6 @@ func neighbors4(p point, width, height int) [4]point {
 	return n
 }
 
-// gridValid checks every component of g.
 func (c *localChecker) gridValid(g grid) bool {
 	c.epoch++
 	for y := range g {

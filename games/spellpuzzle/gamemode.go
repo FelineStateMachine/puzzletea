@@ -28,17 +28,12 @@ func NewMode(bankSize, boardWords, minBonusWords int) SpellPuzzleMode {
 	}
 }
 
-// eloBand holds generator parameters for one equal-width Elo band. Each band
-// fixes the bank size; the target's position inside the band picks the board
-// word count and the bonus word window between the band's low and high ends.
 type eloBand struct {
 	BankSize   int
 	BoardWords [2]int
 	BonusWords [2]int
 }
 
-// eloBands lists the bands easiest first. spawnElo picks the band for the
-// target Elo, then tunes it with spellPuzzleModeForElo.
 var eloBands = []eloBand{
 	{BankSize: 5, BoardWords: [2]int{3, 5}, BonusWords: [2]int{0, 10}},
 	{BankSize: 6, BoardWords: [2]int{3, 6}, BonusWords: [2]int{4, 20}},

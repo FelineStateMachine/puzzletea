@@ -38,7 +38,6 @@ func spawnEloCmd(spawner game.EloSpawner, seed string, elo difficulty.Elo, ctx c
 	}
 }
 
-// spawnSeededCmd returns a tea.Cmd that runs SpawnSeeded() off the main goroutine.
 // The caller must not use rng after this call — *rand.Rand is not goroutine-safe
 // and ownership is transferred to the spawned goroutine.
 func spawnSeededCmd(spawner game.SeededSpawner, rng *rand.Rand, ctx context.Context, jobID int64) tea.Cmd {
@@ -68,7 +67,6 @@ func (m model) handleSpawnComplete(jobID int64, msg game.SpawnCompleteMsg) (tea.
 	return m, cmd
 }
 
-// saveCurrentGame saves the current game state to the DB if a game is active.
 func saveCurrentGame(m model, status store.GameStatus) model {
 	newSessionController(&m).saveCurrentGame(status)
 	return m

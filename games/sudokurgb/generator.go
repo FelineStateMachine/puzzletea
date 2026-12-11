@@ -10,8 +10,6 @@ type quotaState struct {
 	col [gridSize][valueCount + 1]uint8
 	box [gridSize][valueCount + 1]uint8
 
-	// open*[i] has bit v set while house i still has quota for value v, so a
-	// cell's candidates are one AND of three masks.
 	openRow [gridSize]uint8
 	openCol [gridSize]uint8
 	openBox [gridSize]uint8
@@ -167,8 +165,6 @@ func fillGridSeeded(g *grid, rng *rand.Rand) bool {
 	return fillGridRec(g, rng, &state)
 }
 
-// cellRowColBox maps a flat cell index, y*gridSize+x, to its row, column and
-// box number.
 var cellRowColBox = func() (rcb [cellCount][3]uint8) {
 	for c := range cellCount {
 		x, y := c%gridSize, c/gridSize
@@ -177,8 +173,6 @@ var cellRowColBox = func() (rcb [cellCount][3]uint8) {
 	return rcb
 }()
 
-// searcher counts solutions over flat arrays: the quota state plus the list
-// of empty cells, so each node scans only open cells.
 type searcher struct {
 	state quotaState
 	empty [cellCount]uint8
@@ -225,8 +219,6 @@ func (s *searcher) mask(idx uint8) uint8 {
 	return s.state.openRow[h[0]] & s.state.openCol[h[1]] & s.state.openBox[h[2]]
 }
 
-// count returns min(solutions, limit) for the empty cells from k on. The
-// result does not depend on search order.
 func (s *searcher) count(k, limit int) int {
 	if k == s.n {
 		return 1
@@ -275,13 +267,6 @@ func countSolutions(g *grid, limit int) int {
 	return s.count(0, limit)
 }
 
-// removalBreaksUniqueness reports whether clearing the clue at p, which holds
-// saved, would give the puzzle a second solution. The puzzle before removal
-// has exactly one solution, the full grid, so any extra solution after
-// removal must hold a different value at p. Searching for one with p forced
-// to each other value is equivalent to countSolutions(g, 2) != 1 on the
-// cleared puzzle but fails fast, because the forced value usually contradicts
-// nearby clues at once. s holds the puzzle before removal and is left as is.
 func (s *searcher) removalBreaksUniqueness(p pos, saved int) bool {
 	idx := uint8(p.y*gridSize + p.x)
 	s.give(idx, saved)
@@ -299,8 +284,6 @@ func (s *searcher) removalBreaksUniqueness(p pos, saved int) bool {
 	return found
 }
 
-// emptyCounts tracks the empty cells of each row, column and box while clues
-// are removed.
 type emptyCounts struct {
 	row, col, box [gridSize]int
 }
@@ -311,8 +294,6 @@ func (e *emptyCounts) add(x, y int) {
 	e.box[boxIndex(x, y)]++
 }
 
-// clueRemovalScore counts the empty cells sharing a row, column or box with
-// the filled cell at (x, y); a cell in both counts twice.
 func (e *emptyCounts) clueRemovalScore(x, y int) int {
 	return e.row[y] + e.col[x] + e.box[boxIndex(x, y)]
 }

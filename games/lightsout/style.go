@@ -8,8 +8,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/theme"
 )
 
-// screenToGrid converts terminal screen coordinates to grid cell coordinates.
-// Returns (col, row, ok) where ok is false if the click landed outside the grid.
 func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	gameView := m.View()
 	viewWidth := lipgloss.Width(gameView)
@@ -22,13 +20,10 @@ func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	centerX := max((m.termWidth-viewWidth)/2, 0)
 	centerY := max((m.termHeight-viewHeight)/2, 0)
 
-	// Title bar is always 2 lines (title + blank/subtitle line).
 	titleHeight := strings.Count(game.TitleBarView("Lights Out", m.modeTitle, m.IsSolved()), "\n") + 1
 
-	// The grid border adds 1 character on each side.
 	const borderSize = 1
 
-	// Grid origin within the centered view.
 	gridInnerWidth := m.width * cellWidth
 	gridOuterWidth := gridInnerWidth + 2*borderSize
 	gridPadLeft := max((viewWidth-gridOuterWidth)/2, 0)

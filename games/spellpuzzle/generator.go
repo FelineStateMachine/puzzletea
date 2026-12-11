@@ -40,7 +40,6 @@ func GeneratePuzzleSeeded(mode SpellPuzzleMode, rng *rand.Rand) (GeneratedPuzzle
 		if len(candidates) < mode.BoardWordCount+mode.MinBonusWords {
 			continue
 		}
-		// Every spellable word not placed on the board is a bonus word.
 		if mode.MaxBonusWords > 0 && len(candidates)-mode.BoardWordCount > mode.MaxBonusWords {
 			continue
 		}

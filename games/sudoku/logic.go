@@ -2,13 +2,6 @@ package sudoku
 
 import "math/bits"
 
-// technique is a human solving technique, ordered from easiest to hardest.
-//
-// The ordering and the "apply the simplest technique that makes progress"
-// loop follow the constrained-solver model in Pelánek, "Difficulty Rating of
-// Sudoku Puzzles: An Overview and Evaluation" (2014), which found that the
-// techniques a human needs predict solve time far better than backtracking
-// search effort.
 type technique int
 
 const (
@@ -36,22 +29,19 @@ var techniqueNames = [techCount]string{
 
 const cellCount = gridSize * gridSize
 
-// units lists the 27 rows, columns and boxes as cell indices (y*9+x).
 var units = buildUnits()
 
-// cellUnits maps each cell to its row, column and box unit indices.
 var cellUnits = buildCellUnits()
 
-// peers lists the 20 cells sharing a unit with each cell.
 var peers = buildPeers()
 
 func buildUnits() [27][gridSize]int {
 	var u [27][gridSize]int
 	for i := range gridSize {
 		for j := range gridSize {
-			u[i][j] = i*gridSize + j                                    // row i
-			u[gridSize+i][j] = j*gridSize + i                           // column i
-			u[2*gridSize+i][j] = ((i/3)*3+j/3)*gridSize + (i%3)*3 + j%3 // box i
+			u[i][j] = i*gridSize + j
+			u[gridSize+i][j] = j*gridSize + i
+			u[2*gridSize+i][j] = ((i/3)*3+j/3)*gridSize + (i%3)*3 + j%3
 		}
 	}
 	return u
@@ -84,10 +74,9 @@ func buildPeers() [cellCount][20]int {
 	return p
 }
 
-// logicGrade summarizes how a human-style solver gets through a puzzle.
 type logicGrade struct {
 	Solved  bool
-	Hardest technique // -1 when no technique was needed
+	Hardest technique
 	Steps   int
 	Uses    [techCount]int
 }
@@ -130,7 +119,6 @@ func (s *logicState) assign(c, v int) bool {
 	return true
 }
 
-// eliminate removes mask from cell c and reports whether anything changed.
 func (s *logicState) eliminate(c int, mask uint16) bool {
 	if s.cand[c]&mask == 0 {
 		return false
@@ -139,19 +127,15 @@ func (s *logicState) eliminate(c int, mask uint16) bool {
 	return true
 }
 
-// gradeLogic solves the puzzle by always applying the easiest technique that
-// makes progress. A puzzle the techniques cannot finish reports Solved=false.
 func gradeLogic(g *grid) logicGrade {
 	return gradeLogicUpTo(g, techCount-1)
 }
 
-// gradeLogicUpTo is gradeLogic restricted to techniques no harder than limit.
 func gradeLogicUpTo(g *grid, limit technique) logicGrade {
 	grade, _ := solveLogic(g, limit)
 	return grade
 }
 
-// solveLogic runs the technique solver and also returns its final state.
 func solveLogic(g *grid, limit technique) (logicGrade, logicState) {
 	grade := logicGrade{Hardest: -1}
 	s, ok := newLogicState(g)
@@ -233,7 +217,6 @@ func (s *logicState) nakedSingle() bool {
 	return false
 }
 
-// lockedCandidates handles pointing (box -> line) and claiming (line -> box).
 func (s *logicState) lockedCandidates() bool {
 	for a := range units {
 		for v := 1; v <= gridSize; v++ {
@@ -281,7 +264,6 @@ func allInUnit(cells []int, u int) bool {
 	return true
 }
 
-// nakedSubset finds size cells in a unit whose candidates union to size digits.
 func (s *logicState) nakedSubset(size int) bool {
 	for _, unit := range units {
 		var buf [gridSize]int
@@ -324,12 +306,11 @@ func containsCell(open, idx []int, c int) bool {
 	return false
 }
 
-// hiddenSubset finds size digits confined to the same size cells of a unit.
 func (s *logicState) hiddenSubset(size int) bool {
 	for _, unit := range units {
 		var buf [gridSize]int
 		digits := buf[:0]
-		var spots [gridSize + 1]uint16 // bit i set when unit[i] holds digit
+		var spots [gridSize + 1]uint16
 		for v := 1; v <= gridSize; v++ {
 			bit := valueBit(v)
 			for i, c := range unit {
@@ -365,11 +346,9 @@ func (s *logicState) hiddenSubset(size int) bool {
 	return false
 }
 
-// xWing looks for a digit confined to the same two columns in two rows (or the
-// transpose) and clears it from the rest of those columns (rows).
 func (s *logicState) xWing() bool {
-	for _, base := range [2]int{0, gridSize} { // rows then columns
-		cover := gridSize - base // the other orientation
+	for _, base := range [2]int{0, gridSize} {
+		cover := gridSize - base
 		for v := 1; v <= gridSize; v++ {
 			bit := valueBit(v)
 			var pos [gridSize]uint16
@@ -409,8 +388,6 @@ func (s *logicState) xWing() bool {
 	return false
 }
 
-// forEachCombination calls fn with each size-element index combination of
-// 0..n-1 until fn returns true.
 func forEachCombination(n, size int, fn func([]int) bool) {
 	if size > n {
 		return

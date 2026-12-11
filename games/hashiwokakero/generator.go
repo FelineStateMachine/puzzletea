@@ -16,8 +16,6 @@ type islandPair struct {
 func GeneratePuzzleSeeded(mode HashiMode, rng *rand.Rand) (Puzzle, error) {
 	islandCount := mode.MinIslands + rng.IntN(mode.MaxIslands-mode.MinIslands+1)
 
-	// tryGenerateSeeded repairs most ambiguity; resample the rare layout it
-	// cannot fix, and fall back to the last valid one if none is unique.
 	var fallback *Puzzle
 	for range maxGenerateAttempts {
 		p := tryGenerateSeeded(mode.Width, mode.Height, islandCount, rng)
@@ -92,18 +90,14 @@ func placeIslandsSeeded(width, height, count int, rng *rand.Rand) []Island {
 				continue
 			}
 
-			// Ensure minimum spacing of 2 cells from existing islands
-			// (unless they share a row/column, which is required for bridges)
 			tooClose := false
 			for _, other := range islands {
 				dx := abs(x - other.X)
 				dy := abs(y - other.Y)
-				// Adjacent diagonal — too close and can't bridge
 				if dx <= 1 && dy <= 1 && !(dx == 0 || dy == 0) {
 					tooClose = true
 					break
 				}
-				// Same position as existing (already checked by occupied map)
 			}
 			if tooClose {
 				continue
@@ -115,7 +109,7 @@ func placeIslandsSeeded(width, height, count int, rng *rand.Rand) []Island {
 			break
 		}
 		if !placed {
-			return nil // couldn't place enough islands
+			return nil
 		}
 	}
 
@@ -130,7 +124,7 @@ func connectableIslandPairs(p *Puzzle) []islandPair {
 			b := p.Islands[j]
 
 			if a.X != b.X && a.Y != b.Y {
-				continue // not aligned
+				continue
 			}
 
 			if isDirectlyConnectable(p, a, b) {
@@ -156,7 +150,6 @@ func buildSpanningTreeWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.R
 		order[i], order[j] = order[j], order[i]
 	})
 
-	// Union-Find to build spanning tree
 	parent := make(map[int]int)
 	rank := make(map[int]int)
 	for _, isl := range p.Islands {
@@ -190,11 +183,10 @@ func buildSpanningTreeWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.R
 		if find(pr.id1) == find(pr.id2) {
 			continue
 		}
-		// Check if this bridge would cross existing ones
 		if p.WouldCross(pr.id1, pr.id2) {
 			continue
 		}
-		count := 1 + rng.IntN(2) // 1 or 2 bridges
+		count := 1 + rng.IntN(2)
 		p.SetBridge(pr.id1, pr.id2, count)
 		union(pr.id1, pr.id2)
 		edgesAdded++
@@ -217,7 +209,7 @@ func addExtraBridgesWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.Ran
 	for _, pr := range pairs {
 		existing := p.GetBridge(pr.id1, pr.id2)
 		if existing != nil && existing.Count >= 2 {
-			continue // already maxed
+			continue
 		}
 		eligible = append(eligible, pr)
 	}
@@ -226,7 +218,6 @@ func addExtraBridgesWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.Ran
 		eligible[i], eligible[j] = eligible[j], eligible[i]
 	})
 
-	// Add bridges to ~30% of eligible pairs
 	limit := len(eligible) / 3
 	added := 0
 	for _, pr := range eligible {
@@ -248,7 +239,6 @@ func addExtraBridgesWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.Ran
 			newCount = existing.Count + 1
 		}
 
-		// Don't let any island exceed 8 bridges
 		addAmount := newCount
 		if existing != nil {
 			addAmount = newCount - existing.Count
@@ -264,11 +254,8 @@ func addExtraBridgesWithPairsSeeded(p *Puzzle, pairs []islandPair, rng *rand.Ran
 	}
 }
 
-// isDirectlyConnectable checks if two aligned islands can be connected
-// (no other island sits between them).
 func isDirectlyConnectable(p *Puzzle, a, b Island) bool {
 	if a.X == b.X {
-		// Vertical alignment
 		minY, maxY := a.Y, b.Y
 		if minY > maxY {
 			minY, maxY = maxY, minY
@@ -281,7 +268,6 @@ func isDirectlyConnectable(p *Puzzle, a, b Island) bool {
 		return true
 	}
 	if a.Y == b.Y {
-		// Horizontal alignment
 		minX, maxX := a.X, b.X
 		if minX > maxX {
 			minX, maxX = maxX, minX
@@ -303,14 +289,8 @@ func abs(x int) int {
 	return x
 }
 
-// maxRepairSteps bounds how many bridge edits repairAmbiguity may make.
 const maxRepairSteps = 40
 
-// repairAmbiguity edits the intended solution in p.Bridges until the island
-// numbers it implies have exactly one solution, or the step budget runs out.
-// Each step finds a second solution and changes the intended bridge count on
-// an edge where the two disagree; the new island numbers rule out that second
-// solution because its sums at the edited edge's endpoints no longer match.
 func repairAmbiguity(p *Puzzle, pairs []islandPair, rng *rand.Rand) {
 	for range maxRepairSteps {
 		s := newHashiSolver(*p)

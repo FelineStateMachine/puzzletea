@@ -21,9 +21,6 @@ func CountSolutionsContext(ctx context.Context, puzzle Puzzle, limit, nodeLimit 
 	return count, stats, err
 }
 
-// findAlternateSolution searches for a solution that differs from known.
-// It returns the alternate solution when one exists. A nil grid with a nil
-// error proves known is the only solution.
 func findAlternateSolution(ctx context.Context, puzzle Puzzle, known []cellState, nodeLimit int) ([]cellState, SolveStats, error) {
 	count, solutions, stats, err := solvePuzzle(ctx, puzzle, 2, nodeLimit, known)
 	if err != nil {
@@ -88,9 +85,6 @@ func solvePuzzle(
 	return s.solutionCount, s.solutions, s.stats, err
 }
 
-// flatSolver is a backtracking Nurikabe solver over a flat cell array.
-// Each search depth owns one reusable buffer, so the search allocates only
-// while the depth grows.
 type flatSolver struct {
 	w, h, n     int
 	clue        []int
@@ -121,11 +115,9 @@ type flatSolver struct {
 	exitMark      []int
 	adjComps      [4]int
 
-	// Island components, rebuilt by computeIslands.
 	compStart []int
 	compCells []int
 
-	// Deductions queued by one propagate pass.
 	toSea    []int
 	toIsland []int
 }
@@ -211,8 +203,6 @@ func (s *flatSolver) dfs(depth int) error {
 
 	first, second := islandCell, seaCell
 	if s.prefer != nil {
-		// Try the value that disagrees with the known solution first so an
-		// alternate solution surfaces as early as possible.
 		if s.prefer[cell] == islandCell {
 			first, second = seaCell, islandCell
 		}
@@ -229,16 +219,10 @@ func (s *flatSolver) dfs(depth int) error {
 		if s.solutionCount >= s.limit {
 			return nil
 		}
-		// dfs may have grown levels; refresh the slice headers.
-		g = s.levels[depth]
-		next = s.levels[depth+1]
 	}
 	return nil
 }
 
-// computeIslands labels island components and reports false when two clues
-// share an island or an island is larger than its clue. Cells of component c
-// are compCells[compStart[c]:compStart[c+1]].
 func (s *flatSolver) computeIslands(g []cellState) bool {
 	for i := range s.comp {
 		s.comp[i] = -1
@@ -288,10 +272,6 @@ func (s *flatSolver) cellsOf(c int) []int {
 	return s.compCells[s.compStart[c]:s.compStart[c+1]]
 }
 
-// propagate applies forced deductions until a fixpoint and reports false when
-// the grid is contradictory. Every rule reads the same snapshot of the grid
-// and queues its deductions; they are applied together after all rules ran,
-// so no rule sees stale labels.
 func (s *flatSolver) propagate(g []cellState) bool {
 	seaTarget := s.n - s.totalIsland
 	if seaTarget <= 0 {
@@ -331,7 +311,6 @@ func (s *flatSolver) propagate(g []cellState) bool {
 		}
 		for _, i := range s.toIsland {
 			if g[i] == seaCell {
-				// Both values were forced from the same state.
 				return false
 			}
 			g[i] = islandCell
@@ -339,8 +318,6 @@ func (s *flatSolver) propagate(g []cellState) bool {
 	}
 }
 
-// markJoinConflicts seas any unknown cell that would merge two clued islands
-// or grow a clued island past its clue.
 func (s *flatSolver) markJoinConflicts(g []cellState) {
 	for i, v := range g {
 		if v != unknownCell {
@@ -382,9 +359,6 @@ func (s *flatSolver) markJoinConflicts(g []cellState) {
 	}
 }
 
-// markUnreachable runs a bounded search from every clued island. Unknown
-// cells no clue can reach must be sea; unclued island cells no clue can reach,
-// or clues that cannot reach their size, are contradictions.
 func (s *flatSolver) markUnreachable(g []cellState) bool {
 	s.reachGen++
 	reachMark := s.reachGen
@@ -463,9 +437,6 @@ func (s *flatSolver) touchesOtherClue(g []cellState, cell, comp int) bool {
 	return false
 }
 
-// extendTrappedSea checks sea connectivity. A sea region with no unknown exit
-// is a contradiction when more sea must join it; a region with one exit must
-// extend through it.
 func (s *flatSolver) extendTrappedSea(g []cellState, seaCount, seaTarget int) bool {
 	if seaCount == 0 {
 		return true
@@ -501,7 +472,6 @@ func (s *flatSolver) extendTrappedSea(g []cellState, seaCount, seaTarget int) bo
 			}
 		}
 		if len(s.queue) == seaCount && seaCount == seaTarget {
-			// The only region, already complete.
 			continue
 		}
 		switch exits {
@@ -514,8 +484,6 @@ func (s *flatSolver) extendTrappedSea(g []cellState, seaCount, seaTarget int) bo
 	return true
 }
 
-// fillPoolCorners forces the last unknown of a 2x2 block with three sea cells
-// to island.
 func (s *flatSolver) fillPoolCorners(g []cellState) bool {
 	for y := 0; y+1 < s.h; y++ {
 		for x := 0; x+1 < s.w; x++ {
@@ -542,8 +510,6 @@ func (s *flatSolver) fillPoolCorners(g []cellState) bool {
 	return true
 }
 
-// extendSingleExitIslands grows an incomplete island that has exactly one
-// unknown neighbor. Unclued fragments count too: they must reach a clue.
 func (s *flatSolver) extendSingleExitIslands(g []cellState) bool {
 	for c := range s.compSize {
 		if s.compClueCount[c] > 0 && s.compSize[c] == s.compClue[c] {
@@ -560,8 +526,6 @@ func (s *flatSolver) extendSingleExitIslands(g []cellState) bool {
 	return true
 }
 
-// exitsOf counts the distinct unknown neighbors of component c and returns
-// the first one found.
 func (s *flatSolver) exitsOf(g []cellState, c int) (int, int) {
 	mark := s.nextMark()
 	exits, exit := 0, -1
@@ -579,9 +543,6 @@ func (s *flatSolver) exitsOf(g []cellState, c int) (int, int) {
 	return exits, exit
 }
 
-// pickBranchCell chooses an unknown cell next to the incomplete clued island
-// with the fewest exits, falling back to the first unknown cell.
-// Island labels must be current, which holds right after propagate succeeds.
 func (s *flatSolver) pickBranchCell(g []cellState) int {
 	best, bestExits := -1, 0
 	for c := range s.compSize {
@@ -604,7 +565,6 @@ func (s *flatSolver) pickBranchCell(g []cellState) int {
 	return -1
 }
 
-// isComplete verifies a fully assigned grid.
 func (s *flatSolver) isComplete(g []cellState) bool {
 	if !s.computeIslands(g) {
 		return false

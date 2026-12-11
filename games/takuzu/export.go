@@ -65,7 +65,6 @@ func ImportModel(data []byte) (*Model, error) {
 	return m, nil
 }
 
-// serializeProvided encodes the provided matrix as a string of '.' (not provided) and '#' (provided).
 func serializeProvided(p [][]bool) string {
 	var b strings.Builder
 	for y, row := range p {
@@ -83,7 +82,6 @@ func serializeProvided(p [][]bool) string {
 	return b.String()
 }
 
-// deserializeProvided decodes a provided-matrix string back into [][]bool.
 func deserializeProvided(s string, size int) [][]bool {
 	rows := strings.Split(s, "\n")
 	p := make([][]bool, size)

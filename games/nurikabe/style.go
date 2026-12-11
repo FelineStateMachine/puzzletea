@@ -275,7 +275,6 @@ func gridView(m Model) string {
 	})
 }
 
-// isSeaSquareCell reports whether (x,y) is part of any 2x2 sea block.
 func isSeaSquareCell(marks grid, x, y int) bool {
 	if len(marks) == 0 || len(marks[0]) == 0 {
 		return false

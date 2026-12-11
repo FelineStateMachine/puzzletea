@@ -39,8 +39,6 @@ func newBandMode(band, width, height int, clueDensity float64, maxIslandSize int
 	return mode
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []NurikabeMode{
 	newBandMode(0, 5, 5, 0.28, 5),
 	newBandMode(1, 7, 7, 0.24, 7),

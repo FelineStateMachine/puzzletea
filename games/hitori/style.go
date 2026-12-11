@@ -40,7 +40,6 @@ func resolveCellVisual(
 	p := theme.Current()
 	visual := hitoriBaseVisual(mark, num)
 
-	// Priority: cursor+solved > cursor+conflict > cursor > solved > conflict > crosshair > base.
 	switch {
 	case isCursor:
 		return hitoriCursorVisual(num, mark, solved, conflict)

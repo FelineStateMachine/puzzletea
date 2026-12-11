@@ -69,27 +69,18 @@ func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, d
 	return gamer, bestReport, nil
 }
 
-// Rating anchors. The easiest puzzle (a 10x10 grid with four 3-letter words
-// read left to right) scores 0 on every term; the hardest (a 20x20 grid with
-// twenty 8-10 letter words in all eight directions) scores 1 on every term.
-// wordSearchSpecForElo walks the same ranges, so every target is reachable.
 const (
-	minEloCells   = 100
-	maxEloCells   = 400
-	minEloWords   = 4
-	maxEloWords   = 20
-	minEloWordLen = 3.0
-	maxEloWordLen = 9.0
-	minEloDecoys  = 88
-	maxEloDecoys  = 215
-	// maxEloDirectionWeight is the mean direction weight when words use all
-	// eight directions evenly.
+	minEloCells           = 100
+	maxEloCells           = 400
+	minEloWords           = 4
+	maxEloWords           = 20
+	minEloWordLen         = 3.0
+	maxEloWordLen         = 9.0
+	minEloDecoys          = 88
+	maxEloDecoys          = 215
 	maxEloDirectionWeight = 0.5
 )
 
-// wordSearchSpecForElo maps the target onto grid size, word count, word
-// length and allowed directions, each moving linearly with the target so the
-// rating terms in wordSearchActualElo track it.
 func wordSearchSpecForElo(elo difficulty.Elo) wordSearchEloSpec {
 	score := difficulty.Score01(elo)
 
@@ -112,9 +103,6 @@ func wordSearchSpecForElo(elo difficulty.Elo) wordSearchEloSpec {
 	}
 }
 
-// wordSearchCandidateElo spreads candidate specs around the target (0, +s,
-// -s, +2s, ...) so rounding in the spec does not pin every candidate to the
-// same side of it.
 func wordSearchCandidateElo(elo difficulty.Elo, candidate int) difficulty.Elo {
 	const step = 25
 	offset := (candidate + 1) / 2 * step
@@ -193,8 +181,6 @@ func wordSearchDifficultyMetrics(spec wordSearchEloSpec, words []Word, stats pla
 	}
 }
 
-// wordSearchActualElo rates search area, filler letters, word count, word
-// length and how many words run backward or diagonally.
 func wordSearchActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	score := 0.20*normalize(metrics["cells"], minEloCells, maxEloCells) +
 		0.10*normalize(metrics["decoy_cells"], minEloDecoys, maxEloDecoys) +
@@ -205,8 +191,6 @@ func wordSearchActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
 
-// directionWeight averages each word's direction weight: 0 for left to
-// right, rising through down and the diagonals to 1 for up-left.
 func directionWeight(words []Word) float64 {
 	if len(words) == 0 {
 		return 0

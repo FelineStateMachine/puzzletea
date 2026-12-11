@@ -394,9 +394,6 @@ func prefersFrontierScore(bias shapeBias, candidate, current int) bool {
 	}
 }
 
-// fillSolutionBudget caps the search nodes one fill may visit. Some cage
-// layouts make the backtracking fill exponential; abandoning the layout and
-// drawing a new one is far cheaper.
 const fillSolutionBudget = 20000
 
 func generateSolution(geo *geometry, rng *rand.Rand) (grid, bool) {

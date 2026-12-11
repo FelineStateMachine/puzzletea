@@ -174,9 +174,6 @@ func whiteCellsConnected(mask [][]bool, size int) bool {
 	return visitedCount == whiteCount
 }
 
-// constructPuzzleSeeded builds the initial puzzle grid from a Latin square and mask.
-// White cells keep their original number. Black cells get a duplicate from
-// a white cell in the same row.
 func constructPuzzleSeeded(baseGrid grid, mask [][]bool, rng *rand.Rand) grid {
 	size := len(baseGrid)
 	puzzle := baseGrid.clone()
@@ -186,7 +183,6 @@ func constructPuzzleSeeded(baseGrid grid, mask [][]bool, rng *rand.Rand) grid {
 			if !mask[y][x] {
 				continue
 			}
-			// Collect white cell numbers in same row.
 			var rowNums []rune
 			for cx := range size {
 				if cx != x && !mask[y][cx] {
@@ -197,7 +193,6 @@ func constructPuzzleSeeded(baseGrid grid, mask [][]bool, rng *rand.Rand) grid {
 				puzzle[y][x] = rowNums[rng.IntN(len(rowNums))]
 				continue
 			}
-			// Fallback: column numbers.
 			var colNums []rune
 			for cy := range size {
 				if cy != y && !mask[cy][x] {
@@ -213,7 +208,6 @@ func constructPuzzleSeeded(baseGrid grid, mask [][]bool, rng *rand.Rand) grid {
 }
 
 func refinePuzzleSeededContext(ctx context.Context, puzzle grid, mask [][]bool, size int, rng *rand.Rand) (grid, bool) {
-	// Collect black cell positions.
 	var blackCells []cellPos
 	for y := range size {
 		for x := range size {
@@ -227,14 +221,12 @@ func refinePuzzleSeededContext(ctx context.Context, puzzle grid, mask [][]bool, 
 		return puzzle, countPuzzleSolutionsContext(ctx, puzzle, size, 2) == 1
 	}
 
-	// Try to refine each black cell's value to reduce solution count.
 	refined := puzzle.clone()
 	currentCount := countPuzzleSolutionsContext(ctx, refined, size, 3)
 	for _, bc := range blackCells {
 		if ctx.Err() != nil {
 			return refined, false
 		}
-		// Collect candidate numbers for this black cell.
 		candidates := cellCandidates(refined, mask, size, bc.x, bc.y)
 		rankRefinementCandidates(refined, mask, size, bc.x, bc.y, candidates, rng)
 
@@ -311,8 +303,6 @@ func candidateConstraintScore(puzzle grid, mask [][]bool, size, x, y int, num ru
 	return score
 }
 
-// cellCandidates returns all valid number choices for a black cell at (x,y):
-// any number that appears among white cells in the same row or column.
 func cellCandidates(puzzle grid, mask [][]bool, size, x, y int) []rune {
 	seen := map[rune]bool{}
 	for cx := range size {
@@ -335,7 +325,6 @@ func cellCandidates(puzzle grid, mask [][]bool, size, x, y int) []rune {
 	return result
 }
 
-// solverState is used during backtracking to track cell assignments.
 type solverState int
 
 const (
@@ -349,11 +338,6 @@ func countPuzzleSolutionsContext(ctx context.Context, puzzle grid, size, limit i
 	return s.count(make([]solverState, size*size), limit)
 }
 
-// hitoriSolver counts solutions by propagation plus branching. Each
-// assignment is pushed through the two local rules (a white cell shades every
-// same-number cell in its row and column; a shaded cell whitens its
-// neighbors) and every state is pruned as soon as the unshaded cells can no
-// longer stay connected.
 type hitoriSolver struct {
 	ctx    context.Context
 	puzzle grid
@@ -363,7 +347,7 @@ type hitoriSolver struct {
 	vals   []solverState
 	seen   []bool
 	stack  []int
-	shaded bool // set by assign when it shades a cell
+	shaded bool
 	cuts   cutFinder
 }
 
@@ -379,7 +363,6 @@ func newHitoriSolver(ctx context.Context, puzzle grid, size int) *hitoriSolver {
 	}
 }
 
-// assign sets cell c and propagates; it reports false on contradiction.
 func (s *hitoriSolver) assign(st []solverState, c int, v solverState) bool {
 	n := s.size
 	s.shaded = false
@@ -425,8 +408,6 @@ func (s *hitoriSolver) assign(st []solverState, c int, v solverState) bool {
 	return true
 }
 
-// connected reports whether all unshaded (white or unknown) cells form one
-// orthogonally connected region.
 func (s *hitoriSolver) connected(st []solverState) bool {
 	n := s.size
 	start := -1
@@ -467,9 +448,6 @@ func (s *hitoriSolver) connected(st []solverState) bool {
 	return reached == open
 }
 
-// branchCell picks the unknown cell whose number repeats most often among
-// the open cells of its row and column, or -1 when every cell is decided.
-// It also returns that count; 0 means no unknown cell still has a duplicate.
 func (s *hitoriSolver) branchCell(st []solverState) (int, int) {
 	n := s.size
 	best, bestScore := -1, -1
@@ -495,11 +473,6 @@ func (s *hitoriSolver) branchCell(st []solverState) (int, int) {
 	return best, bestScore
 }
 
-// countFree counts the solutions of a state whose unknown cells all lack
-// open duplicates. Leaving them all unshaded is one solution. Any other
-// shades extra cells, and since unshading a cell back never breaks a rule,
-// such a solution exists exactly when one cell can be shaded on its own:
-// each such cell is one more solution.
 func (s *hitoriSolver) countFree(st []solverState, limit int) int {
 	markCutCells(st, s.size, &s.cuts)
 	total := 1
@@ -567,12 +540,10 @@ func GenerateSeededContext(ctx context.Context, size int, blackRatio float64, rn
 		mask := generateValidMaskSeeded(size, blackRatio, rng)
 		puzzle := constructPuzzleSeeded(baseGrid, mask, rng)
 
-		// First try the random construction.
 		if countPuzzleSolutionsContext(ctx, puzzle, size, 2) == 1 {
 			return puzzle, nil
 		}
 
-		// Refine by trying different values for black cells.
 		refined, ok := refinePuzzleSeededContext(ctx, puzzle, mask, size, rng)
 		if ok {
 			return refined, nil

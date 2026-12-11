@@ -32,7 +32,6 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 			continue
 		}
 		report := nonogramDifficultyReport(elo, mode, hints, grade)
-		// A line-solvable puzzle always beats one that may need guessing.
 		if haveBest && grade.Solved != (bestReport.Confidence == difficulty.ConfidenceHigh) {
 			if grade.Solved {
 				bestHints, bestReport = hints, report
@@ -187,8 +186,6 @@ func normalizeNonogramMetric(value, low, high float64) float64 {
 	return (value - low) / (high - low)
 }
 
-// countLinePossibilities returns how many arrangements of hint fit a line of
-// length n: placing k blocks with free slack cells is C(free+k, k).
 func countLinePossibilities(n int, hint []int) int {
 	if len(hint) == 0 || (len(hint) == 1 && hint[0] == 0) {
 		return 1

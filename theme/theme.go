@@ -52,7 +52,7 @@ var (
 	mu        sync.RWMutex
 	current   Palette
 	allThemes []Theme
-	byName    map[string]int // lowercase name -> index in allThemes
+	byName    map[string]int
 )
 
 func init() {

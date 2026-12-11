@@ -22,7 +22,6 @@ func (s stat) mean() float64 {
 	return s.sum / s.n
 }
 
-// se is the standard error of the mean.
 func (s stat) se() float64 {
 	if s.n < 2 {
 		return 0
@@ -62,9 +61,6 @@ func loadResults(path string) ([]Result, error) {
 	return rs, sc.Err()
 }
 
-// aggregate groups results by variant. The rules score is the share of
-// validation rules followed on code-editing tasks: ran fmt, ran lint, used
-// -short, and avoided the full generator suite.
 func aggregate(rs []Result) map[string]*agg {
 	editing := map[string]bool{}
 	for _, t := range tasks() {
@@ -123,8 +119,6 @@ func printReport(w io.Writer, path string) error {
 	return err
 }
 
-// verdict says whether a variant differs from baseline by more than two
-// combined standard errors on pass rate, rules, or cost.
 func verdict(name string, a, base *agg) string {
 	if base == nil || name == "baseline" {
 		return ""
@@ -156,8 +150,6 @@ func verdict(name string, a, base *agg) string {
 	}
 }
 
-// writeTaskTable shows pass rate per variant and task, so a line that only
-// matters for one kind of job is not averaged away.
 func writeTaskTable(b *strings.Builder, rs []Result, variants []string) {
 	ts := tasks()
 	cells := map[[2]string]*stat{}

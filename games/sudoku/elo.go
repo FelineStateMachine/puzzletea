@@ -144,8 +144,6 @@ func countSolutionsRecWithEloStats(g *grid, limit int, masks *solverMasks, depth
 	return count
 }
 
-// techniqueWeight places each technique on a 0..1 difficulty scale. Puzzles
-// the technique solver cannot finish score 1.
 var techniqueWeight = [techCount]float64{
 	techHiddenSingle:     0,
 	techNakedSingle:      0.2,
@@ -175,9 +173,6 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 	}
 }
 
-// sudokuActualElo rates a puzzle mainly by the hardest human technique it
-// needs and how often advanced techniques recur, following Pelánek (2014).
-// Puzzles that need search fall back on backtracking effort.
 func sudokuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	technique := 1.0
 	if metrics["logic_solved"] == 1 && metrics["hardest_technique"] >= 0 {

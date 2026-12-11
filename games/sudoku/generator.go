@@ -155,8 +155,6 @@ func fillGridSeeded(g *grid, rng *rand.Rand) bool {
 	return fillGridRec(g, rng, &masks)
 }
 
-// countSolutions counts solutions of the grid up to limit using backtracking.
-// Returns 0 immediately if the grid already contains conflicting values.
 func countSolutions(g *grid, limit int) int {
 	if limit <= 0 {
 		return 0
@@ -169,7 +167,6 @@ func countSolutions(g *grid, limit int) int {
 	return countSolutionsRec(g, limit, &masks)
 }
 
-// countSolutionsRec is the recursive backtracking helper for countSolutions.
 func countSolutionsRec(g *grid, limit int, masks *solverMasks) int {
 	if limit <= 0 {
 		return 0
@@ -242,7 +239,6 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 	g := newGrid(nil)
 	fillGridSeeded(&g, rng)
 
-	// Build shuffled list of all positions
 	positions := make([]pos, 0, gridSize*gridSize)
 	for y := range gridSize {
 		for x := range gridSize {
@@ -253,8 +249,6 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 		positions[i], positions[j] = positions[j], positions[i]
 	})
 
-	// Iteratively remove cells in low-impact-first order while preserving
-	// uniqueness and keeping the puzzle within its technique ceiling.
 	ceiling := techniqueCeiling(providedCount)
 	filled := gridSize * gridSize
 	for len(positions) > 0 && filled > providedCount {
@@ -272,7 +266,6 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 		}
 	}
 
-	// Collect remaining filled cells as provided hints
 	var cells []cell
 	for y := range gridSize {
 		for x := range gridSize {
@@ -284,10 +277,6 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 	return cells
 }
 
-// techniqueCeiling maps a clue target to the hardest technique a puzzle with
-// that many givens may require.
-// The lowest clue targets return techCount, meaning no ceiling: those puzzles
-// may need search.
 func techniqueCeiling(providedCount int) technique {
 	switch {
 	case providedCount >= 45:
@@ -305,9 +294,6 @@ func techniqueCeiling(providedCount int) technique {
 	}
 }
 
-// removalKeepsPuzzle reports whether g still has exactly one solution that is
-// reachable without techniques harder than ceiling. A full solve by sound
-// deductions already proves uniqueness, so the ceilinged path skips search.
 func removalKeepsPuzzle(g *grid, ceiling technique) bool {
 	if ceiling >= techCount {
 		return countSolutions(g, 2) == 1

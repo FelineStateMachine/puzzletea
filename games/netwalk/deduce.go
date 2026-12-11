@@ -1,19 +1,8 @@
 package netwalk
 
-// deductionResult describes how far local edge reasoning gets on a puzzle.
-// Each tile keeps the set of orientations that still fit its neighbors: a
-// connector may not point off the board or into an empty cell, and two
-// neighbors must agree on whether the edge between them is used. Rounds
-// repeat until nothing changes.
 type deductionResult struct {
-	// unresolved counts tiles that still have more than one orientation
-	// once edge reasoning stalls; solving them needs lookahead or guessing.
-	unresolved int
-	// passes counts rounds that removed at least one orientation: the
-	// length of the longest chain of forced moves.
-	passes int
-	// initialChoices counts orientations open across all tiles before any
-	// neighbor reasoning, after the board edge and empty cells are applied.
+	unresolved     int
+	passes         int
 	initialChoices int
 }
 
@@ -50,9 +39,6 @@ func deducePuzzle(p Puzzle) deductionResult {
 		}
 	}
 
-	// Rounds are synchronous: every tile is checked against its neighbors'
-	// options from the previous round, so the round count is the depth of
-	// the longest chain of forced moves, whatever the scan order.
 	previous := make([][][]directionMask, p.Size)
 	for y := range p.Size {
 		previous[y] = make([][]directionMask, p.Size)
@@ -90,9 +76,6 @@ func deducePuzzle(p Puzzle) deductionResult {
 	return result
 }
 
-// pruneDomain drops orientations of the tile at (x, y) whose use of an edge
-// no orientation of the neighbor across that edge, as listed in previous,
-// can match.
 func pruneDomain(p Puzzle, previous, domains [][][]directionMask, x, y int) bool {
 	var supported [4][2]bool
 	for i, dir := range directions {

@@ -34,7 +34,6 @@ func borderColors(colors GridBorderColors, solved bool, bg color.Color) (color.C
 		return fg, background
 	}
 
-	// Tinted bridge/crosshair backgrounds need a contrast-aware foreground.
 	return theme.TextOnBG(background), background
 }
 

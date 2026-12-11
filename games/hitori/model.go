@@ -102,8 +102,6 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	return m, nil
 }
 
-// toggleMark sets the cell to the given mark if it's currently different,
-// otherwise clears it to unmarked.
 func (m *Model) toggleMark(mark cellMark) {
 	if m.marks[m.cursor.Y][m.cursor.X] == mark {
 		m.userMarks[m.cursor.Y][m.cursor.X] = unmarked
@@ -153,7 +151,6 @@ func (m Model) Reset() game.Gamer {
 }
 
 func (m Model) checkSolved() bool {
-	// At least one cell must be shaded for a valid solution.
 	hasShaded := false
 	for y := range m.size {
 		for x := range m.size {

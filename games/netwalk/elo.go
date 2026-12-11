@@ -54,8 +54,6 @@ func (band eloBand) generateElo(_ context.Context, seed string, elo difficulty.E
 	return gamer, bestReport, nil
 }
 
-// candidateFillOffset spreads candidates around the band's fill ratio, since
-// puzzles at one fill ratio still vary in how much reasoning they need.
 func candidateFillOffset(candidate int) float64 {
 	step := float64((candidate+1)/2) * candidateFillStep
 	if candidate%2 == 1 {
@@ -66,8 +64,6 @@ func candidateFillOffset(candidate int) float64 {
 
 const candidateFillStep = 0.03
 
-// modeForElo places the target within the band and picks the fill ratio at
-// the same relative position between the band's MinFill and MaxFill.
 func (band eloBand) modeForElo(elo difficulty.Elo) NetwalkMode {
 	n := float64(len(eloBands))
 	pos := difficulty.Score01(elo)*n - float64(difficulty.Band(elo, len(eloBands)))
@@ -142,14 +138,6 @@ func netwalkDifficultyMetrics(mode NetwalkMode, puzzle Puzzle) difficulty.Metric
 	return metrics
 }
 
-// netwalkActualElo rates a puzzle by how much a solver has to work out, not
-// by the generator settings that produced it. The main term counts the
-// orientations still open once the board edge and empty cells rule some out,
-// beyond one per tile: a puzzle whose tiles each fit only one way rates 0.
-// It is square-rooted so the first open choices weigh most; they are what
-// turn a fixed picture into a puzzle, while a few more on a crowded board
-// change little. The other terms add for long chains of forced moves and for
-// tiles that neighbor-by-neighbor reasoning cannot settle.
 func netwalkActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	score := 0.66*math.Sqrt(normalizeFloat(metrics["free_orientations"], 0, 240)) +
 		0.20*normalizeFloat(metrics["deduction_passes"], 0, 10) +

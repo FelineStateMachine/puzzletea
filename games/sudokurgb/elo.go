@@ -48,8 +48,6 @@ func providedCountForElo(elo difficulty.Elo) int {
 	return max(maxProvided-int(math.Round(score*(maxProvided-minProvided))), minProvided)
 }
 
-// candidateProvidedOffset spreads candidates over nearby clue counts, 0, -2,
-// +2, -4, +4 and so on, so the closest can absorb what the techniques add.
 func candidateProvidedOffset(candidate int) int {
 	step := 2 * ((candidate + 1) / 2)
 	if candidate%2 == 1 {
@@ -96,8 +94,6 @@ func scoreSudokuRGBElo(target difficulty.Elo, provided []cell) difficulty.Report
 	}
 }
 
-// techniqueWeight places each technique on a 0..1 difficulty scale. Puzzles
-// the technique solver cannot finish score 1.
 var techniqueWeight = [techCount]float64{
 	techSingle:        0,
 	techQuotaFill:     0.3,
@@ -105,7 +101,6 @@ var techniqueWeight = [techCount]float64{
 	techContradiction: 0.9,
 }
 
-// techniqueEffort is how much one use adds to a puzzle's reasoning load.
 var techniqueEffort = [techCount]float64{
 	techSingle:        0,
 	techQuotaFill:     0.5,
@@ -128,8 +123,6 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 	metrics["logic_effort"] = effort
 }
 
-// sudokuRGBActualElo rates open cells, the hardest human technique the
-// puzzle needs and the total reasoning effort, following Pelánek (2014).
 func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	technique := 1.0
 	if metrics["logic_solved"] == 1 {

@@ -44,17 +44,13 @@ type Model struct {
 	showFullHelp   bool
 	foundCells     [][]bool
 
-	// Mouse drag support: true while left-button is held after clicking a cell.
 	mouseDragging bool
 
-	// Screen geometry for mouse hit-testing.
 	termWidth, termHeight int
 
-	// Cached grid origin for mouse hit-testing (recomputed on resize/solve).
 	originX, originY int
 	originValid      bool
 
-	// Debug: last mouse event info.
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
 	lastMouseGridCol       int
@@ -143,14 +139,12 @@ func (m *Model) handleMouseClick(msg tea.MouseClickMsg) {
 
 	switch msg.Button {
 	case tea.MouseLeft:
-		// Click sets the selection start and begins a drag.
 		m.cursor.X, m.cursor.Y = col, row
 		m.selectionStart = m.cursor
 		m.selection = startSelected
 		m.mouseDragging = true
 
 	case tea.MouseRight:
-		// Right-click cancels the current selection.
 		m.selection = noSelection
 		m.mouseDragging = false
 	}
@@ -179,13 +173,10 @@ func (m *Model) handleMouseRelease() {
 		return
 	}
 
-	// Same cell as start: keep selection active (start is set, waiting
-	// for a second click/drag to define the end — mirrors keyboard flow).
 	if m.cursor.X == m.selectionStart.X && m.cursor.Y == m.selectionStart.Y {
 		return
 	}
 
-	// Try to validate and submit the selection.
 	m.validateSelection()
 	m.selection = noSelection
 }
@@ -262,11 +253,9 @@ func (m *Model) moveSelectionCursor(msg tea.KeyPressMsg) bool {
 
 func (m *Model) handleSelect() {
 	if m.selection == noSelection {
-		// Mark selection start
 		m.selectionStart = m.cursor
 		m.selection = startSelected
 	} else {
-		// Try to validate selection
 		m.validateSelection()
 		m.selection = noSelection
 	}
@@ -413,8 +402,6 @@ func (m Model) countFoundWords() int {
 	return count
 }
 
-// lineDirection returns the unit direction vector from start to end
-// and whether the line is valid (horizontal, vertical, or diagonal).
 func lineDirection(start, end game.Cursor) (dx, dy int, valid bool) {
 	if start.X == end.X && start.Y == end.Y {
 		return 0, 0, false
@@ -441,8 +428,6 @@ func lineDirection(start, end game.Cursor) (dx, dy int, valid bool) {
 	return dx, dy, true
 }
 
-// walkLine calls fn for each cell on the line from start to end.
-// Returns false if the line is not valid.
 func walkLine(start, end game.Cursor, fn func(x, y int)) bool {
 	dx, dy, valid := lineDirection(start, end)
 	if !valid {

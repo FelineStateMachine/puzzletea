@@ -25,8 +25,6 @@ func NewMode(width, height, maxRectSize int) ShikakuMode {
 	}
 }
 
-// eloBands holds generator parameters for equal-width Elo bands, easiest
-// first. spawnElo picks the band for the target Elo, then tunes it.
 var eloBands = []ShikakuMode{
 	NewMode(5, 5, 5),
 	NewMode(7, 7, 8),

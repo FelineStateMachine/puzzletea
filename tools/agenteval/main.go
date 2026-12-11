@@ -115,8 +115,6 @@ func main() {
 		t   Task
 		rep int
 	}
-	// Interleave reps across variants so a mid-run stop still leaves a
-	// balanced sample.
 	var queue []job
 	for rep := 1; rep <= *reps; rep++ {
 		for _, t := range ts {
@@ -152,7 +150,6 @@ func main() {
 				if r.Error != "" {
 					status = "error: " + r.Error
 					errs++
-					// Stop early when the setup, not the agent, is failing.
 					if errs >= 3 && errs*2 > done {
 						fmt.Fprintln(os.Stderr, "agenteval: most trials are erroring; stopping")
 						stop()

@@ -13,8 +13,8 @@ var _ game.Gamer = Model{}
 
 type Model struct {
 	puzzle         Puzzle
-	cursorIsland   int  // ID of island the cursor is on
-	selectedIsland *int // ID of island selected for bridge building, nil if none
+	cursorIsland   int
+	selectedIsland *int
 	keys           KeyMap
 	modeTitle      string
 	showFullHelp   bool
@@ -101,7 +101,6 @@ func (m Model) handleBridgeMode(msg tea.KeyPressMsg) Model {
 	return m
 }
 
-// moveCursor moves the cursor to the nearest island in direction (dx, dy).
 func (m Model) moveCursor(dx, dy int) Model {
 	adj := m.puzzle.FindAdjacentIsland(m.cursorIsland, dx, dy)
 	if adj != nil {
@@ -110,7 +109,6 @@ func (m Model) moveCursor(dx, dy int) Model {
 	return m
 }
 
-// cycleBridge cycles the bridge from the selected island toward (dx, dy): 0→1→2→0.
 func (m Model) cycleBridge(dx, dy int) Model {
 	if m.selectedIsland == nil {
 		return m
@@ -130,7 +128,6 @@ func (m Model) cycleBridge(dx, dy int) Model {
 	newCount := (currentCount + 1) % 3
 
 	if newCount > 0 && currentCount == 0 {
-		// Adding a new bridge — check for crossings
 		if m.puzzle.WouldCross(*m.selectedIsland, adj.ID) {
 			return m
 		}

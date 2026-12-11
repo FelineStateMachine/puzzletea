@@ -13,7 +13,6 @@ import (
 
 type Entry = schedule.Entry
 
-// eligibleModes is the flattened pool built from each package's DailyModes.
 var eligibleModes = buildEligibleModes()
 
 func buildEligibleModes() []Entry {

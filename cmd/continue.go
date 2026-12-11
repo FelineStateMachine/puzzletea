@@ -20,7 +20,6 @@ var continueCmd = &cobra.Command{
 	},
 }
 
-// continueGame looks up a saved game by name and launches the TUI.
 func continueGame(name string, cfg *config.Config) error {
 	s, err := openStoreFn(cfg.DBPath)
 	if err != nil {

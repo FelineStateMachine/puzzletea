@@ -16,7 +16,6 @@ func Elo(gameName, presetName string) (difficulty.Elo, bool) {
 	return difficulty.Elo(elo), ok
 }
 
-// Keys are normalized game names, then normalized preset names.
 var presetElo = map[string]map[string]int{
 	"fillomino": {
 		"mini 5x5":     300,
