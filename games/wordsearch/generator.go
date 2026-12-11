@@ -88,11 +88,17 @@ func generateWordSearchSeededWithStats(
 	words := selectWordsSeeded(wordCount, minLen, maxLen, rng)
 	orderWordsForPlacement(words)
 
-	placedWords := make([]Word, 0, len(words))
+	placed := &wordIndex{words: make([]Word, 0, len(words))}
 	stats := placementStats{TargetWords: len(words)}
 
+	used := make(map[string]struct{}, len(words))
 	for _, wordText := range words {
-		word, attemptStats := tryPlaceWordSeededWithFallback(g, wordText, allowedDirs, 100, rng)
+		used[wordText] = struct{}{}
+	}
+
+	for _, wordText := range words {
+		wordText = unusedWordFor(g, wordText, used, rng)
+		word, attemptStats := tryPlaceWordSeededWithFallback(g, placed, wordText, allowedDirs, 100, rng)
 
 		stats.RandomAttempts += attemptStats.RandomAttempts
 		stats.FallbackAttempts += attemptStats.FallbackAttempts
@@ -109,12 +115,27 @@ func generateWordSearchSeededWithStats(
 		if attemptStats.UsedFallback {
 			stats.FallbackPlaced++
 		}
-		placedWords = append(placedWords, *word)
 	}
 
-	fillEmptyCellsSeeded(g, rng)
+	fillEmptyCellsSeeded(g, placed, rng)
 
-	return g, placedWords, stats
+	return g, placed.words, stats
+}
+
+func unusedWordFor(g grid, text string, used map[string]struct{}, rng *rand.Rand) string {
+	if wordOccurrences(g, text, 1) == 0 {
+		return text
+	}
+	pool := wordsByLength[len(text)]
+	for range 32 {
+		candidate := pool[rng.IntN(len(pool))]
+		if _, taken := used[candidate]; taken || wordOccurrences(g, candidate, 1) > 0 {
+			continue
+		}
+		used[candidate] = struct{}{}
+		return candidate
+	}
+	return text
 }
 
 func selectWordsSeeded(count, minLen, maxLen int, rng *rand.Rand) []string {
@@ -177,17 +198,22 @@ func orderWordsForPlacement(words []string) {
 
 func tryPlaceWordSeededWithFallback(
 	g grid,
+	placed *wordIndex,
 	text string,
 	allowedDirs []Direction,
 	maxAttempts int,
 	rng *rand.Rand,
 ) (*Word, placementAttemptStats) {
-	word, randomAttempts := tryPlaceWordSeededRandom(g, text, allowedDirs, maxAttempts, rng)
+	if wordOccurrences(g, strings.ToUpper(text), 1) > 0 {
+		return nil, placementAttemptStats{}
+	}
+
+	word, randomAttempts := tryPlaceWordSeededRandom(g, placed, text, allowedDirs, maxAttempts, rng)
 	if word != nil {
 		return word, placementAttemptStats{RandomAttempts: randomAttempts}
 	}
 
-	fallbackWord, fallbackAttempts := tryPlaceWordSeededFallback(g, text, allowedDirs, rng)
+	fallbackWord, fallbackAttempts := tryPlaceWordSeededFallback(g, placed, text, allowedDirs, rng)
 	return fallbackWord, placementAttemptStats{
 		RandomAttempts:   randomAttempts,
 		FallbackAttempts: fallbackAttempts,
@@ -195,7 +221,7 @@ func tryPlaceWordSeededWithFallback(
 	}
 }
 
-func tryPlaceWordSeededRandom(g grid, text string, allowedDirs []Direction, maxAttempts int, rng *rand.Rand) (*Word, int) {
+func tryPlaceWordSeededRandom(g grid, placed *wordIndex, text string, allowedDirs []Direction, maxAttempts int, rng *rand.Rand) (*Word, int) {
 	text = strings.ToUpper(text)
 	if maxAttempts <= 0 || len(text) == 0 || len(allowedDirs) == 0 || len(g) == 0 || len(g[0]) == 0 {
 		return nil, 0
@@ -214,18 +240,15 @@ func tryPlaceWordSeededRandom(g grid, text string, allowedDirs []Direction, maxA
 		if !wordInBounds(x, y, dx, dy, len(text), width, height) {
 			continue
 		}
-		if !canPlaceWordAt(g, text, x, y, dx, dy) {
-			continue
+		if word := placeUniqueWordAt(g, placed, text, x, y, dir); word != nil {
+			return word, attempt
 		}
-
-		placeWordAt(g, text, x, y, dx, dy)
-		return newWord(text, x, y, dx, dy, dir), attempt
 	}
 
 	return nil, maxAttempts
 }
 
-func tryPlaceWordSeededFallback(g grid, text string, allowedDirs []Direction, rng *rand.Rand) (*Word, int) {
+func tryPlaceWordSeededFallback(g grid, placed *wordIndex, text string, allowedDirs []Direction, rng *rand.Rand) (*Word, int) {
 	text = strings.ToUpper(text)
 	if len(text) == 0 || len(allowedDirs) == 0 || len(g) == 0 || len(g[0]) == 0 {
 		return nil, 0
@@ -254,12 +277,9 @@ func tryPlaceWordSeededFallback(g grid, text string, allowedDirs []Direction, rn
 				if !wordInBounds(x, y, dx, dy, len(text), width, height) {
 					continue
 				}
-				if !canPlaceWordAt(g, text, x, y, dx, dy) {
-					continue
+				if word := placeUniqueWordAt(g, placed, text, x, y, dir); word != nil {
+					return word, attempts
 				}
-
-				placeWordAt(g, text, x, y, dx, dy)
-				return newWord(text, x, y, dx, dy, dir), attempts
 			}
 		}
 	}
@@ -286,12 +306,33 @@ func canPlaceWordAt(g grid, text string, x, y, dx, dy int) bool {
 	return true
 }
 
-func placeWordAt(g grid, text string, x, y, dx, dy int) {
-	for i := range len(text) {
-		cx := x + dx*i
-		cy := y + dy*i
-		g.Set(cx, cy, rune(text[i]))
+func placeUniqueWordAt(g grid, placed *wordIndex, text string, x, y int, dir Direction) *Word {
+	dx, dy := dir.Vector()
+	if !canPlaceWordAt(g, text, x, y, dx, dy) {
+		return nil
 	}
+
+	var filled []Position
+	for i := range len(text) {
+		pos := Position{X: x + dx*i, Y: y + dy*i}
+		if g.Get(pos.X, pos.Y) == ' ' {
+			g.Set(pos.X, pos.Y, rune(text[i]))
+			filled = append(filled, pos)
+		}
+	}
+
+	word := newWord(text, x, y, dx, dy, dir)
+	placed.add(*word)
+	for _, pos := range filled {
+		if placed.repeatsThrough(g, pos.X, pos.Y) {
+			placed.removeLast()
+			for _, undo := range filled {
+				g.Set(undo.X, undo.Y, ' ')
+			}
+			return nil
+		}
+	}
+	return word
 }
 
 func newWord(text string, x, y, dx, dy int, dir Direction) *Word {
@@ -307,14 +348,102 @@ func newWord(text string, x, y, dx, dy int, dir Direction) *Word {
 	}
 }
 
-func fillEmptyCellsSeeded(g grid, rng *rand.Rand) {
+func fillEmptyCellsSeeded(g grid, placed *wordIndex, rng *rand.Rand) {
 	letters := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 	for y := range g {
 		for x := range g[y] {
-			if g[y][x] == ' ' {
-				g[y][x] = rune(letters[rng.IntN(len(letters))])
+			if g[y][x] != ' ' {
+				continue
+			}
+			first := rng.IntN(len(letters))
+			for shift := range len(letters) {
+				g[y][x] = rune(letters[(first+shift)%len(letters)])
+				if !placed.repeatsThrough(g, x, y) {
+					break
+				}
 			}
 		}
 	}
+}
+
+type segment struct{ ax, ay, bx, by int }
+
+func newSegment(ax, ay, bx, by int) segment {
+	if by < ay || (by == ay && bx < ax) {
+		return segment{bx, by, ax, ay}
+	}
+	return segment{ax, ay, bx, by}
+}
+
+type letterHit struct{ word, offset int }
+
+type wordIndex struct {
+	words    []Word
+	segments []segment
+	hits     [26][]letterHit
+}
+
+func (ix *wordIndex) add(word Word) {
+	n := len(ix.words)
+	ix.words = append(ix.words, word)
+	ix.segments = append(ix.segments, newSegment(word.Start.X, word.Start.Y, word.End.X, word.End.Y))
+	for i := range len(word.Text) {
+		if c := int(word.Text[i]) - 'A'; c >= 0 && c < 26 {
+			ix.hits[c] = append(ix.hits[c], letterHit{n, i})
+		}
+	}
+}
+
+func (ix *wordIndex) removeLast() {
+	n := len(ix.words) - 1
+	text := ix.words[n].Text
+	for i := range len(text) {
+		if c := int(text[i]) - 'A'; c >= 0 && c < 26 {
+			ix.hits[c] = ix.hits[c][:len(ix.hits[c])-1]
+		}
+	}
+	ix.words = ix.words[:n]
+	ix.segments = ix.segments[:n]
+}
+
+func (ix *wordIndex) repeatsThrough(g grid, x, y int) bool {
+	c := int(g.Get(x, y)) - 'A'
+	if c < 0 || c >= 26 {
+		return false
+	}
+	for _, hit := range ix.hits[c] {
+		text := ix.words[hit.word].Text
+		last := len(text) - 1
+		for dir := Right; dir <= UpLeft; dir++ {
+			dx, dy := dir.Vector()
+			if hit.offset > 0 && g.Get(x-dx, y-dy) != rune(text[hit.offset-1]) {
+				continue
+			}
+			if hit.offset < last && g.Get(x+dx, y+dy) != rune(text[hit.offset+1]) {
+				continue
+			}
+			sx, sy := x-dx*hit.offset, y-dy*hit.offset
+			if !textAt(g, text, sx, sy, dx, dy) {
+				continue
+			}
+			if newSegment(sx, sy, sx+dx*last, sy+dy*last) != ix.segments[hit.word] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func textAt(g grid, text string, x, y, dx, dy int) bool {
+	last := len(text) - 1
+	if g.Get(x+dx*last, y+dy*last) != rune(text[last]) {
+		return false
+	}
+	for i := range last {
+		if g.Get(x+dx*i, y+dy*i) != rune(text[i]) {
+			return false
+		}
+	}
+	return true
 }
