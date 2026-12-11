@@ -132,15 +132,13 @@ func wordLengthStats(placements []WordPlacement) (minLength, maxLength int, aver
 }
 
 func bankLetterStats(bank string) (repeatedLetters int, entropy float64) {
-	counts := make(map[rune]int)
-	for _, letter := range bank {
-		counts[letter]++
-	}
-	for _, count := range counts {
-		if count > 1 {
-			repeatedLetters += count - 1
+	total := float64(len(bank))
+	for _, count := range countLetters(bank) {
+		if count == 0 {
+			continue
 		}
-		probability := float64(count) / float64(len([]rune(bank)))
+		repeatedLetters += int(count) - 1
+		probability := float64(count) / total
 		entropy -= probability * math.Log2(probability)
 	}
 	return repeatedLetters, entropy
