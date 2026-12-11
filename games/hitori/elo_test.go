@@ -86,17 +86,17 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	if report.ActualElo < difficulty.MinElo || report.ActualElo > difficulty.SoftCapElo {
 		t.Fatalf("ActualElo = %d, want in supported range", report.ActualElo)
 	}
-	if report.Confidence != difficulty.ConfidenceMedium {
-		t.Fatalf("Confidence = %q, want %q", report.Confidence, difficulty.ConfidenceMedium)
+	if report.Confidence != difficulty.ConfidenceHigh {
+		t.Fatalf("Confidence = %q, want %q", report.Confidence, difficulty.ConfidenceHigh)
 	}
 
 	requiredMetrics := []string{
 		"size",
 		"cells",
-		"target_black_pct",
-		"duplicate_cells",
-		"duplicate_groups",
-		"duplicate_pct",
+		"black_ratio",
+		"logic_solved",
+		"logic_effort",
+		"hardest_technique",
 		"solution_count",
 	}
 	for _, name := range requiredMetrics {
@@ -106,5 +106,25 @@ func TestSpawnEloPopulatesDifficultyReport(t *testing.T) {
 	}
 	if report.Metrics["solution_count"] != 1 {
 		t.Fatalf("solution_count = %v, want 1", report.Metrics["solution_count"])
+	}
+}
+
+func TestSpawnEloReachesBothEnds(t *testing.T) {
+	for _, seed := range []string{"ends-a", "ends-b"} {
+		_, easy, err := spawnElo(context.Background(), seed, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if easy.ActualElo > 250 {
+			t.Errorf("seed %q: Elo 0 request rated %d, want at most 250", seed, easy.ActualElo)
+		}
+		_, hard, err := spawnElo(context.Background(), seed, difficulty.SoftCapElo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hard.ActualElo < difficulty.SoftCapElo-250 {
+			t.Errorf("seed %q: Elo %d request rated %d, want at least %d",
+				seed, difficulty.SoftCapElo, hard.ActualElo, difficulty.SoftCapElo-250)
+		}
 	}
 }

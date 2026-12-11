@@ -63,12 +63,19 @@ var (
 	}
 )
 
-var eloBands = []NetwalkMode{
-	NewMode(5, 0.50, miniProfile),
-	NewMode(7, 0.57, easyProfile),
-	NewMode(9, 0.64, mediumProfile),
-	NewMode(11, 0.72, hardProfile),
-	NewMode(13, 0.78, expertProfile),
+type eloBand struct {
+	Size    int
+	MinFill float64
+	MaxFill float64
+	Profile generateProfile
+}
+
+var eloBands = []eloBand{
+	{Size: 5, MinFill: 0.12, MaxFill: 0.54, Profile: miniProfile},
+	{Size: 7, MinFill: 0.35, MaxFill: 0.67, Profile: easyProfile},
+	{Size: 9, MinFill: 0.45, MaxFill: 0.73, Profile: mediumProfile},
+	{Size: 11, MinFill: 0.47, MaxFill: 0.74, Profile: hardProfile},
+	{Size: 13, MinFill: 0.61, MaxFill: 0.90, Profile: expertProfile},
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{

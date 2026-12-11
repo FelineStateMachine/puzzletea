@@ -20,17 +20,18 @@ type wordSearchEloSpec struct {
 	allowedDirs []Direction
 }
 
-func (w WordSearchMode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	spec := wordSearchSpecForElo(w, elo)
+	var bestSpec wordSearchEloSpec
 	var bestGrid grid
 	var bestWords []Word
 	var bestReport difficulty.Report
 	haveBest := false
 	for candidate := range difficulty.CandidateCount(elo) {
+		spec := wordSearchSpecForElo(wordSearchCandidateElo(elo, candidate))
 		rng := wordSearchEloRNG(wordSearchCandidateSeed(seed, candidate), elo)
 		g, words, stats := generateWordSearchSeededWithStats(
 			spec.width,
@@ -43,6 +44,7 @@ func (w WordSearchMode) generateElo(_ context.Context, seed string, elo difficul
 		)
 		report := wordSearchDifficultyReport(elo, spec, words, stats)
 		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
+			bestSpec = spec
 			bestGrid = g
 			bestWords = words
 			bestReport = report
@@ -50,13 +52,14 @@ func (w WordSearchMode) generateElo(_ context.Context, seed string, elo difficul
 		}
 	}
 
-	mode := w
-	mode.Width = spec.width
-	mode.Height = spec.height
-	mode.WordCount = spec.wordCount
-	mode.MinWordLen = spec.minWordLen
-	mode.MaxWordLen = spec.maxWordLen
-	mode.AllowedDirs = append([]Direction(nil), spec.allowedDirs...)
+	mode := WordSearchMode{
+		Width:       bestSpec.width,
+		Height:      bestSpec.height,
+		WordCount:   bestSpec.wordCount,
+		MinWordLen:  bestSpec.minWordLen,
+		MaxWordLen:  bestSpec.maxWordLen,
+		AllowedDirs: bestSpec.allowedDirs,
+	}
 
 	gamer, err := New(mode, bestGrid, bestWords)
 	if err != nil {
@@ -66,32 +69,47 @@ func (w WordSearchMode) generateElo(_ context.Context, seed string, elo difficul
 	return gamer, bestReport, nil
 }
 
-func wordSearchSpecForElo(base WordSearchMode, elo difficulty.Elo) wordSearchEloSpec {
-	score := difficulty.Score01(elo)
-	dirCount := 3 + int(math.Round(score*5))
-	if dirCount > len(selectionDirections) {
-		dirCount = len(selectionDirections)
-	}
+const (
+	minEloCells           = 100
+	maxEloCells           = 400
+	minEloWords           = 4
+	maxEloWords           = 20
+	minEloWordLen         = 3.0
+	maxEloWordLen         = 9.0
+	minEloDecoys          = 88
+	maxEloDecoys          = 215
+	maxEloDirectionWeight = 0.5
+)
 
-	minLen := 3 + int(math.Floor(score*3))
-	maxLen := 5 + int(math.Round(score*5))
-	maxAllowedLen := max(base.Width, base.Height)
-	minLen = min(minLen, maxAllowedLen)
-	maxLen = min(maxLen, maxAllowedLen)
-	if maxLen < minLen {
-		maxLen = minLen
-	}
-	wordCount := 5 + int(math.Round(score*13))
-	wordCount = min(wordCount, max(1, base.Width*base.Height/minLen))
+func wordSearchSpecForElo(elo difficulty.Elo) wordSearchEloSpec {
+	score := difficulty.Score01(elo)
+
+	side := int(math.Round(math.Sqrt(minEloCells + score*(maxEloCells-minEloCells))))
+	dirCount := 1 + int(math.Round(score*float64(len(selectionDirections)-1)))
+
+	centerLen := minEloWordLen + score*(maxEloWordLen-minEloWordLen)
+	minLen := int(math.Floor(centerLen - score))
+	maxLen := min(int(math.Ceil(centerLen+score)), side)
+	maxLen = max(maxLen, minLen)
+	wordCount := minEloWords + int(math.Round(score*(maxEloWords-minEloWords)))
 
 	return wordSearchEloSpec{
-		width:       base.Width,
-		height:      base.Height,
+		width:       side,
+		height:      side,
 		wordCount:   wordCount,
 		minWordLen:  minLen,
 		maxWordLen:  maxLen,
 		allowedDirs: append([]Direction(nil), selectionDirections[:dirCount]...),
 	}
+}
+
+func wordSearchCandidateElo(elo difficulty.Elo, candidate int) difficulty.Elo {
+	const step = 25
+	offset := (candidate + 1) / 2 * step
+	if candidate%2 == 0 {
+		offset = -offset
+	}
+	return difficulty.ClampElo(elo + difficulty.Elo(offset))
 }
 
 func wordSearchEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -118,7 +136,7 @@ func wordSearchDifficultyReport(
 	stats placementStats,
 ) difficulty.Report {
 	metrics := wordSearchDifficultyMetrics(spec, words, stats)
-	actual := wordSearchActualElo(metrics, stats)
+	actual := wordSearchActualElo(metrics)
 
 	confidence := difficulty.ConfidenceHigh
 	if stats.PlacedWords != stats.TargetWords {
@@ -155,22 +173,34 @@ func wordSearchDifficultyMetrics(spec wordSearchEloSpec, words []Word, stats pla
 		"max_word_length":   float64(maxWordLen),
 		"unique_directions": float64(uniqueDirs),
 		"occupied_cells":    float64(occupied),
+		"decoy_cells":       float64(totalCells - occupied),
+		"direction_weight":  directionWeight(words),
 		"density":           safeRatio(occupied, totalCells),
 		"attempts_per_word": stats.AttemptsPerWord(),
 		"fallback_rate":     fallbackRate,
 	}
 }
 
-func wordSearchActualElo(metrics difficulty.Metrics, stats placementStats) difficulty.Elo {
-	score := 0.16*normalize(metrics["cells"], 100, 400) +
-		0.24*normalize(metrics["placed_words"], 5, 18) +
-		0.22*normalize(metrics["avg_word_length"], 3, 10) +
-		0.15*normalize(metrics["unique_directions"], 3, 8) +
-		0.16*normalize(metrics["density"], 0.08, 0.36) +
-		0.07*normalize(metrics["attempts_per_word"], 1, 20)
+func wordSearchActualElo(metrics difficulty.Metrics) difficulty.Elo {
+	score := 0.20*normalize(metrics["cells"], minEloCells, maxEloCells) +
+		0.10*normalize(metrics["decoy_cells"], minEloDecoys, maxEloDecoys) +
+		0.25*normalize(metrics["placed_words"], minEloWords, maxEloWords) +
+		0.15*normalize(metrics["avg_word_length"], minEloWordLen, maxEloWordLen) +
+		0.30*normalize(metrics["direction_weight"], 0, maxEloDirectionWeight)
 
-	score *= stats.SuccessRate()
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
+}
+
+func directionWeight(words []Word) float64 {
+	if len(words) == 0 {
+		return 0
+	}
+	last := float64(len(selectionDirections) - 1)
+	total := 0.0
+	for _, word := range words {
+		total += float64(word.Direction) / last
+	}
+	return total / float64(len(words))
 }
 
 func occupiedWordCells(words []Word) int {
@@ -226,8 +256,4 @@ func normalize(value, min, max float64) float64 {
 		return 1
 	}
 	return (value - min) / (max - min)
-}
-
-func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
-	return eloBands[difficulty.Band(elo, len(eloBands))].generateElo(ctx, seed, elo)
 }

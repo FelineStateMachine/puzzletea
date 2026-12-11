@@ -20,23 +20,6 @@ type WordSearchMode struct {
 	AllowedDirs []Direction
 }
 
-func NewMode(width, height, wordCount, minLen, maxLen int, allowedDirs []Direction) WordSearchMode {
-	return WordSearchMode{
-		Width:       width,
-		Height:      height,
-		WordCount:   wordCount,
-		MinWordLen:  minLen,
-		MaxWordLen:  maxLen,
-		AllowedDirs: allowedDirs,
-	}
-}
-
-var eloBands = []WordSearchMode{
-	NewMode(10, 10, 6, 3, 5, []Direction{Right, Down, DownRight}),
-	NewMode(15, 15, 10, 4, 7, []Direction{Right, Down, DownRight, DownLeft, Left, Up}),
-	NewMode(20, 20, 15, 5, 10, []Direction{Right, Down, DownRight, DownLeft, Left, Up, UpRight, UpLeft}),
-}
-
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{
 	Name:        "Word Search",
 	Description: "Find the hidden words in a letter grid.",

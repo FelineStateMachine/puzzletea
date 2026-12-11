@@ -26,10 +26,10 @@ func NewMode(size int, blackRatio float64) HitoriMode {
 var eloBands = []HitoriMode{
 	NewMode(5, 0.32),
 	NewMode(6, 0.32),
-	NewMode(8, 0.30),
+	NewMode(7, 0.30),
 	NewMode(9, 0.30),
 	NewMode(10, 0.30),
-	NewMode(12, 0.28),
+	NewMode(12, 0.30),
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{

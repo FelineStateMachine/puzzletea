@@ -348,6 +348,7 @@ type hitoriSolver struct {
 	seen   []bool
 	stack  []int
 	shaded bool
+	cuts   cutFinder
 }
 
 func newHitoriSolver(ctx context.Context, puzzle grid, size int) *hitoriSolver {
@@ -447,7 +448,7 @@ func (s *hitoriSolver) connected(st []solverState) bool {
 	return reached == open
 }
 
-func (s *hitoriSolver) branchCell(st []solverState) int {
+func (s *hitoriSolver) branchCell(st []solverState) (int, int) {
 	n := s.size
 	best, bestScore := -1, -1
 	for c, v := range st {
@@ -469,7 +470,30 @@ func (s *hitoriSolver) branchCell(st []solverState) int {
 			best, bestScore = c, score
 		}
 	}
-	return best
+	return best, bestScore
+}
+
+func (s *hitoriSolver) countFree(st []solverState, limit int) int {
+	markCutCells(st, s.size, &s.cuts)
+	total := 1
+	for c, v := range st {
+		if total >= limit {
+			break
+		}
+		if v == unknown && !s.cuts.cut[c] && !s.touchesBlack(st, c) {
+			total++
+		}
+	}
+	return total
+}
+
+func (s *hitoriSolver) touchesBlack(st []solverState, c int) bool {
+	n := s.size
+	x, y := c%n, c/n
+	return x > 0 && st[c-1] == black ||
+		x < n-1 && st[c+1] == black ||
+		y > 0 && st[c-n] == black ||
+		y < n-1 && st[c+n] == black
 }
 
 func (s *hitoriSolver) count(st []solverState, limit int) int {
@@ -480,9 +504,12 @@ func (s *hitoriSolver) count(st []solverState, limit int) int {
 	if s.steps&1023 == 0 && s.ctx.Err() != nil {
 		return -1
 	}
-	c := s.branchCell(st)
+	c, score := s.branchCell(st)
 	if c < 0 {
 		return 1
+	}
+	if score == 0 {
+		return s.countFree(st, limit)
 	}
 	total := 0
 	for _, v := range [2]solverState{black, white} {
