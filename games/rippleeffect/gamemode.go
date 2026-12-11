@@ -13,82 +13,85 @@ import (
 var HelpContent string
 
 type Mode struct {
-	Size       int
-	MaxCage    int
-	GivenRatio float64
-	profile    generationProfile
+	Size          int
+	MaxCage       int
+	GivenRatio    float64
+	MinGivenRatio float64
+	profile       generationProfile
 }
 
 func NewModeWithProfile(size, maxCage int, givenRatio float64, profile generationProfile) Mode {
 	return Mode{
-		Size:       size,
-		MaxCage:    maxCage,
-		GivenRatio: givenRatio,
-		profile:    profile,
+		Size:          size,
+		MaxCage:       maxCage,
+		GivenRatio:    givenRatio,
+		MinGivenRatio: givenRatio,
+		profile:       profile,
 	}
 }
 
 var eloBands = []Mode{
-	NewModeWithProfile(
-		5,
-		3,
-		0.69,
-		generationProfile{
+	{
+		Size:          5,
+		MaxCage:       3,
+		GivenRatio:    0.70,
+		MinGivenRatio: 0.30,
+		profile: generationProfile{
 			cageWeights:       []int{0, 5, 6, 3},
 			frontierSamples:   3,
 			shapeBias:         shapeBiasCompact,
-			minGivensByCage:   []int{0, 1, 1, 2},
+			minGivensByCage:   []int{0, 1, 0, 0},
 			maxSingletonCages: -1,
 		},
-	),
-	NewModeWithProfile(
-		6,
-		3,
-		0.64,
-		generationProfile{
+	},
+	{
+		Size:          6,
+		MaxCage:       3,
+		GivenRatio:    0.55,
+		MinGivenRatio: 0.25,
+		profile: generationProfile{
 			cageWeights:       []int{0, 3, 5, 4},
 			frontierSamples:   3,
 			shapeBias:         shapeBiasCompact,
-			minGivensByCage:   []int{0, 1, 1, 2},
 			maxSingletonCages: -1,
 		},
-	),
-	NewModeWithProfile(
-		7,
-		4,
-		0.50,
-		generationProfile{
+	},
+	{
+		Size:          7,
+		MaxCage:       4,
+		GivenRatio:    0.35,
+		MinGivenRatio: 0.15,
+		profile: generationProfile{
 			cageWeights:       []int{0, 0, 3, 5, 4},
 			frontierSamples:   2,
 			shapeBias:         shapeBiasNeutral,
-			minGivensByCage:   []int{0, 0, 0, 0, 0},
 			maxSingletonCages: 1,
 		},
-	),
-	NewModeWithProfile(
-		8,
-		4,
-		0.46,
-		generationProfile{
+	},
+	{
+		Size:          8,
+		MaxCage:       4,
+		GivenRatio:    0.30,
+		MinGivenRatio: 0.10,
+		profile: generationProfile{
 			cageWeights:       []int{0, 0, 1, 4, 5},
 			frontierSamples:   3,
 			shapeBias:         shapeBiasWinding,
-			minGivensByCage:   []int{0, 0, 0, 0, 0},
 			maxSingletonCages: 1,
 		},
-	),
-	NewModeWithProfile(
-		9,
-		5,
-		0.42,
-		generationProfile{
+	},
+	{
+		Size:          9,
+		MaxCage:       5,
+		GivenRatio:    0.25,
+		MinGivenRatio: 0,
+		profile: generationProfile{
 			cageWeights:       []int{0, 0, 1, 2, 4, 5},
 			frontierSamples:   4,
 			shapeBias:         shapeBiasWinding,
-			minGivensByCage:   []int{0, 0, 0, 0, 0, 0},
 			maxSingletonCages: 1,
 		},
-	),
+	},
 }
 
 var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{
@@ -107,5 +110,9 @@ var Entry = gameentry.NewEntry(gameentry.EntrySpec{
 })
 
 func (m Mode) generatePuzzleSeeded(rng *rand.Rand) (Puzzle, error) {
-	return generatePuzzleSeededWithProfile(m.Size, m.Size, m.MaxCage, m.GivenRatio, m.profile.withDefaults(m.MaxCage), rng)
+	return generatePuzzleSeededWithProfile(m.Size, m.Size, m.MaxCage, m.GivenRatio, m.profile, rng)
+}
+
+func (m Mode) generateLayout(rng *rand.Rand) (layout, error) {
+	return generateLayout(m.Size, m.Size, m.MaxCage, m.profile.withDefaults(m.MaxCage), rng)
 }

@@ -29,43 +29,54 @@ type generationProfile struct {
 	maxSingletonCages int
 }
 
+type layout struct {
+	cages    []Cage
+	geo      *geometry
+	solution grid
+}
+
 func generatePuzzleSeededWithProfile(width, height, maxCage int, givenRatio float64, profile generationProfile, rng *rand.Rand) (Puzzle, error) {
-	const maxAttempts = 48
 	profile = profile.withDefaults(maxCage)
+	l, err := generateLayout(width, height, maxCage, profile, rng)
+	if err != nil {
+		return Puzzle{}, err
+	}
+	return l.carve(givenRatio, profile, rng), nil
+}
+
+func generateLayout(width, height, maxCage int, profile generationProfile, rng *rand.Rand) (layout, error) {
+	const maxAttempts = 48
 	for range maxAttempts {
 		cages := generateCages(width, height, maxCage, profile, rng)
 		cages = normalizeSingletonCages(width, height, maxCage, cages, profile, rng)
-		geo, err := buildGeometry(width, height, cages)
-		if err != nil {
-			continue
-		}
-
-		solution, ok := generateSolution(geo, rng)
-		if !ok {
-			continue
-		}
-
-		givens := removeClues(geo, solution, givenRatio, profile, rng)
-		if countSolutions(geo, givens, 2) != 1 {
-			continue
-		}
 		if hasOversizeCage(cages, maxCage) {
 			continue
 		}
 		if profile.maxSingletonCages >= 0 && countSingletonCages(cages) > profile.maxSingletonCages {
 			continue
 		}
-
-		return Puzzle{
-			Width:    width,
-			Height:   height,
-			Cages:    cages,
-			Givens:   givens,
-			Solution: solution,
-		}, nil
+		geo, err := buildGeometry(width, height, cages)
+		if err != nil {
+			continue
+		}
+		solution, ok := generateSolution(geo, rng)
+		if !ok {
+			continue
+		}
+		return layout{cages: cages, geo: geo, solution: solution}, nil
 	}
 
-	return Puzzle{}, fmt.Errorf("generate ripple effect puzzle %dx%d: exceeded retry budget", width, height)
+	return layout{}, fmt.Errorf("generate ripple effect puzzle %dx%d: exceeded retry budget", width, height)
+}
+
+func (l layout) carve(givenRatio float64, profile generationProfile, rng *rand.Rand) Puzzle {
+	return Puzzle{
+		Width:    l.geo.width,
+		Height:   l.geo.height,
+		Cages:    l.cages,
+		Givens:   removeClues(l.geo, l.solution, givenRatio, profile, rng),
+		Solution: cloneGrid(l.solution),
+	}
 }
 
 func defaultCageWeights(maxCage int) []int {
@@ -397,79 +408,18 @@ func prefersFrontierScore(bias shapeBias, candidate, current int) bool {
 const fillSolutionBudget = 20000
 
 func generateSolution(geo *geometry, rng *rand.Rand) (grid, bool) {
-	state := newGrid(geo.width, geo.height)
+	s := newLogicSolver(geo)
+	st, _ := s.initial(newGrid(geo.width, geo.height))
 	budget := fillSolutionBudget
-	if fillSolution(geo, state, rng, &budget) {
-		return state, true
-	}
-	return nil, false
-}
-
-func fillSolution(geo *geometry, state grid, rng *rand.Rand, budget *int) bool {
-	if *budget <= 0 {
-		return false
-	}
-	*budget--
-	if !cagesFeasible(geo, state) {
-		return false
-	}
-	cell, candidates, ok := chooseNextFillCell(geo, state, rng)
+	solved, ok := s.fill(st, rng, &budget)
 	if !ok {
-		return true
+		return nil, false
 	}
-	if len(candidates) == 0 {
-		return false
+	solution := newGrid(geo.width, geo.height)
+	for c, v := range solved.vals {
+		solution[c/geo.width][c%geo.width] = v
 	}
-
-	for _, value := range candidates {
-		state[cell.y][cell.x] = value
-		if fillSolution(geo, state, rng, budget) {
-			return true
-		}
-		state[cell.y][cell.x] = 0
-	}
-
-	return false
-}
-
-func chooseNextFillCell(geo *geometry, state grid, rng *rand.Rand) (point, []int, bool) {
-	best := point{}
-	bestCandidates := []int(nil)
-	bestCount := 10
-	ties := 0
-
-	for y := range geo.height {
-		for x := range geo.width {
-			if state[y][x] != 0 {
-				continue
-			}
-			cell := point{x: x, y: y}
-			candidates := candidatesForCell(geo, state, cell)
-			if len(candidates) < bestCount {
-				best = cell
-				bestCandidates = candidates
-				bestCount = len(candidates)
-				ties = 1
-				continue
-			}
-			if len(candidates) == bestCount {
-				ties++
-				if rng.IntN(ties) == 0 {
-					best = cell
-					bestCandidates = candidates
-				}
-			}
-		}
-	}
-
-	if bestCount == 10 {
-		return point{}, nil, false
-	}
-
-	rng.Shuffle(len(bestCandidates), func(i, j int) {
-		bestCandidates[i], bestCandidates[j] = bestCandidates[j], bestCandidates[i]
-	})
-	return best, bestCandidates, true
+	return solution, true
 }
 
 func removeClues(geo *geometry, solution grid, givenRatio float64, profile generationProfile, rng *rand.Rand) grid {
@@ -514,7 +464,7 @@ func removeClues(geo *geometry, solution grid, givenRatio float64, profile gener
 		value := givens[cell.y][cell.x]
 		givens[cell.y][cell.x] = 0
 		remainingByCage[cageIdx]--
-		if countSolutions(geo, givens, 2) != 1 {
+		if !uniqueGivens(geo, givens) {
 			givens[cell.y][cell.x] = value
 			remainingByCage[cageIdx]++
 			continue
@@ -533,4 +483,8 @@ func minGivensForCage(profile generationProfile, cageSize int) int {
 		return max(0, min(profile.minGivensByCage[len(profile.minGivensByCage)-1], cageSize))
 	}
 	return max(0, min(profile.minGivensByCage[cageSize], cageSize))
+}
+
+func uniqueGivens(geo *geometry, givens grid) bool {
+	return solvedByPropagation(geo, givens) || countSolutions(geo, givens, 2) == 1
 }

@@ -28,8 +28,8 @@ the cage and ripple rules are satisfied.
 
 | Elo | Size | Notes |
 |---|---|---|
-| 0–600 | 5x5 | Compact cages with extra anchors |
-| 601–1200 | 6x6 | Steady clues and approachable spacing |
+| 0–600 | 5x5 | Compact cages, singletons given |
+| 601–1200 | 6x6 | Compact cages, fewer clues |
 | 1201–1800 | 7x7 | Mixed cage shapes with sparser anchors |
 | 1801–2400 | 8x8 | Longer cages with sparse anchors and wider scans |
 | 2401–3000 | 9x9 | Winding large cages with global ripple deductions |
@@ -37,8 +37,15 @@ the cage and ripple rules are satisfied.
 ## Elo Difficulty
 
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-picks a row of the difficulty bands table, then tunes the puzzle within it.
-The default is 1500.
+picks a row of the difficulty bands table, then removes more or fewer clues
+until the puzzle grades close to the target. The default is 1500.
+
+A technique solver grades each puzzle, always using the easiest step that
+makes progress: naked single, hidden single in a cage, cage subset, ripple
+reach (a cell every spot of a cage's value would rule out), and last a
+contradiction probe. The weighted step count sets the Elo on a log scale, so
+the grade measures the puzzle, not the settings that made it. A puzzle the
+solver can't finish rates 3000.
 
 ## Quick Start
 

@@ -16,80 +16,50 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, difficulty.Report{}, err
+
+	rng := rippleEffectEloRNG(seed, elo)
+	lo, hi := min(m.MinGivenRatio, m.GivenRatio), m.GivenRatio
+	profile := m.profile.withDefaults(m.MaxCage)
+	var l layout
+	var best Puzzle
+	var bestReport difficulty.Report
+	for i := range rippleEffectCandidateCount(m, elo) {
+		if err := ctx.Err(); err != nil {
+			return nil, difficulty.Report{}, err
+		}
+		if i%rippleEffectCarvesPerLayout == 0 {
+			next, err := m.generateLayout(rng)
+			if err != nil {
+				return nil, difficulty.Report{}, err
+			}
+			l = next
+		}
+		ratio := (lo + hi) / 2
+		puzzle := l.carve(ratio, profile, rng)
+		report := rippleEffectDifficultyReport(ctx, elo, ratio, puzzle)
+		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
+			best, bestReport = puzzle, report
+		}
+		if report.ActualElo < elo {
+			hi = ratio
+		} else {
+			lo = ratio
+		}
 	}
 
-	mode := rippleEffectModeForElo(m, elo)
-	puzzle, err := mode.generatePuzzleSeeded(rippleEffectEloRNG(seed, elo))
+	gamer, err := New(m, best)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-
-	gamer, err := New(mode, puzzle)
-	if err != nil {
-		return nil, difficulty.Report{}, err
-	}
-	report := rippleEffectDifficultyReport(ctx, elo, mode, puzzle)
-	return gamer, report, nil
+	return gamer, bestReport, nil
 }
 
-func rippleEffectModeForElo(base Mode, elo difficulty.Elo) Mode {
-	score := difficulty.Score01(elo)
-	maxCage := min(base.Size, 3+int(math.Round(score)))
-	givenRatio := 0.69 - score*0.21
-	profile := rippleEffectProfileForElo(score, maxCage)
+const rippleEffectCarvesPerLayout = 2
 
-	mode := base
-	mode.MaxCage = maxCage
-	mode.GivenRatio = givenRatio
-	mode.profile = profile
-	return mode
-}
-
-func rippleEffectProfileForElo(score float64, maxCage int) generationProfile {
-	switch {
-	case score < 0.20:
-		return generationProfile{
-			cageWeights:       []int{0, 5, 6, 3},
-			frontierSamples:   3,
-			shapeBias:         shapeBiasCompact,
-			minGivensByCage:   []int{0, 1, 1, 2},
-			maxSingletonCages: -1,
-		}
-	case score < 0.42:
-		return generationProfile{
-			cageWeights:       []int{0, 3, 5, 4},
-			frontierSamples:   3,
-			shapeBias:         shapeBiasCompact,
-			minGivensByCage:   []int{0, 1, 1, 2},
-			maxSingletonCages: -1,
-		}
-	case score < 0.65:
-		return generationProfile{
-			cageWeights:       growIntSlice([]int{0, 0, 3, 5, 4}, maxCage+1),
-			frontierSamples:   2,
-			shapeBias:         shapeBiasNeutral,
-			minGivensByCage:   make([]int, maxCage+1),
-			maxSingletonCages: 1,
-		}
-	case score < 0.86:
-		return generationProfile{
-			cageWeights:       growIntSlice([]int{0, 0, 1, 4, 5}, maxCage+1),
-			frontierSamples:   3,
-			shapeBias:         shapeBiasWinding,
-			minGivensByCage:   make([]int, maxCage+1),
-			maxSingletonCages: 1,
-		}
-	default:
-		return generationProfile{
-			cageWeights:       growIntSlice([]int{0, 0, 1, 2, 4, 5}, maxCage+1),
-			frontierSamples:   4,
-			shapeBias:         shapeBiasWinding,
-			minGivensByCage:   make([]int, maxCage+1),
-			maxSingletonCages: 1,
-		}
-	}
+func rippleEffectCandidateCount(m Mode, elo difficulty.Elo) int {
+	largest := eloBands[len(eloBands)-1].Size
+	scale := float64(largest*largest) / float64(m.Size*m.Size)
+	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(3, max(1, scale))))
 }
 
 func rippleEffectEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
@@ -100,12 +70,12 @@ func rippleEffectEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
 	))
 }
 
-func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, mode Mode, puzzle Puzzle) difficulty.Report {
+func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, ratio float64, puzzle Puzzle) difficulty.Report {
 	geo, err := buildGeometry(puzzle.Width, puzzle.Height, puzzle.Cages)
 	if err != nil {
 		return difficulty.Report{
 			TargetElo:  target,
-			ActualElo:  target,
+			ActualElo:  difficulty.SoftCapElo,
 			Confidence: difficulty.ConfidenceLow,
 			Metrics: difficulty.Metrics{
 				"width":  float64(puzzle.Width),
@@ -114,14 +84,21 @@ func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, mo
 		}
 	}
 
-	solutions := countSolutionsContext(ctx, geo, puzzle.Givens, 2)
-	metrics := rippleEffectDifficultyMetrics(mode, puzzle, geo, solutions)
+	metrics := rippleEffectDifficultyMetrics(puzzle, ratio)
+	grade := gradeLogic(geo, puzzle.Givens)
+	addLogicMetrics(metrics, grade)
 	confidence := difficulty.ConfidenceHigh
-	if solutions < 0 {
-		confidence = difficulty.ConfidenceLow
-		metrics["solver_limited"] = 1
-	} else if solutions != 1 {
-		confidence = difficulty.ConfidenceLow
+	if grade.Solved {
+		metrics["solution_count"] = 1
+	} else {
+		solutions := countSolutionsContext(ctx, geo, puzzle.Givens, 2)
+		metrics["solution_count"] = float64(solutions)
+		if solutions < 0 {
+			confidence = difficulty.ConfidenceLow
+			metrics["solver_limited"] = 1
+		} else if solutions != 1 {
+			confidence = difficulty.ConfidenceLow
+		}
 	}
 
 	return difficulty.Report{
@@ -132,10 +109,32 @@ func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, mo
 	}
 }
 
-func rippleEffectDifficultyMetrics(mode Mode, puzzle Puzzle, geo *geometry, solutions int) difficulty.Metrics {
+var techniqueEffort = [techCount]float64{
+	techNakedSingle:   0.1,
+	techHiddenSingle:  0.2,
+	techCageSubset:    0.6,
+	techRippleReach:   0.6,
+	techContradiction: 2,
+}
+
+func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
+	solved := 0.0
+	if grade.Solved {
+		solved = 1
+	}
+	effort := 0.0
+	for t := range techCount {
+		effort += techniqueEffort[t] * float64(grade.Uses[t])
+		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
+	}
+	metrics["logic_solved"] = solved
+	metrics["hardest_technique"] = float64(grade.Hardest)
+	metrics["logic_effort"] = effort
+}
+
+func rippleEffectDifficultyMetrics(puzzle Puzzle, ratio float64) difficulty.Metrics {
 	cells := puzzle.Width * puzzle.Height
 	givens := countFilledCells(puzzle.Givens)
-	empty := cells - givens
 	cageCount := len(puzzle.Cages)
 	singletons := 0
 	maxCageSize := 0
@@ -145,9 +144,7 @@ func rippleEffectDifficultyMetrics(mode Mode, puzzle Puzzle, geo *geometry, solu
 		if size == 1 {
 			singletons++
 		}
-		if size > maxCageSize {
-			maxCageSize = size
-		}
+		maxCageSize = max(maxCageSize, size)
 		totalCageSize += size
 	}
 
@@ -155,17 +152,14 @@ func rippleEffectDifficultyMetrics(mode Mode, puzzle Puzzle, geo *geometry, solu
 		"width":           float64(puzzle.Width),
 		"height":          float64(puzzle.Height),
 		"cells":           float64(cells),
-		"max_cage":        float64(mode.MaxCage),
 		"actual_max_cage": float64(maxCageSize),
 		"cage_count":      float64(cageCount),
 		"avg_cage_size":   rippleEffectRatio(totalCageSize, cageCount),
 		"singleton_cages": float64(singletons),
 		"given_count":     float64(givens),
-		"empty_count":     float64(empty),
+		"empty_count":     float64(cells - givens),
 		"given_density":   rippleEffectRatio(givens, cells),
-		"target_givens":   mode.GivenRatio,
-		"solution_count":  float64(solutions),
-		"geometry_cages":  float64(len(geo.cages)),
+		"given_ratio":     ratio,
 	}
 }
 
@@ -181,17 +175,22 @@ func countFilledCells(g grid) int {
 	return count
 }
 
-func rippleEffectActualElo(metrics difficulty.Metrics) difficulty.Elo {
-	metricScore := 0.26*rippleEffectNormalize(metrics["cells"], 25, 81) +
-		0.22*rippleEffectNormalize(1-metrics["given_density"], 0.20, 0.65) +
-		0.18*rippleEffectNormalize(metrics["actual_max_cage"], 3, 5) +
-		0.14*rippleEffectNormalize(metrics["avg_cage_size"], 1.5, 4.2) +
-		0.12*rippleEffectNormalize(metrics["empty_count"], 8, 52) +
-		0.08*(1-rippleEffectNormalize(metrics["singleton_cages"], 0, 6))
-	targetScore := rippleEffectNormalize(0.69-metrics["target_givens"], 0, 0.21)
-	score := 0.80*targetScore + 0.20*metricScore
+var rippleEffectEffortKnots = [...]float64{0.9, 1.8, 3.5, 6, 11, 30}
 
-	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
+func rippleEffectActualElo(metrics difficulty.Metrics) difficulty.Elo {
+	if metrics["logic_solved"] != 1 {
+		return difficulty.SoftCapElo
+	}
+	knots := rippleEffectEffortKnots
+	step := float64(difficulty.SoftCapElo) / float64(len(knots)-1)
+	effort := math.Log(max(metrics["logic_effort"], knots[0]))
+	for i := 1; i < len(knots); i++ {
+		if high := math.Log(knots[i]); effort <= high || i == len(knots)-1 {
+			frac := rippleEffectNormalize(effort, math.Log(knots[i-1]), high)
+			return difficulty.ClampElo(difficulty.Elo(math.Round((float64(i-1) + frac) * step)))
+		}
+	}
+	return difficulty.SoftCapElo
 }
 
 func rippleEffectRatio(numerator, denominator int) float64 {
