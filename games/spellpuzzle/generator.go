@@ -2,7 +2,9 @@ package spellpuzzle
 
 import (
 	"errors"
+	"iter"
 	"math"
+	"math/bits"
 	"math/rand/v2"
 	"sort"
 )
@@ -44,7 +46,7 @@ func GeneratePuzzleSeeded(mode SpellPuzzleMode, rng *rand.Rand) (GeneratedPuzzle
 			continue
 		}
 
-		placements, ok := buildCrossword(bank, candidates, mode.BoardWordCount, rng)
+		placements, ok := buildCrossword(candidates, mode.BoardWordCount, rng)
 		if !ok {
 			continue
 		}
@@ -79,7 +81,16 @@ func GeneratePuzzleSeeded(mode SpellPuzzleMode, rng *rand.Rand) (GeneratedPuzzle
 	return GeneratedPuzzle{}, errNoPuzzleFound
 }
 
-func buildCrossword(bank string, candidates []string, want int, rng *rand.Rand) ([]WordPlacement, bool) {
+const crosswordNodeBudget = 40
+
+type crosswordSearch struct {
+	candidates []string
+	byLength   map[int][]string
+	want       int
+	budget     int
+}
+
+func buildCrossword(candidates []string, want int, rng *rand.Rand) ([]WordPlacement, bool) {
 	ordered := rankBoardCandidates(candidates)
 	if len(ordered) < want {
 		return nil, false
@@ -89,38 +100,40 @@ func buildCrossword(bank string, candidates []string, want int, rng *rand.Rand) 
 	firstWords := append([]string(nil), ordered[:firstWordCount]...)
 	shuffleStrings(firstWords, rng)
 
+	byLength := make(map[int][]string)
+	for _, word := range ordered {
+		byLength[len(word)] = append(byLength[len(word)], word)
+	}
+	search := crosswordSearch{candidates: ordered, byLength: byLength, want: want, budget: crosswordNodeBudget}
 	for _, firstWord := range firstWords {
-		state := crosswordState{
-			Cells: map[Position]crosswordCell{},
-		}
-		firstPlacement := WordPlacement{
+		state := applyPlacement(crosswordState{Cells: map[Position]crosswordCell{}}, WordPlacement{
 			Text:        firstWord,
 			Start:       Position{X: 0, Y: 0},
 			Orientation: Horizontal,
-		}
-		state = applyPlacement(state, firstPlacement)
+		})
 		used := map[string]struct{}{firstWord: {}}
-		if solved, ok := placeRemainingWords(state, ordered, used, want, rng); ok {
+		if solved, ok := search.place(state, used); ok {
 			return solved.Placements, true
 		}
 	}
-
-	_ = bank
 	return nil, false
 }
 
-func placeRemainingWords(state crosswordState, candidates []string, used map[string]struct{}, want int, rng *rand.Rand) (crosswordState, bool) {
-	if len(state.Placements) == want {
-		return state, true
-	}
-
-	ranked := rankWordsForState(state, candidates, used)
-	if len(ranked) == 0 {
+func (s *crosswordSearch) place(state crosswordState, used map[string]struct{}) (crosswordState, bool) {
+	if s.budget <= 0 {
 		return crosswordState{}, false
 	}
+	s.budget--
+	complete := len(state.Placements) == s.want
+	if s.hasAmbiguousSlot(state, used, complete) {
+		return crosswordState{}, false
+	}
+	if complete {
+		return state, countBoardSolutions(state.Placements, s.candidates, 2) == 1
+	}
 
-	need := want - len(state.Placements)
-	if len(ranked) < need {
+	ranked := rankWordsForState(state, s.candidates, used)
+	if len(ranked) < s.want-len(state.Placements) {
 		return crosswordState{}, false
 	}
 
@@ -130,41 +143,73 @@ func placeRemainingWords(state crosswordState, candidates []string, used map[str
 			continue
 		}
 		sortPlacements(placements, state)
-		limit := min(len(placements), 8)
-		for _, placement := range placements[:limit] {
-			nextState := applyPlacement(state, placement)
+		for _, placement := range placements[:min(len(placements), 8)] {
 			nextUsed := cloneWordSet(used)
 			nextUsed[word] = struct{}{}
-			if solved, ok := placeRemainingWords(nextState, candidates, nextUsed, want, rng); ok {
+			if solved, ok := s.place(applyPlacement(state, placement), nextUsed); ok {
 				return solved, true
+			}
+			if s.budget <= 0 {
+				return crosswordState{}, false
 			}
 		}
 	}
-
 	return crosswordState{}, false
+}
+
+func (s *crosswordSearch) hasAmbiguousSlot(state crosswordState, used map[string]struct{}, complete bool) bool {
+	for _, slot := range state.Placements {
+		positions := slot.Positions()
+		fixed := make([]bool, len(positions))
+		open := false
+		for i, pos := range positions {
+			fixed[i] = state.Cells[pos].Horizontal && state.Cells[pos].Vertical
+			open = open || (!fixed[i] && crossable(state.Cells, pos, slot.Orientation))
+		}
+		if open && !complete {
+			continue
+		}
+		for _, word := range s.byLength[len(slot.Text)] {
+			if _, ok := used[word]; ok {
+				continue
+			}
+			if matchesFixed(word, slot.Text, fixed) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func crossable(cells map[Position]crosswordCell, pos Position, orientation Orientation) bool {
+	if orientation == Horizontal {
+		return !hasCell(cells, Position{X: pos.X, Y: pos.Y - 1}) && !hasCell(cells, Position{X: pos.X, Y: pos.Y + 1})
+	}
+	return !hasCell(cells, Position{X: pos.X - 1, Y: pos.Y}) && !hasCell(cells, Position{X: pos.X + 1, Y: pos.Y})
+}
+
+func matchesFixed(word, pattern string, fixed []bool) bool {
+	for i := range fixed {
+		if fixed[i] && word[i] != pattern[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func rankBoardCandidates(candidates []string) []string {
 	ordered := append([]string(nil), candidates...)
+	wordsWith := make(map[rune]int)
+	for _, word := range ordered {
+		for letter := range distinctLetters(word) {
+			wordsWith[letter]++
+		}
+	}
 	overlap := make(map[string]int, len(ordered))
 	for _, word := range ordered {
-		score := 0
-		seen := map[rune]struct{}{}
-		for _, letter := range word {
-			if _, ok := seen[letter]; ok {
-				continue
-			}
-			seen[letter] = struct{}{}
-			for _, other := range ordered {
-				if word == other {
-					continue
-				}
-				if stringsContainsRune(other, letter) {
-					score++
-				}
-			}
+		for letter := range distinctLetters(word) {
+			overlap[word] += wordsWith[letter] - 1
 		}
-		overlap[word] = score
 	}
 
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -185,18 +230,18 @@ func rankWordsForState(state crosswordState, candidates []string, used map[strin
 		Score int
 	}
 
+	cellsWith := make(map[rune]int)
+	for _, cell := range state.Cells {
+		cellsWith[cell.Letter]++
+	}
 	scored := make([]scoredWord, 0, len(candidates))
-	cellPositions := sortedCellPositions(state.Cells)
 	for _, word := range candidates {
 		if _, ok := used[word]; ok {
 			continue
 		}
 		score := len(word) * 10
-		for _, pos := range cellPositions {
-			cell := state.Cells[pos]
-			if stringsContainsRune(word, cell.Letter) {
-				score += 3
-			}
+		for letter := range distinctLetters(word) {
+			score += 3 * cellsWith[letter]
 		}
 		scored = append(scored, scoredWord{Word: word, Score: score})
 	}
@@ -503,13 +548,18 @@ func reverseWord(word string) string {
 	return string(runes)
 }
 
-func stringsContainsRune(text string, target rune) bool {
-	for _, letter := range text {
-		if letter == target {
-			return true
+func distinctLetters(word string) iter.Seq[rune] {
+	var mask uint32
+	for _, letter := range word {
+		mask |= 1 << (letter - 'A')
+	}
+	return func(yield func(rune) bool) {
+		for m := mask; m != 0; m &= m - 1 {
+			if !yield('A' + rune(bits.TrailingZeros32(m))) {
+				return
+			}
 		}
 	}
-	return false
 }
 
 func hasCell(cells map[Position]crosswordCell, pos Position) bool {
