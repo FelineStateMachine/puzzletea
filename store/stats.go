@@ -56,7 +56,7 @@ func (s *Store) GetCategoryStats() ([]CategoryStat, error) {
 // GetModeStats returns per-mode victory counts from the mode_stats view.
 func (s *Store) GetModeStats() ([]ModeStat, error) {
 	rows, err := s.db.Query(
-		`SELECT game_type, mode, victories, daily_victories, difficulty_elo
+		`SELECT game_type, mode, victories, daily_victories, difficulty_elo, weekly_bonus_xp
 		 FROM mode_stats`,
 	)
 	if err != nil {
@@ -70,7 +70,7 @@ func (s *Store) GetModeStats() ([]ModeStat, error) {
 		var difficultyElo sql.NullInt64
 		if err := rows.Scan(
 			&ms.GameType, &ms.Mode, &ms.Victories, &ms.DailyVictories,
-			&difficultyElo,
+			&difficultyElo, &ms.WeeklyBonusXP,
 		); err != nil {
 			return nil, fmt.Errorf("scanning mode_stats row: %w", err)
 		}
@@ -80,15 +80,7 @@ func (s *Store) GetModeStats() ([]ModeStat, error) {
 		}
 		stats = append(stats, ms)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	stats, err = s.applyWeeklyBonusXP(stats)
-	if err != nil {
-		return nil, err
-	}
-	return stats, nil
+	return stats, rows.Err()
 }
 
 // GetDailyStreakDates returns distinct completion dates for daily games,
@@ -173,57 +165,4 @@ func (s *Store) GetCurrentWeeklyHighestCompletedIndex(year, week int) (int, erro
 		return 0, nil
 	}
 	return int(highest.Int64), nil
-}
-
-func (s *Store) applyWeeklyBonusXP(stats []ModeStat) ([]ModeStat, error) {
-	rows, err := s.db.Query(
-		`SELECT week_index, game_type, mode
-		 FROM games
-		 WHERE status = 'completed'
-		   AND run_kind = ?`,
-		string(RunKindWeekly),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("querying completed weekly games: %w", err)
-	}
-	defer rows.Close()
-
-	type key struct {
-		gameType string
-		mode     string
-	}
-
-	indexByKey := make(map[key]int, len(stats))
-	for i := range stats {
-		indexByKey[key{gameType: stats[i].GameType, mode: stats[i].Mode}] = i
-	}
-
-	for rows.Next() {
-		var weekIndex int
-		var gameType string
-		var mode string
-		if err := rows.Scan(&weekIndex, &gameType, &mode); err != nil {
-			return nil, fmt.Errorf("scanning completed weekly game: %w", err)
-		}
-
-		k := key{gameType: gameType, mode: mode}
-		i, ok := indexByKey[k]
-		if !ok {
-			stats = append(stats, ModeStat{
-				GameType:  gameType,
-				Mode:      mode,
-				Victories: 1,
-			})
-			i = len(stats) - 1
-			indexByKey[k] = i
-		}
-		if weekIndex >= 10 {
-			stats[i].WeeklyBonusXP += weekIndex / 10
-		}
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading completed weekly games: %w", err)
-	}
-	return stats, nil
 }

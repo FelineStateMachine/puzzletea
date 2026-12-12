@@ -7,12 +7,20 @@ import (
 	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
 )
 
-const currentSchemaVersion = 8
+const currentSchemaVersion = 9
+
+// sqlExecer is the subset of *sql.DB and *sql.Tx that migrations use, so
+// each migration can run inside its own transaction.
+type sqlExecer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
 
 type migration struct {
 	version int
 	name    string
-	apply   func(*sql.DB) error
+	apply   func(sqlExecer) error
 }
 
 var schemaMigrations = []migration{
@@ -24,6 +32,7 @@ var schemaMigrations = []migration{
 	{version: 6, name: "backfill Elo for named difficulty presets", apply: backfillLegacyModeElo},
 	{version: 7, name: "drop preferred mode from stats views", apply: refreshStatsViews},
 	{version: 8, name: "add active play time", apply: ensureActivePlayColumn},
+	{version: 9, name: "add weekly XP to stats views and index games", apply: refreshStatsViewsAndIndexes},
 }
 
 type gameRowMeta struct {
@@ -50,6 +59,16 @@ func runMigrations(db *sql.DB) error {
 		if err != nil {
 			return err
 		}
+		if version == 0 {
+			// A fresh database gets the current schema in one step instead of
+			// replaying every historical migration.
+			return inTx(db, func(tx sqlExecer) error {
+				if err := createCurrentSchema(tx); err != nil {
+					return err
+				}
+				return setSchemaVersion(tx, currentSchemaVersion)
+			})
+		}
 		if err := setSchemaVersion(db, version); err != nil {
 			return err
 		}
@@ -59,14 +78,51 @@ func runMigrations(db *sql.DB) error {
 		if m.version <= version {
 			continue
 		}
-		if err := m.apply(db); err != nil {
-			return fmt.Errorf("applying migration %d (%s): %w", m.version, m.name, err)
-		}
-		if err := setSchemaVersion(db, m.version); err != nil {
+		err := inTx(db, func(tx sqlExecer) error {
+			if err := m.apply(tx); err != nil {
+				return fmt.Errorf("applying migration %d (%s): %w", m.version, m.name, err)
+			}
+			return setSchemaVersion(tx, m.version)
+		})
+		if err != nil {
 			return err
 		}
 	}
 
+	return nil
+}
+
+// inTx runs fn in a transaction, so a failed migration leaves the database at
+// its previous schema version instead of half-applied.
+func inTx(db *sql.DB, fn func(sqlExecer) error) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("starting migration transaction: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing migration: %w", err)
+	}
+	return nil
+}
+
+func createCurrentSchema(db sqlExecer) error {
+	if err := createGamesSchema(db); err != nil {
+		return err
+	}
+	return refreshStatsViewsAndIndexes(db)
+}
+
+func refreshStatsViewsAndIndexes(db sqlExecer) error {
+	if err := refreshStatsViews(db); err != nil {
+		return err
+	}
+	if _, err := db.Exec(createGamesIndexesSQL); err != nil {
+		return fmt.Errorf("creating games indexes: %w", err)
+	}
 	return nil
 }
 
@@ -83,7 +139,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	return nil
 }
 
-func schemaVersion(db *sql.DB) (int, error) {
+func schemaVersion(db sqlExecer) (int, error) {
 	var version int
 	err := db.QueryRow(`SELECT version FROM schema_migrations WHERE id = 1`).Scan(&version)
 	if err == sql.ErrNoRows {
@@ -95,7 +151,7 @@ func schemaVersion(db *sql.DB) (int, error) {
 	return version, nil
 }
 
-func setSchemaVersion(db *sql.DB, version int) error {
+func setSchemaVersion(db sqlExecer, version int) error {
 	_, err := db.Exec(`
 INSERT INTO schema_migrations (id, version)
 VALUES (1, ?)
@@ -109,7 +165,7 @@ SET version = excluded.version,
 	return nil
 }
 
-func detectSchemaVersion(db *sql.DB) (int, error) {
+func detectSchemaVersion(db sqlExecer) (int, error) {
 	exists, err := tableExists(db, "games")
 	if err != nil {
 		return 0, err
@@ -152,14 +208,14 @@ func detectSchemaVersion(db *sql.DB) (int, error) {
 	return 5, nil
 }
 
-func createGamesSchema(db *sql.DB) error {
+func createGamesSchema(db sqlExecer) error {
 	if _, err := db.Exec(createTableSQL); err != nil {
 		return fmt.Errorf("creating games table: %w", err)
 	}
 	return nil
 }
 
-func migrateGameMetadata(db *sql.DB) error {
+func migrateGameMetadata(db sqlExecer) error {
 	if err := ensureGameColumns(db); err != nil {
 		return err
 	}
@@ -169,7 +225,7 @@ func migrateGameMetadata(db *sql.DB) error {
 	return nil
 }
 
-func refreshStatsViews(db *sql.DB) error {
+func refreshStatsViews(db sqlExecer) error {
 	if _, err := db.Exec(`DROP VIEW IF EXISTS category_stats`); err != nil {
 		return fmt.Errorf("dropping category_stats view: %w", err)
 	}
@@ -185,14 +241,14 @@ func refreshStatsViews(db *sql.DB) error {
 	return nil
 }
 
-func migrateDifficultyMetadata(db *sql.DB) error {
+func migrateDifficultyMetadata(db sqlExecer) error {
 	if err := ensureDifficultyColumns(db); err != nil {
 		return err
 	}
 	return refreshStatsViews(db)
 }
 
-func migrateVariantMetadata(db *sql.DB) error {
+func migrateVariantMetadata(db sqlExecer) error {
 	if err := ensureVariantColumns(db); err != nil {
 		return err
 	}
@@ -202,7 +258,7 @@ func migrateVariantMetadata(db *sql.DB) error {
 	return refreshStatsViews(db)
 }
 
-func backfillLegacyModeElo(db *sql.DB) error {
+func backfillLegacyModeElo(db sqlExecer) error {
 	rows, err := db.Query(`SELECT id, game_id, game_type, mode_id, mode FROM games
 		WHERE target_difficulty_elo IS NULL AND actual_difficulty_elo IS NULL`)
 	if err != nil {
@@ -231,6 +287,10 @@ func backfillLegacyModeElo(db *sql.DB) error {
 			updates = append(updates, update{id: id, elo: int(elo), gameType: gameType})
 		}
 	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("reading records without Elo: %w", err)
+	}
 	if err := rows.Close(); err != nil {
 		return err
 	}
@@ -245,7 +305,7 @@ func backfillLegacyModeElo(db *sql.DB) error {
 	return refreshStatsViews(db)
 }
 
-func ensureGameColumns(db *sql.DB) error {
+func ensureGameColumns(db sqlExecer) error {
 	columns := []struct {
 		name       string
 		definition string
@@ -277,7 +337,7 @@ func ensureGameColumns(db *sql.DB) error {
 	return nil
 }
 
-func ensureVariantColumns(db *sql.DB) error {
+func ensureVariantColumns(db sqlExecer) error {
 	columns := []struct {
 		name       string
 		definition string
@@ -301,7 +361,7 @@ func ensureVariantColumns(db *sql.DB) error {
 	return nil
 }
 
-func ensureDifficultyColumns(db *sql.DB) error {
+func ensureDifficultyColumns(db sqlExecer) error {
 	columns := []struct {
 		name       string
 		definition string
@@ -326,7 +386,7 @@ func ensureDifficultyColumns(db *sql.DB) error {
 	return nil
 }
 
-func ensureActivePlayColumn(db *sql.DB) error {
+func ensureActivePlayColumn(db sqlExecer) error {
 	existing, err := tableColumns(db, "games")
 	if err != nil {
 		return err
@@ -340,7 +400,7 @@ func ensureActivePlayColumn(db *sql.DB) error {
 	return nil
 }
 
-func backfillVariantMetadata(db *sql.DB) error {
+func backfillVariantMetadata(db sqlExecer) error {
 	_, err := db.Exec(`
 UPDATE games
    SET variant = CASE WHEN variant = '' THEN mode ELSE variant END,
@@ -357,7 +417,7 @@ UPDATE games
 	return nil
 }
 
-func tableColumns(db *sql.DB, table string) (map[string]bool, error) {
+func tableColumns(db sqlExecer, table string) (map[string]bool, error) {
 	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
 	if err != nil {
 		return nil, fmt.Errorf("querying %s columns: %w", table, err)
@@ -382,7 +442,7 @@ func tableColumns(db *sql.DB, table string) (map[string]bool, error) {
 	return columns, rows.Err()
 }
 
-func tableExists(db *sql.DB, table string) (bool, error) {
+func tableExists(db sqlExecer, table string) (bool, error) {
 	var name string
 	err := db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&name)
 	if err == sql.ErrNoRows {
@@ -394,7 +454,7 @@ func tableExists(db *sql.DB, table string) (bool, error) {
 	return true, nil
 }
 
-func backfillGameMetadata(db *sql.DB) error {
+func backfillGameMetadata(db sqlExecer) error {
 	rows, err := db.Query(`SELECT id, name, game_type, mode, game_id, mode_id, run_kind FROM games`)
 	if err != nil {
 		return fmt.Errorf("querying game metadata for backfill: %w", err)
