@@ -108,3 +108,38 @@ func TestKeepsUniqueMatchesCount(t *testing.T) {
 		}
 	}
 }
+
+func TestUniquenessCheckerMatchesFreshCheck(t *testing.T) {
+	trials := 30
+	if testing.Short() {
+		trials = 6
+	}
+	rng := rand.New(rand.NewPCG(11, 12))
+	for trial := range trials {
+		size, maxRegion := 6+rng.IntN(3), 5+rng.IntN(3)
+		solution, err := generateSolvedGrid(size, size, maxRegion, rng)
+		if err != nil {
+			t.Fatal(err)
+		}
+		givens := cloneGrid(solution)
+		order := make([]point, 0, size*size)
+		for y := range size {
+			for x := range size {
+				order = append(order, point{x: x, y: y})
+			}
+		}
+		rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+		checker := newUniquenessChecker(solution, maxRegion, order)
+		fresh := newLogicBoard(size, size)
+		for k, p := range order {
+			got := checker.check(givens, k, removalSearchBudget)
+			want := fresh.keepsUnique(givens, maxRegion, p, givens[p.y][p.x], removalSearchBudget)
+			if got != want {
+				t.Fatalf("trial %d step %d: checker = %v, fresh = %v", trial, k, got, want)
+			}
+			if got {
+				givens[p.y][p.x] = 0
+			}
+		}
+	}
+}
