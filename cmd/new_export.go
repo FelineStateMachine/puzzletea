@@ -247,15 +247,15 @@ func intPtrFromEloReport(elo difficulty.Elo, confidence difficulty.Confidence) *
 }
 
 func writeExportJSONL(cmd *cobra.Command, path string, records []pdfexport.JSONLRecord) error {
+	if strings.TrimSpace(path) != "" {
+		return packexport.WriteJSONL(path, records)
+	}
 	content, err := packexport.EncodeJSONL(records)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(path) == "" {
-		if _, err := cmd.OutOrStdout().Write(content); err != nil {
-			return fmt.Errorf("write export jsonl to stdout: %w", err)
-		}
-		return nil
+	if _, err := cmd.OutOrStdout().Write(content); err != nil {
+		return fmt.Errorf("write export jsonl to stdout: %w", err)
 	}
-	return packexport.WriteJSONL(path, records)
+	return nil
 }

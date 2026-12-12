@@ -172,6 +172,11 @@ func writeEloReport(w io.Writer, report eloReport) error {
 		_, err := fmt.Fprintln(w, "No completed games with graded Elo and recorded play time yet.")
 		return err
 	}
+	if report.pooled.n < 2 {
+		// One solve fits no curve: its ratio would be its raw seconds.
+		_, err := fmt.Fprintln(w, "Only 1 completed game with graded Elo and recorded play time. The report needs at least 2.")
+		return err
+	}
 	if _, err := fmt.Fprintf(w, "Pooled fit over %d solves: ln(seconds) = %.3f + %.5f * Elo, r = %.2f",
 		report.pooled.n, report.pooled.intercept, report.pooled.slope, report.pooled.r); err != nil {
 		return err

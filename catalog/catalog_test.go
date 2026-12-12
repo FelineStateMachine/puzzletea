@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/FelineStateMachine/puzzletea/catalog"
+	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
 )
 
@@ -11,6 +12,22 @@ func TestValidateDefinitions(t *testing.T) {
 	definitions := registry.Definitions()
 	if err := catalog.Validate(definitions); err != nil {
 		t.Fatalf("Validate(definitions) error = %v", err)
+	}
+}
+
+func TestValidateRejectsCollisions(t *testing.T) {
+	def := func(id, name string, aliases ...string) puzzle.Definition {
+		return puzzle.NewDefinition(puzzle.DefinitionSpec{ID: puzzle.GameID(id), Name: name, Aliases: aliases})
+	}
+	tests := map[string][]puzzle.Definition{
+		"duplicate id":                 {def("same", "Alpha"), def("same", "Beta")},
+		"name after an alias":          {def("", "Alpha", "beta"), def("", "Beta")},
+		"alias after a canonical name": {def("", "Beta"), def("", "Alpha", "beta")},
+	}
+	for name, defs := range tests {
+		if err := catalog.Validate(defs); err == nil {
+			t.Errorf("%s: Validate returned nil error", name)
+		}
 	}
 }
 
