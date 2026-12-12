@@ -166,7 +166,6 @@ func (m model) openWeeklyRow(row weeklyRow) (model, tea.Cmd) {
 	rng := weekly.RNG(info.Year, info.Week, info.Index)
 	infoCopy := info
 	cmd := newSessionController(&m).startSeededSpawn(spawner, rng, spawnRequest{
-		source:      spawnSourceWeekly,
 		name:        row.Name,
 		gameType:    gameType,
 		modeTitle:   modeTitle,
