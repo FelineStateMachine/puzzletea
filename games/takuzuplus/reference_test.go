@@ -1,6 +1,10 @@
 package takuzuplus
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/FelineStateMachine/puzzletea/games/takuzu"
+)
 
 // The cell-by-cell backtracker below is kept as a reference for checking
 // the line-pattern PairSolver.
@@ -13,22 +17,22 @@ type mrvChoice struct {
 
 func relationAllowed(g grid, rels relations, x, y int, val rune) bool {
 	if x > 0 {
-		if rel := rels.horizontal[y][x-1]; rel != relationNone && g[y][x-1] != emptyCell && !relationSatisfied(rel, g[y][x-1], val) {
+		if rel := rels.Horizontal[y][x-1]; rel != relationNone && g[y][x-1] != emptyCell && !takuzu.RelationSatisfied(rel, g[y][x-1], val) {
 			return false
 		}
 	}
 	if x < len(g[y])-1 {
-		if rel := rels.horizontal[y][x]; rel != relationNone && g[y][x+1] != emptyCell && !relationSatisfied(rel, val, g[y][x+1]) {
+		if rel := rels.Horizontal[y][x]; rel != relationNone && g[y][x+1] != emptyCell && !takuzu.RelationSatisfied(rel, val, g[y][x+1]) {
 			return false
 		}
 	}
 	if y > 0 {
-		if rel := rels.vertical[y-1][x]; rel != relationNone && g[y-1][x] != emptyCell && !relationSatisfied(rel, g[y-1][x], val) {
+		if rel := rels.Vertical[y-1][x]; rel != relationNone && g[y-1][x] != emptyCell && !takuzu.RelationSatisfied(rel, g[y-1][x], val) {
 			return false
 		}
 	}
 	if y < len(g)-1 {
-		if rel := rels.vertical[y][x]; rel != relationNone && g[y+1][x] != emptyCell && !relationSatisfied(rel, val, g[y+1][x]) {
+		if rel := rels.Vertical[y][x]; rel != relationNone && g[y+1][x] != emptyCell && !takuzu.RelationSatisfied(rel, val, g[y+1][x]) {
 			return false
 		}
 	}
@@ -162,22 +166,22 @@ func countSolutions(g grid, size, limit int, rels relations) int {
 }
 
 func checkRelations(g grid, rels relations) bool {
-	for y, row := range rels.horizontal {
+	for y, row := range rels.Horizontal {
 		for x, rel := range row {
 			if rel == relationNone || g[y][x] == emptyCell || g[y][x+1] == emptyCell {
 				continue
 			}
-			if !relationSatisfied(rel, g[y][x], g[y][x+1]) {
+			if !takuzu.RelationSatisfied(rel, g[y][x], g[y][x+1]) {
 				return false
 			}
 		}
 	}
-	for y, row := range rels.vertical {
+	for y, row := range rels.Vertical {
 		for x, rel := range row {
 			if rel == relationNone || g[y][x] == emptyCell || g[y+1][x] == emptyCell {
 				continue
 			}
-			if !relationSatisfied(rel, g[y][x], g[y+1][x]) {
+			if !takuzu.RelationSatisfied(rel, g[y][x], g[y+1][x]) {
 				return false
 			}
 		}
