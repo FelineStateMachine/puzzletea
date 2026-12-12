@@ -50,6 +50,7 @@ func Build(definitions []puzzle.Definition) (Index, error) {
 func Validate(definitions []puzzle.Definition) error {
 	names := make(map[string]string, len(definitions))
 	aliases := make(map[string]string)
+	ids := make(map[puzzle.GameID]string, len(definitions))
 
 	for _, def := range definitions {
 		normName := puzzle.NormalizeName(def.Name)
@@ -62,7 +63,14 @@ func Validate(definitions []puzzle.Definition) error {
 		if prior, exists := names[normName]; exists {
 			return fmt.Errorf("duplicate game name %q conflicts with %q", def.Name, prior)
 		}
+		if prior, exists := aliases[normName]; exists {
+			return fmt.Errorf("game %q conflicts with alias owned by %q", def.Name, prior)
+		}
 		names[normName] = def.Name
+		if prior, exists := ids[def.ID]; exists {
+			return fmt.Errorf("game %q has id %q already used by %q", def.Name, def.ID, prior)
+		}
+		ids[def.ID] = def.Name
 
 		variantIDs := make(map[puzzle.VariantID]struct{}, len(def.Variants))
 		for _, variant := range def.Variants {
