@@ -1,6 +1,7 @@
 package fillomino
 
 import (
+	"math"
 	"math/bits"
 	"slices"
 )
@@ -29,7 +30,10 @@ var techniqueNames = [techCount]string{
 }
 
 type logicGrade struct {
-	Solved   bool
+	Solved bool
+	// Capped is set when grading stopped early because the effort passed
+	// the cap given to gradeLogicCapped.
+	Capped   bool
 	Hardest  technique
 	Uses     [techCount]int
 	Solution grid
@@ -64,10 +68,25 @@ type logicSolver struct {
 	marked []int
 	watch  int
 	stale  bool
+
+	// dirty[t] holds the values whose candidates or components changed
+	// since technique t last ran on this state; dirty[techCount] does the
+	// same for refresh's reach check. A value-v deduction depends only on
+	// where v is still possible and on v's components, so a clean value
+	// has nothing new to give and is skipped.
+	dirty [techCount + 1]uint16
 }
 
 func gradeLogic(givens grid, maxValue int) logicGrade {
+	return gradeLogicCapped(givens, maxValue, math.Inf(1))
+}
+
+// gradeLogicCapped grades like gradeLogic but stops once the weighted
+// effort reaches effortCap: past that point every rating is the same, and
+// the hardest puzzles spend most of their grading time there.
+func gradeLogicCapped(givens grid, maxValue int, effortCap float64) logicGrade {
 	s, st := newLogicSolver(givens, maxValue)
+	effort := 0.0
 	grade := logicGrade{Hardest: -1}
 	trial := logicState{val: make([]int, s.n), cand: make([]uint16, s.n)}
 	for {
@@ -85,10 +104,16 @@ func gradeLogic(givens grid, maxValue int) logicGrade {
 				return grade
 			}
 			s.stale = true
+			s.dirtyAll()
 			t, changed = techContradiction, 1
 		}
 		grade.Uses[t] += changed
 		grade.Hardest = max(grade.Hardest, t)
+		effort += techniqueEffort[t] * float64(changed)
+		if effort >= effortCap {
+			grade.Capped = true
+			return grade
+		}
 	}
 }
 
@@ -137,6 +162,7 @@ func newLogicBoard(w, h int) *logicSolver {
 func (s *logicSolver) load(givens grid, maxValue int) logicState {
 	s.maxV = max(maxValue, maxCellValue(givens))
 	s.stale = true
+	s.dirtyAll()
 	full := uint16(1<<(s.maxV+1)) - 2
 	st := logicState{val: make([]int, s.n), cand: make([]uint16, s.n)}
 	for i := range s.n {
@@ -180,19 +206,21 @@ func (s *logicSolver) run(st logicState, t technique) (int, bool) {
 		s.elims[i] = 0
 	}
 	s.marked = s.marked[:0]
+	vals := s.dirty[t]
+	s.dirty[t] = 0
 	switch t {
 	case techComplete:
-		s.surroundComplete(st)
+		s.surroundComplete(st, vals)
 	case techSingle:
 		s.placeSingles(st)
 	case techExtend:
-		s.extendSingleExit(st)
+		s.extendSingleExit(st, vals)
 	case techJoin:
-		s.blockOversizedJoins(st)
+		s.blockOversizedJoins(st, vals)
 	case techFit:
-		s.blockUnfittable(st)
+		s.blockUnfittable(st, vals)
 	case techBottleneck:
-		s.fillBottlenecks(st)
+		s.fillBottlenecks(st, vals)
 	}
 	return s.apply(st)
 }
@@ -205,6 +233,7 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 				return 0, false
 			}
 			if st.val[i] == 0 {
+				s.markDirty(st.cand[i])
 				st.val[i] = v
 				st.cand[i] = 1 << v
 				changed++
@@ -216,6 +245,7 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 			return 0, false
 		}
 		if e := st.cand[i] & s.elims[i]; e != 0 {
+			s.markDirty(e)
 			st.cand[i] &^= e
 			changed += bits.OnesCount16(e)
 			if st.cand[i] == 0 {
@@ -268,6 +298,16 @@ func (s *logicSolver) elim(i int, mask uint16) {
 	s.elims[i] |= mask
 }
 
+func (s *logicSolver) markDirty(vals uint16) {
+	for t := range s.dirty {
+		s.dirty[t] |= vals
+	}
+}
+
+func (s *logicSolver) dirtyAll() {
+	s.markDirty(^uint16(0))
+}
+
 func (s *logicSolver) touch(i int) {
 	if s.places[i] == 0 && s.elims[i] == 0 {
 		s.marked = append(s.marked, i)
@@ -278,11 +318,13 @@ func (s *logicSolver) refresh(st logicState) bool {
 	if s.stale && !s.components(st) {
 		return false
 	}
-	for c := range s.compVal {
-		if s.compSize(c) < s.compVal[c] && s.reach(st, c) < s.compVal[c] {
+	vals := s.dirty[techCount]
+	for c, v := range s.compVal {
+		if vals>>v&1 != 0 && s.compSize(c) < v && s.reach(st, c) < v {
 			return false
 		}
 	}
+	s.dirty[techCount] = 0
 	return true
 }
 
@@ -352,9 +394,9 @@ func (s *logicSolver) reach(st logicState, c int) int {
 	return len(s.queue)
 }
 
-func (s *logicSolver) surroundComplete(st logicState) {
+func (s *logicSolver) surroundComplete(st logicState, vals uint16) {
 	for c, v := range s.compVal {
-		if s.compSize(c) != v {
+		if vals>>v&1 == 0 || s.compSize(c) != v {
 			continue
 		}
 		bit := uint16(1) << v
@@ -376,9 +418,9 @@ func (s *logicSolver) placeSingles(st logicState) {
 	}
 }
 
-func (s *logicSolver) extendSingleExit(st logicState) {
+func (s *logicSolver) extendSingleExit(st logicState, vals uint16) {
 	for c, v := range s.compVal {
-		if v == 0 || s.compSize(c) == v {
+		if vals>>v&1 == 0 || v == 0 || s.compSize(c) == v {
 			continue
 		}
 		exit, exits := -1, 0
@@ -418,7 +460,7 @@ func (s *logicSolver) mergedSize(st logicState, i, v int) int {
 	return size
 }
 
-func (s *logicSolver) blockOversizedJoins(st logicState) {
+func (s *logicSolver) blockOversizedJoins(st logicState, vals uint16) {
 	for i := range s.n {
 		if st.val[i] != 0 {
 			continue
@@ -427,7 +469,7 @@ func (s *logicSolver) blockOversizedJoins(st logicState) {
 		for _, j := range s.adj[i] {
 			near |= 1 << st.val[j]
 		}
-		for m := st.cand[i] & near; m != 0; m &= m - 1 {
+		for m := st.cand[i] & near & vals; m != 0; m &= m - 1 {
 			v := bits.TrailingZeros16(m)
 			if s.mergedSize(st, i, v) > v {
 				s.elim(i, 1<<v)
@@ -436,9 +478,12 @@ func (s *logicSolver) blockOversizedJoins(st logicState) {
 	}
 }
 
-func (s *logicSolver) blockUnfittable(st logicState) {
+func (s *logicSolver) blockUnfittable(st logicState, vals uint16) {
 	for v := 2; v <= s.maxV; v++ {
 		bit := uint16(1) << v
+		if vals&bit == 0 {
+			continue
+		}
 		s.epoch++
 		for i := range s.n {
 			if st.val[i] != 0 || st.cand[i]&bit == 0 || s.mark[i] == s.epoch {
@@ -464,9 +509,9 @@ func (s *logicSolver) blockUnfittable(st logicState) {
 	}
 }
 
-func (s *logicSolver) fillBottlenecks(st logicState) {
+func (s *logicSolver) fillBottlenecks(st logicState, vals uint16) {
 	for c, v := range s.compVal {
-		if v == 0 || s.compSize(c) == v {
+		if vals>>v&1 == 0 || v == 0 || s.compSize(c) == v {
 			continue
 		}
 		s.epoch++
@@ -541,7 +586,9 @@ func (s *logicSolver) probeWith(st, trial logicState, limit technique) bool {
 				trial.cand[i] = 1 << v
 				s.restoreComponents(base)
 				s.join(trial, i, v)
-				if !s.settle(trial, limit) {
+				// st is at a fixed point of every technique below limit,
+				// so only the values this placement touched can move.
+				if !s.settleFrom(trial, limit, st.cand[i]) {
 					st.cand[i] &^= 1 << v
 					s.probeAt = i
 					return true
@@ -587,9 +634,20 @@ func (s *logicSolver) propagateWith(st logicState, limit technique) bool {
 	return s.settle(st, limit)
 }
 
-// settle sweeps until nothing changes, starting from the current
-// component table.
+// settle runs the techniques to a fixed point, starting from the current
+// component table. After any change it returns to the cheapest technique,
+// so the costly ones (fit, bottleneck) run only once the cheap ones stall.
+// The techniques only ever remove candidates, so the fixed point is the
+// same in any order; this order just reaches it with less work.
 func (s *logicSolver) settle(st logicState, limit technique) bool {
+	return s.settleFrom(st, limit, ^uint16(0))
+}
+
+// settleFrom is settle for a state that was at a fixed point before the
+// values in changed were touched.
+func (s *logicSolver) settleFrom(st logicState, limit technique, changed uint16) bool {
+	s.dirty = [techCount + 1]uint16{}
+	s.markDirty(changed)
 	for {
 		changed, ok := s.sweep(st, limit)
 		if !ok {
@@ -642,19 +700,24 @@ func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, 
 		child := logicState{val: slices.Clone(st.val), cand: slices.Clone(st.cand)}
 		child.val[i] = v
 		child.cand[i] = 1 << v
-		if s.count(child, 1, &budget) > 0 {
+		// Without an early exit the propagation above ran to a fixed point,
+		// so the child only needs re-checking for the values at i.
+		if s.count(child, 1, &budget, st.cand[i]) > 0 {
 			return false
 		}
 	}
 	return true
 }
 
-func (s *logicSolver) count(st logicState, limit int, budget *int) int {
+// count counts solutions up to limit, spending one unit of budget per
+// node. st must be at a fixed point except for the values in changed.
+func (s *logicSolver) count(st logicState, limit int, budget *int, changed uint16) int {
 	*budget--
 	if *budget < 0 {
 		return limit
 	}
-	if !s.propagate(st) {
+	s.stale = true
+	if !s.settleFrom(st, techContradiction, changed) {
 		return 0
 	}
 	cell, best := -1, 17
@@ -674,7 +737,7 @@ func (s *logicSolver) count(st logicState, limit int, budget *int) int {
 		child := logicState{val: slices.Clone(st.val), cand: slices.Clone(st.cand)}
 		child.val[cell] = v
 		child.cand[cell] = 1 << v
-		total += s.count(child, limit-total, budget)
+		total += s.count(child, limit-total, budget, st.cand[cell])
 		if total >= limit {
 			return total
 		}
