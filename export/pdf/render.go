@@ -28,13 +28,13 @@ func WritePDF(outputPath string, docs []PackDocument, puzzles []Puzzle, cfg Rend
 		cfg.VolumeNumber = 1
 	}
 	if strings.TrimSpace(cfg.CoverSubtitle) == "" {
-		cfg.CoverSubtitle = defaultTitle(docs)
+		cfg.CoverSubtitle = DefaultTitle(docs)
 	}
 	if strings.TrimSpace(cfg.Title) == "" {
 		cfg.Title = fmt.Sprintf("PuzzleTea Volume %02d", cfg.VolumeNumber)
 	}
 	if strings.TrimSpace(cfg.AdvertText) == "" {
-		cfg.AdvertText = "Find more puzzles at github.com/FelineStateMachine/puzzletea"
+		cfg.AdvertText = DefaultAdvert
 	}
 
 	logicalPages := buildLogicalPages(len(printablePuzzles), sheetLayoutIncludesCover(cfg.SheetLayout))

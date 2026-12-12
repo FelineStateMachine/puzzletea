@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,25 +58,72 @@ func ParseJSONLFiles(paths []string) ([]PackDocument, error) {
 }
 
 func ParseJSONLFile(path string) (PackDocument, error) {
-	if !strings.EqualFold(filepath.Ext(path), ".jsonl") {
-		return PackDocument{}, fmt.Errorf("%s: expected .jsonl input", path)
-	}
-
-	f, err := os.Open(path)
+	f, err := openJSONL(path)
 	if err != nil {
-		return PackDocument{}, fmt.Errorf("open input jsonl: %w", err)
+		return PackDocument{}, err
 	}
 	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	return parseJSONLScanner(path, scanner)
+	return parseJSONLReader(path, f)
 }
 
 func ParseJSONLData(sourceName string, data []byte) (PackDocument, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(data))
+	return parseJSONLReader(sourceName, bytes.NewReader(data))
+}
+
+// ScanJSONLFile decodes every record of a .jsonl export, checking its
+// schema, and hands each to visit with its 1-based line number. Blank
+// lines are skipped; a file with no records is an error.
+func ScanJSONLFile(path string, visit func(lineNo int, record JSONLRecord) error) error {
+	f, err := openJSONL(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return scanJSONL(path, f, visit)
+}
+
+func openJSONL(path string) (*os.File, error) {
+	if !strings.EqualFold(filepath.Ext(path), ".jsonl") {
+		return nil, fmt.Errorf("%s: expected .jsonl input", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open input jsonl: %w", err)
+	}
+	return f, nil
+}
+
+func scanJSONL(path string, r io.Reader, visit func(lineNo int, record JSONLRecord) error) error {
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	return parseJSONLScanner(sourceName, scanner)
+	lineNo := 0
+	seenAny := false
+	for scanner.Scan() {
+		lineNo++
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		seenAny = true
+
+		var record JSONLRecord
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			return fmt.Errorf("%s:%d: decode jsonl record: %w", path, lineNo, err)
+		}
+		if !IsSupportedExportSchema(record.Schema) {
+			return fmt.Errorf("%s:%d: unsupported schema %q", path, lineNo, record.Schema)
+		}
+		if err := visit(lineNo, record); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read input jsonl: %w", err)
+	}
+	if !seenAny {
+		return fmt.Errorf("%s: input jsonl is empty", path)
+	}
+	return nil
 }
 
 func ParseJSONLRecords(sourceName string, records []JSONLRecord) (PackDocument, error) {
@@ -91,30 +139,13 @@ func ParseJSONLRecords(sourceName string, records []JSONLRecord) (PackDocument, 
 	return ParseJSONLData(sourceName, []byte(b.String()))
 }
 
-func parseJSONLScanner(path string, scanner *bufio.Scanner) (PackDocument, error) {
+func parseJSONLReader(path string, r io.Reader) (PackDocument, error) {
 	doc := PackDocument{SourcePath: path}
 	doc.Metadata.SourceFileName = filepath.Base(path)
 	puzzles := []Puzzle{}
-	lineNo := 0
-	seenAny := false
 	unsupportedCategories := []string{}
 
-	for scanner.Scan() {
-		lineNo++
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		seenAny = true
-
-		var record JSONLRecord
-		if err := json.Unmarshal([]byte(line), &record); err != nil {
-			return PackDocument{}, fmt.Errorf("%s:%d: decode jsonl record: %w", path, lineNo, err)
-		}
-		if !IsSupportedExportSchema(record.Schema) {
-			return PackDocument{}, fmt.Errorf("%s:%d: unsupported schema %q", path, lineNo, record.Schema)
-		}
-
+	err := scanJSONL(path, r, func(lineNo int, record JSONLRecord) error {
 		category := strings.TrimSpace(record.Puzzle.Game)
 		if category == "" {
 			category = strings.TrimSpace(record.Pack.Category)
@@ -142,14 +173,14 @@ func parseJSONLScanner(path string, scanner *bufio.Scanner) (PackDocument, error
 			if category != "" && !slices.Contains(unsupportedCategories, category) {
 				unsupportedCategories = append(unsupportedCategories, category)
 			}
-			continue
+			return nil
 		}
 		printable, err := build(p.SaveData)
 		if err != nil {
-			return PackDocument{}, fmt.Errorf("%s:%d: build printable puzzle: %w", path, lineNo, err)
+			return fmt.Errorf("%s:%d: build printable puzzle: %w", path, lineNo, err)
 		}
 		if printable == nil {
-			continue
+			return nil
 		}
 		p.Printable = printable
 
@@ -169,14 +200,12 @@ func parseJSONLScanner(path string, scanner *bufio.Scanner) (PackDocument, error
 		}
 
 		puzzles = append(puzzles, p)
+		return nil
+	})
+	if err != nil {
+		return PackDocument{}, err
 	}
 
-	if err := scanner.Err(); err != nil {
-		return PackDocument{}, fmt.Errorf("read input jsonl: %w", err)
-	}
-	if !seenAny {
-		return PackDocument{}, fmt.Errorf("%s: input jsonl is empty", path)
-	}
 	if len(puzzles) == 0 {
 		if len(unsupportedCategories) > 0 {
 			return PackDocument{}, fmt.Errorf("%s: no printable puzzles found; unsupported categories: %s", path, strings.Join(unsupportedCategories, ", "))
