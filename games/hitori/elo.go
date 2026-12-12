@@ -36,6 +36,9 @@ func (h HitoriMode) generateElo(ctx context.Context, seed string, elo difficulty
 		if difficulty.BetterCandidate(report, bestReport, elo, candidate > 0) {
 			best, bestReport = puzzle, report
 		}
+		if difficulty.Within(bestReport, elo, hitoriDoneTolerance) {
+			break
+		}
 	}
 
 	gamer, err := New(h, best)
@@ -96,6 +99,13 @@ func hitoriActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	return difficulty.ClampElo(difficulty.Elo(math.Round(score * float64(difficulty.SoftCapElo))))
 }
 
+// Hitori candidates come from an unsteered generator, so accuracy comes from
+// drawing more of them; the search stops as soon as one lands this close.
+const (
+	hitoriCandidateFactor = 2
+	hitoriDoneTolerance   = 10
+)
+
 const (
 	hitoriSizeWeight = 0.4
 	hitoriMinEffort  = 2.2
@@ -109,5 +119,5 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 func hitoriCandidateCount(h HitoriMode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1].Size
 	scale := float64(largest*largest) / float64(h.Size*h.Size)
-	return int(math.Round(float64(difficulty.CandidateCount(elo)) * max(1, scale)))
+	return hitoriCandidateFactor * int(math.Round(float64(difficulty.CandidateCount(elo))*max(1, scale)))
 }
