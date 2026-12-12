@@ -38,7 +38,7 @@ var DefaultKeyMap = KeyMap{
 		key.WithHelp("enter/space", "Select/Confirm"),
 	),
 	Delete: key.NewBinding(
-		key.WithKeys("backspace"),
+		key.WithKeys("backspace", "delete"),
 		key.WithHelp("bkspc", "Cancel/Delete"),
 	),
 }

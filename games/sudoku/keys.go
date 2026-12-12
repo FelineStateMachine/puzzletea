@@ -18,7 +18,7 @@ var DefaultKeyMap = KeyMap{
 		key.WithHelp("1-9", "Fill"),
 	),
 	ClearCell: key.NewBinding(
-		key.WithKeys("backspace"),
+		key.WithKeys("backspace", "delete"),
 		key.WithHelp("bkspc", "Clear"),
 	),
 }

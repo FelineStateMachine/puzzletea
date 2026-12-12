@@ -2,6 +2,7 @@ package wordsearch
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/FelineStateMachine/puzzletea/game"
 )
@@ -24,11 +25,15 @@ func ImportModel(data []byte) (*Model, error) {
 	if err := json.Unmarshal(data, &exported); err != nil {
 		return nil, err
 	}
+	g := newGrid(state(exported.Grid))
+	if err := validateSave(exported, g); err != nil {
+		return nil, err
+	}
 
 	return &Model{
 		width:          exported.Width,
 		height:         exported.Height,
-		grid:           newGrid(state(exported.Grid)),
+		grid:           g,
 		words:          exported.Words,
 		cursor:         game.Cursor{X: exported.CursorX, Y: exported.CursorY},
 		selection:      selectionState(exported.Selection),
@@ -53,4 +58,28 @@ func (m Model) GetSave() ([]byte, error) {
 		Solved:     m.solved,
 	}
 	return json.Marshal(data)
+}
+
+func validateSave(s Save, g grid) error {
+	if s.Width <= 0 || s.Height <= 0 {
+		return fmt.Errorf("invalid word search board size %dx%d", s.Width, s.Height)
+	}
+	if len(g) != s.Height {
+		return fmt.Errorf("word search grid has %d rows, want %d", len(g), s.Height)
+	}
+	for y, row := range g {
+		if len(row) != s.Width {
+			return fmt.Errorf("word search grid row %d has %d cells, want %d", y, len(row), s.Width)
+		}
+	}
+	in := func(x, y int) bool { return x >= 0 && x < s.Width && y >= 0 && y < s.Height }
+	for _, w := range s.Words {
+		if !in(w.Start.X, w.Start.Y) || !in(w.End.X, w.End.Y) {
+			return fmt.Errorf("word %q runs outside the %dx%d board", w.Text, s.Width, s.Height)
+		}
+	}
+	if !in(s.CursorX, s.CursorY) || !in(s.SelectionX, s.SelectionY) {
+		return fmt.Errorf("word search cursor is outside the %dx%d board", s.Width, s.Height)
+	}
+	return nil
 }
