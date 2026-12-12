@@ -30,7 +30,7 @@ type crosswordState struct {
 }
 
 func GeneratePuzzleSeeded(mode SpellPuzzleMode, rng *rand.Rand) (GeneratedPuzzle, error) {
-	seeds := append([]string(nil), seedWordsByLength[mode.BankSize]...)
+	seeds := append([]string(nil), lexicon().seedsByLength[mode.BankSize]...)
 	if len(seeds) == 0 {
 		return GeneratedPuzzle{}, errNoPuzzleFound
 	}
