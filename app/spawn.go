@@ -42,18 +42,10 @@ func spawnEloCmd(spawner game.EloSpawner, seed string, elo difficulty.Elo, ctx c
 // and ownership is transferred to the spawned goroutine.
 func spawnSeededCmd(spawner game.SeededSpawner, rng *rand.Rand, ctx context.Context, jobID int64) tea.Cmd {
 	return func() tea.Msg {
-		var (
-			g   game.Gamer
-			err error
-		)
-		if cancellable, ok := spawner.(game.CancellableSeededSpawner); ok {
-			g, err = cancellable.SpawnSeededContext(ctx, rng)
-		} else {
-			g, err = spawner.SpawnSeeded(rng)
-		}
+		g, report, err := game.SpawnSeededWithReport(ctx, spawner, rng)
 		return spawnCompleteMsg{
 			jobID:  jobID,
-			result: game.SpawnCompleteMsg{Game: g, Err: err},
+			result: game.SpawnCompleteMsg{Game: g, Report: report, Err: err},
 		}
 	}
 }
