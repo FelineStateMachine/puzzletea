@@ -2,13 +2,13 @@ package wordsearch
 
 import (
 	"context"
-	"fmt"
-	"hash/fnv"
 	"math"
 	"math/rand/v2"
+	"strconv"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 )
 
 type wordSearchEloSpec struct {
@@ -112,13 +112,7 @@ func wordSearchCandidateElo(elo difficulty.Elo, candidate int) difficulty.Elo {
 }
 
 func wordSearchEloRNG(seed string, elo difficulty.Elo) *rand.Rand {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte("wordsearch"))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(seed))
-	_, _ = h.Write([]byte(fmt.Sprintf("\x00%d", elo)))
-	s := h.Sum64()
-	return rand.New(rand.NewPCG(s, ^s))
+	return seedhash.Rand("wordsearch", seed, strconv.Itoa(int(elo)))
 }
 
 func wordSearchDifficultyReport(

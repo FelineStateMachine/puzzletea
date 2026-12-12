@@ -1,12 +1,12 @@
 package pdfexport
 
 import (
-	"hash/fnv"
 	"math/rand/v2"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 )
 
@@ -86,10 +86,7 @@ func seededRand(seed string) *rand.Rand {
 	if strings.TrimSpace(seed) == "" {
 		seed = time.Now().Format(time.RFC3339Nano)
 	}
-	h := fnv.New64a()
-	h.Write([]byte(seed))
-	s := h.Sum64()
-	return rand.New(rand.NewPCG(s, ^s))
+	return seedhash.Rand(seed)
 }
 
 func sameCategory(a, b Puzzle) bool {
