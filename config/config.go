@@ -24,7 +24,9 @@ type Config struct {
 // CreateConfig stores the app's last-used Create form values.
 type CreateConfig struct {
 	SelectedLeafIDs []string `json:"selected_leaf_ids,omitempty"`
-	Elo             int      `json:"elo,omitempty"`
+	// Elo is nil until the form is saved, so a fresh config gets the form's
+	// default instead of 0, which is itself a valid Elo.
+	Elo *int `json:"elo,omitempty"`
 }
 
 // ExportConfig stores the app's last-used export form values.
@@ -76,6 +78,9 @@ func Load(path string) (*Config, error) {
 	cfg := Default()
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return Default(), fmt.Errorf("parsing config: %w", err)
+	}
+	if cfg.DBPath == "" {
+		cfg.DBPath = DefaultDBPath()
 	}
 	return cfg, nil
 }

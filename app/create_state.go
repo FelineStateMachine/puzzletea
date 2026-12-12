@@ -56,9 +56,9 @@ type createVisibleNode struct {
 }
 
 func newCreateState(cfg config.CreateConfig, width int) createState {
-	elo := cfg.Elo
-	if err := difficulty.ValidateElo(difficulty.Elo(elo)); err != nil {
-		elo = defaultCreateElo
+	elo := defaultCreateElo
+	if cfg.Elo != nil && difficulty.ValidateElo(difficulty.Elo(*cfg.Elo)) == nil {
+		elo = *cfg.Elo
 	}
 
 	eloInput := textinput.New()

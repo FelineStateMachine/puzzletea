@@ -10,7 +10,7 @@ func TestCreateStateStartsCollapsedAndRestoresCheckedLeaves(t *testing.T) {
 	const leafID = "nonogram/nonogram"
 	state := newCreateState(config.CreateConfig{
 		SelectedLeafIDs: []string{leafID},
-		Elo:             1500,
+		Elo:             intPtr(1500),
 	}, 80)
 
 	if !state.checked[leafID] {
@@ -111,4 +111,25 @@ func firstDescendantLeafID(t *testing.T, node createTreeNode) string {
 	}
 	t.Fatalf("node %q has no descendant leaf", node.title)
 	return ""
+}
+
+func intPtr(v int) *int { return &v }
+
+func TestCreateStateEloDefaultsOnlyWhenUnset(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		elo  *int
+		want string
+	}{
+		{"unset", nil, "1200"},
+		{"saved zero", intPtr(0), "0"},
+		{"invalid", intPtr(-5), "1200"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := newCreateState(config.CreateConfig{Elo: tc.elo}, 80)
+			if got := state.eloInput.Value(); got != tc.want {
+				t.Fatalf("elo input = %q, want %s", got, tc.want)
+			}
+		})
+	}
 }
