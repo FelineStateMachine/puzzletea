@@ -26,90 +26,70 @@ Sleep 500ms
 Enter
 Sleep 2s
 
-# Browse main menu (Play, Stats, Options, Quit)
+# Browse the home screen: every destination is one level deep
 Down
 Sleep 500ms
 Down
 Sleep 500ms
 Down
 Sleep 500ms
+Down
+Sleep 500ms
+Up
 Up
 Up
 Up
 Sleep 500ms
 
-# Select "Play" (first item)
-Enter
+# Open Saved games with its shortcut letter
+Type "s"
 Sleep 1s
 
-# Browse Play submenu (Daily Puzzle, Generate, Continue, Find)
-Down
-Sleep 500ms
-Down
-Sleep 500ms
-Down
-Sleep 500ms
-Up
-Up
-Up
-Sleep 500ms
-
-# Select "Generate" (second item in Play submenu)
-Down
-Enter
-Sleep 1s
-
-# Browse game categories
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-
-# Select Nonogram (fourth item)
-Up
-Enter
-Sleep 1s
-
-# Browse modes
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Down
+# Switch status tabs, then filter the list
+Right
 Sleep 600ms
-
-
-# Go back through menus
-Escape
+Right
+Sleep 600ms
+Type "/"
+Sleep 300ms
+Type "sudoku"
 Sleep 1s
 Escape
 Sleep 500ms
 Escape
-Sleep 500ms
+Sleep 800ms
 
-# Show Options submenu
-Down
-Down
-Enter
+# Open New puzzle with its shortcut letter
+Type "n"
 Sleep 1s
 
-# Browse Options (Theme, Guides)
+# Browse the puzzle pool
 Down
-Sleep 500ms
-Up
-Sleep 500ms
+Sleep 400ms
+Down
+Sleep 400ms
+Down
+Sleep 400ms
+Down
+Sleep 400ms
+Down
+Sleep 400ms
 
+# Check Nonogram
+Space
+Sleep 800ms
+
+# Back to the home screen
+Escape
+Sleep 800ms
+
+# Guides and Theme sit on the home screen too
+Type "g"
+Sleep 1s
+Down
+Sleep 400ms
+Down
+Sleep 400ms
 Escape
 Sleep 500ms
 

@@ -87,24 +87,30 @@ Launch the interactive menu:
 puzzletea
 ```
 
-The Play menu includes:
+The home screen puts every destination one level deep. Each item shows live
+status beside it and has an underlined shortcut letter that opens it directly:
 
-- `Create` for a new puzzle from a checked pool of games/variants/board sizes, with a target Elo difficulty
-- `Continue` for saved games
+- `Resume` reopens the most recently played unfinished puzzle
 - `Daily` for the shared deterministic daily puzzle
 - `Weekly` for the current or historical weekly gauntlet
+- `Quick play` generates another puzzle from the last New puzzle settings
+- `New puzzle` for a new puzzle from a checked pool of games/variants/board sizes, with a target Elo difficulty
+- `Saved games` to browse saves by status tab, filter them with `/`, and abandon unfinished ones with `x`
+- `Stats`, `Guides`, `Theme`, `Export`, and `Quit`
 
-Create replaces the old separate Seeded flow. Check one or more leaf nodes,
+Leaving a puzzle with `esc` returns to the screen it was opened from.
+
+New puzzle replaces the old separate Seeded flow. Check one or more leaf nodes,
 enter an Elo value from `0` to `3000`, and generate one puzzle. If exactly one
 leaf is checked, the seed field is enabled and a nonblank seed resumes the
 matching deterministic save when one already exists. If multiple leaves are
 checked, PuzzleTea picks one checked leaf uniformly at random and disables the
-seed field because the selected game is intentionally random. The Create pool
-and last Elo are saved in `~/.puzzletea/config.json`.
+seed field because the selected game is intentionally random. The puzzle pool
+and last Elo are saved in `~/.puzzletea/config.json`, and Quick play reuses them.
 
-Weekly gauntlets use the ISO week-year format shown in the menu, for example
-`Week 10-2026 # 7`. The `#` value is the currently active weekly challenge for
-that week. Current-week puzzles unlock one at a time; older weeks are review-only.
+Weekly gauntlets use ISO weeks. The home screen shows the active challenge, for
+example `Week 10, puzzle 7 of 99`. Current-week puzzles unlock one at a time;
+older weeks are review-only.
 
 Start a new game directly:
 
@@ -144,8 +150,8 @@ puzzletea new --set-seed myseed
 puzzletea new nonogram --difficulty 2600 --with-seed myseed
 ```
 
-For interactive seeded play, use `Create`, check exactly one leaf, and enter the
-seed there. With multiple checked leaves, the Create seed field is intentionally
+For interactive seeded play, use `New puzzle`, check exactly one leaf, and enter the
+seed there. With multiple checked leaves, the seed field is intentionally
 disabled.
 
 Export printable puzzle sets to JSONL:

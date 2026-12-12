@@ -97,8 +97,7 @@ func (m model) handleGlobalKey(msg tea.Msg) (model, tea.Cmd, bool) {
 		case key.Matches(keyMsg, rootKeys.Escape):
 			returnState := m.activeSpawnReturnState()
 			m.cancelActiveSpawn()
-			m.state = returnState
-			return m.resizeActiveScreen(), nil, true
+			return m.showScreen(returnState), nil, true
 		case key.Matches(keyMsg, rootKeys.Quit):
 			return m, tea.Quit, true
 		}
@@ -127,11 +126,7 @@ func (m model) handleGlobalKey(msg tea.Msg) (model, tea.Cmd, bool) {
 		case key.Matches(keyMsg, rootKeys.Escape):
 			returnState := m.session.returnState
 			m = saveCurrentGame(m, store.StatusInProgress)
-			m.state = returnState
-			if returnState == weeklyView {
-				m = m.refreshWeeklyBrowser()
-				m = m.initScreen(weeklyView)
-			}
+			m = m.showScreen(returnState)
 			m.debug.enabled = false
 			return m, nil, true
 		case key.Matches(keyMsg, rootKeys.Quit):
@@ -171,7 +166,7 @@ func (m model) handleGlobalKey(msg tea.Msg) (model, tea.Cmd, bool) {
 
 func (m model) activeSpawnReturnState() viewState {
 	if m.session.spawn == nil {
-		return playMenuView
+		return mainMenuView
 	}
 	return m.session.spawn.returnState
 }

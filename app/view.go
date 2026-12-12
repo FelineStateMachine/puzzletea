@@ -14,7 +14,8 @@ func (m model) View() tea.View {
 	v := tea.NewView(m.viewContent())
 	v.AltScreen = true
 	v.ReportFocus = m.state == gameView
-	if m.state == gameView || m.state == createView || m.state == exportView {
+	switch m.state {
+	case gameView, createView, exportView, mainMenuView, continueView:
 		v.MouseMode = tea.MouseModeCellMotion
 		v.KeyboardEnhancements.ReportEventTypes = true
 	}

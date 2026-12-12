@@ -32,7 +32,7 @@ func (s helpSelectScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenActio
 			entry, _ := selectedCategoryEntry(s.help.selectList.SelectedItem())
 			return s, nil, helpSelectEnterAction{entry: entry}
 		case key.Matches(keyMsg, rootKeys.Escape):
-			return s, nil, backAction{target: optionsMenuView}
+			return s, nil, backAction{target: mainMenuView}
 		}
 	}
 
@@ -149,7 +149,7 @@ func (s themeSelectScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenActi
 		case key.Matches(keyMsg, rootKeys.Enter):
 			return s, nil, confirmThemeAction{theme: s.theme}
 		case key.Matches(keyMsg, rootKeys.Escape):
-			return s, nil, backAction{target: optionsMenuView}
+			return s, nil, backAction{target: mainMenuView}
 		}
 	}
 

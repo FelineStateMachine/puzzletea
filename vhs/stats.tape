@@ -25,12 +25,8 @@ Sleep 500ms
 Enter
 Sleep 2s
 
-# Navigate to Stats (2nd item in main menu)
-Down
-Sleep 400ms
-
-# Select Stats
-Enter
+# Open Stats with its shortcut letter
+Type "t"
 Sleep 2s
 
 # Scroll down to browse stats cards

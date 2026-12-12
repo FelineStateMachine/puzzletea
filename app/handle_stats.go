@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/FelineStateMachine/puzzletea/daily"
@@ -12,50 +14,58 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func (m model) handleStatsEnter() (model, tea.Cmd) {
-	m = m.clearNotice()
-
+// loadProfile reads the player's profile banner and per-game stat cards.
+func (m model) loadProfile(now time.Time) (stats.ProfileBanner, []stats.Card, error) {
 	catStats, err := m.store.GetCategoryStats()
 	if err != nil {
-		return m.setErrorf("Could not load category stats: %v", err), nil
+		return stats.ProfileBanner{}, nil, fmt.Errorf("could not load category stats: %w", err)
 	}
 	modeStats, err := m.store.GetModeStats()
 	if err != nil {
-		return m.setErrorf("Could not load mode stats: %v", err), nil
+		return stats.ProfileBanner{}, nil, fmt.Errorf("could not load mode stats: %w", err)
 	}
 	streakDates, err := m.store.GetDailyStreakDates()
 	if err != nil {
-		return m.setErrorf("Could not load streak data: %v", err), nil
+		return stats.ProfileBanner{}, nil, fmt.Errorf("could not load streak data: %w", err)
 	}
 	weekliesCompleted, err := m.store.GetCompletedWeeklyGauntlets()
 	if err != nil {
-		return m.setErrorf("Could not load weekly progress: %v", err), nil
+		return stats.ProfileBanner{}, nil, fmt.Errorf("could not load weekly progress: %w", err)
 	}
-	now := time.Now()
 	currentYear, currentWeek := now.ISOWeek()
 	thisWeekHighestIndex, err := m.store.GetCurrentWeeklyHighestCompletedIndex(currentYear, currentWeek)
 	if err != nil {
-		return m.setErrorf("Could not load this week’s progress: %v", err), nil
+		return stats.ProfileBanner{}, nil, fmt.Errorf("could not load this week’s progress: %w", err)
 	}
-	currentDaily := false
 	rec, err := m.store.GetDailyGame(daily.Name(now))
 	if err != nil {
-		m = m.setErrorf("Could not check today’s daily puzzle: %v", err)
-	} else {
-		currentDaily = rec != nil
+		return stats.ProfileBanner{}, nil, fmt.Errorf("could not check today’s daily puzzle: %w", err)
 	}
 
 	weights := stats.WeightsFromDefinitions(registry.Definitions())
-	m.stats.cards = stats.BuildCards(weights, catStats, modeStats)
-	m.stats.profile = stats.BuildProfileBanner(
+	cards := stats.BuildCards(weights, catStats, modeStats)
+	profile := stats.BuildProfileBanner(
 		catStats,
 		modeStats,
 		weights,
 		streakDates,
-		currentDaily,
+		rec != nil,
 		weekliesCompleted,
 		thisWeekHighestIndex,
 	)
+	return profile, cards, nil
+}
+
+func (m model) handleStatsEnter() (model, tea.Cmd) {
+	m = m.clearNotice()
+
+	profile, cards, err := m.loadProfile(time.Now())
+	if err != nil {
+		message := err.Error()
+		return m.setErrorf("%s", strings.ToUpper(message[:1])+message[1:]), nil
+	}
+	m.stats.cards = cards
+	m.stats.profile = profile
 
 	statsWidth, statsHeight := statsViewportSize(m.width, m.height, m.stats.cards)
 	m.stats.viewport = viewport.New(

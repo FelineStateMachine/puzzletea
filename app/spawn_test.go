@@ -43,7 +43,7 @@ func TestGeneratingEscapeCancelsActiveSpawn(t *testing.T) {
 			},
 			spawn: &spawnRequest{
 				source:      spawnSourceDaily,
-				returnState: playMenuView,
+				returnState: mainMenuView,
 			},
 		},
 	}
@@ -57,8 +57,8 @@ func TestGeneratingEscapeCancelsActiveSpawn(t *testing.T) {
 	if got.session.generating {
 		t.Fatal("expected generating to be false after escape")
 	}
-	if got.state != playMenuView {
-		t.Fatalf("expected playMenuView after generation escape, got %d", got.state)
+	if got.state != mainMenuView {
+		t.Fatalf("expected mainMenuView after generation escape, got %d", got.state)
 	}
 	if got.session.spawnCancel != nil {
 		t.Fatal("expected spawnCancel to be cleared")
@@ -72,7 +72,7 @@ func TestHandleSpawnCompleteSurfacingErrors(t *testing.T) {
 			generating: true,
 			spawnJobID: 9,
 			spawn: &spawnRequest{
-				returnState: playMenuView,
+				returnState: mainMenuView,
 			},
 		},
 	}
@@ -80,8 +80,8 @@ func TestHandleSpawnCompleteSurfacingErrors(t *testing.T) {
 	next, _ := m.handleSpawnComplete(9, game.SpawnCompleteMsg{Err: assertiveError("boom")})
 	got := next.(model)
 
-	if got.state != playMenuView {
-		t.Fatalf("state = %d, want %d", got.state, playMenuView)
+	if got.state != mainMenuView {
+		t.Fatalf("state = %d, want %d", got.state, mainMenuView)
 	}
 	if got.notice.message == "" {
 		t.Fatal("expected spawn error notice to be populated")
