@@ -18,11 +18,7 @@ type Model struct {
 	keys           KeyMap
 	modeTitle      string
 	showFullHelp   bool
-	termWidth      int
-	termHeight     int
-	originX        int
-	originY        int
-	originValid    bool
+	origin         game.GridOrigin
 }
 
 func New(mode HashiMode, puzzle Puzzle) game.Gamer {
@@ -42,11 +38,9 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			if col, row, ok := m.screenToGrid(msg.X, msg.Y); ok {
@@ -77,6 +71,9 @@ func (m Model) handleNavMode(msg tea.KeyPressMsg) Model {
 	case key.Matches(msg, m.keys.Right):
 		m = m.moveCursor(1, 0)
 	case key.Matches(msg, m.keys.Select):
+		if m.puzzle.IsSolved() {
+			return m
+		}
 		id := m.cursorIsland
 		m.selectedIsland = &id
 	}
@@ -108,7 +105,7 @@ func (m Model) moveCursor(dx, dy int) Model {
 }
 
 func (m Model) cycleBridge(dx, dy int) Model {
-	if m.selectedIsland == nil {
+	if m.selectedIsland == nil || m.puzzle.IsSolved() {
 		return m
 	}
 
@@ -134,7 +131,7 @@ func (m Model) cycleBridge(dx, dy int) Model {
 	m.puzzle.SetBridge(*m.selectedIsland, adj.ID, newCount)
 	if m.puzzle.IsSolved() {
 		m.selectedIsland = nil
-		m.originValid = false
+		m.origin.Invalidate()
 	}
 	return m
 }
@@ -176,7 +173,7 @@ func (m Model) Reset() game.Gamer {
 		m.cursorIsland = m.puzzle.Islands[0].ID
 	}
 	m.selectedIsland = nil
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 

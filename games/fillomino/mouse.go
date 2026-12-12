@@ -3,7 +3,7 @@ package fillomino
 import "github.com/FelineStateMachine/puzzletea/game"
 
 func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
-	ox, oy := m.cachedGridOrigin()
+	ox, oy := m.origin.Get(m.gridOrigin)
 	return game.DynamicGridScreenToCell(
 		game.DynamicGridMetrics{Width: m.width, Height: m.height, CellWidth: cellWidth},
 		ox,
@@ -14,18 +14,8 @@ func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	)
 }
 
-func (m *Model) cachedGridOrigin() (x, y int) {
-	if m.originValid {
-		return m.originX, m.originY
-	}
-	x, y = m.gridOrigin()
-	m.originX, m.originY = x, y
-	m.originValid = true
-	return x, y
-}
-
 func (m *Model) gridOrigin() (x, y int) {
 	title := game.TitleBarView("Fillomino", m.modeTitle, m.solved)
 	grid := gridView(*m)
-	return game.DynamicGridOrigin(m.termWidth, m.termHeight, m.View(), title, grid)
+	return game.DynamicGridOrigin(m.origin.Width(), m.origin.Height(), m.View(), title, grid)
 }

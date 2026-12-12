@@ -78,28 +78,10 @@ func cellView(val rune, isProvided, isCursor, inCursorRow, inCursorCol, solved, 
 		text = conflictText(text)
 	}
 	if isCursor {
-		text = cursorText(text)
+		text = game.CursorCellText(text)
 	}
 
 	return style.Width(cellWidth).AlignHorizontal(lipgloss.Center).Render(text)
-}
-
-func cursorText(text string) string {
-	runes := []rune(text)
-	if len(runes) != cellWidth {
-		return text
-	}
-
-	switch {
-	case runes[0] == ' ' && runes[cellWidth-1] == ' ':
-		return game.CursorLeft + string(runes[1]) + game.CursorRight
-	case runes[cellWidth-1] == ' ':
-		return game.CursorLeft + string(runes[:cellWidth-1])
-	case runes[0] == ' ':
-		return string(runes[1:]) + game.CursorRight
-	default:
-		return text
-	}
 }
 
 func conflictText(text string) string {
@@ -163,7 +145,7 @@ func duplicateColSet(g grid, size int) map[int]bool {
 func gridView(m Model) string {
 	dupRows := duplicateRowSet(m.grid, m.size)
 	dupCols := duplicateColSet(m.grid, m.size)
-	return game.RenderDynamicGrid(game.DynamicGridSpec{
+	spec := game.DynamicGridSpec{
 		Width:  m.size,
 		Height: m.size,
 		Solved: m.solved,
@@ -183,13 +165,77 @@ func gridView(m Model) string {
 			return 0
 		},
 		BridgeFill: func(bridge game.DynamicGridBridge) color.Color {
-			return bridgeFill(m, bridge)
+			return relationStateBackground(relationBridgeState(m, bridge))
 		},
-	})
+	}
+	if m.relations.present() {
+		spec.BridgeBold = func(bridge game.DynamicGridBridge) bool {
+			return relationBridgeState(m, bridge) != 0
+		}
+		spec.VerticalBridgeText = func(x, y int) string {
+			if x <= 0 || x >= m.size {
+				return ""
+			}
+			return relationText(m.relations.Horizontal[y][x-1])
+		}
+		spec.HorizontalBridgeText = func(x, y int) string {
+			if y <= 0 || y >= m.size {
+				return ""
+			}
+			return relationText(m.relations.Vertical[y-1][x])
+		}
+	}
+	return game.RenderDynamicGrid(spec)
 }
 
-func bridgeFill(_ Model, _ game.DynamicGridBridge) color.Color {
-	return nil
+func relationText(rel rune) string {
+	if rel == RelationNone {
+		return ""
+	}
+	return string(rel)
+}
+
+// relationBridgeState is 1 when the clue on bridge is met, -1 when it is
+// broken, and 0 when there is no clue or a neighbor is still empty.
+func relationBridgeState(m Model, bridge game.DynamicGridBridge) int {
+	if !m.relations.present() {
+		return 0
+	}
+	switch bridge.Kind {
+	case game.DynamicGridBridgeVertical:
+		if bridge.X <= 0 || bridge.X >= m.size || bridge.Y < 0 || bridge.Y >= m.size {
+			return 0
+		}
+		return relationState(m.relations.Horizontal[bridge.Y][bridge.X-1], m.grid[bridge.Y][bridge.X-1], m.grid[bridge.Y][bridge.X])
+	case game.DynamicGridBridgeHorizontal:
+		if bridge.Y <= 0 || bridge.Y >= m.size || bridge.X < 0 || bridge.X >= m.size {
+			return 0
+		}
+		return relationState(m.relations.Vertical[bridge.Y-1][bridge.X], m.grid[bridge.Y-1][bridge.X], m.grid[bridge.Y][bridge.X])
+	default:
+		return 0
+	}
+}
+
+func relationState(rel, left, right rune) int {
+	if rel == RelationNone || left == emptyCell || right == emptyCell {
+		return 0
+	}
+	if RelationSatisfied(rel, left, right) {
+		return 1
+	}
+	return -1
+}
+
+func relationStateBackground(state int) color.Color {
+	switch state {
+	case 1:
+		return theme.Current().SuccessBG
+	case -1:
+		return game.ConflictBG()
+	default:
+		return nil
+	}
 }
 
 func countContextView(m Model) string {
@@ -319,9 +365,15 @@ func binaryValueColor(value rune) color.Color {
 	}
 }
 
-func statusBarView(showFullHelp bool) string {
-	if showFullHelp {
+func statusBarView(showFullHelp, relations bool) string {
+	switch {
+	case showFullHelp && relations:
+		return game.StatusBarStyle().Render("arrows/wasd: move  mouse: click/cycle  z/0: ●  x/1: ○  bkspc: clear  =: same clue  x: opposite clue  esc: menu  ctrl+r: reset  ctrl+h: help")
+	case showFullHelp:
 		return game.StatusBarStyle().Render("arrows/wasd: move  mouse: click/cycle  z/0: ●  x/1: ○  bkspc: clear  esc: menu  ctrl+r: reset  ctrl+h: help")
+	case relations:
+		return game.StatusBarStyle().Render("mouse: click/cycle  z/0: ●  x/1: ○  fixed clues: = and x")
+	default:
+		return game.StatusBarStyle().Render("mouse: click/cycle  z/0: ●  x/1: ○")
 	}
-	return game.StatusBarStyle().Render("mouse: click/cycle  z/0: ●  x/1: ○")
 }

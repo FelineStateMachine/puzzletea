@@ -24,6 +24,9 @@ import (
 )
 
 type exportModel struct {
+	// notice is the banner drawn under the form, set by exportScreen so
+	// mouse hitboxes include it.
+	notice         noticeState
 	focus          exportFocus
 	values         exportFormValues
 	titleInput     textinput.Model
@@ -66,7 +69,6 @@ const (
 	exportCardGap            = 1
 	exportCardMinWidth       = 15
 	exportCardMaxColumns     = 5
-	exportCardTargetRows     = 3
 )
 
 type exportFormValues struct {
@@ -117,7 +119,6 @@ type exportSettingsRects struct {
 type exportCardRects struct {
 	Index int
 	Rect  exportRect
-	Count exportRect
 }
 
 type exportCompleteMsg struct {
@@ -189,6 +190,7 @@ func (s *exportModel) Update(msg tea.Msg) (exportModel, tea.Cmd) {
 type exportScreen struct {
 	width   int
 	height  int
+	notice  noticeState
 	export  exportModel
 	running bool
 	jobID   int64
@@ -206,7 +208,13 @@ func (s exportScreen) Resize(width, height int) screenModel {
 	return s
 }
 
+func (s exportScreen) WithNotice(notice noticeState) screenModel {
+	s.notice = notice
+	return s
+}
+
 func (s exportScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
+	s.export.notice = s.notice
 	next, cmd := s.export.Update(msg)
 	s.export = next
 	return s, cmd, nil
@@ -284,11 +292,13 @@ func (m model) handleExportSubmit() (model, tea.Cmd) {
 	}
 
 	m.cfg.Export = cfg
-	if err := m.cfg.Save(m.configPath); err != nil {
-		m = m.setErrorf("Export settings save failed: %v", err)
-	}
+	saveErr := m.cfg.Save(m.configPath)
 
+	// startExport clears notices, so report a failed save after it.
 	cmd := m.startExport(spec)
+	if saveErr != nil {
+		m = m.setErrorf("Export settings save failed: %v", saveErr)
+	}
 	return m, cmd
 }
 
@@ -677,7 +687,7 @@ func (s *exportModel) handleNavigationKey(msg tea.KeyPressMsg, width, height int
 		}
 	case exportFocusJSONLToggle:
 		switch msg.String() {
-		case "left", "right", "h", "l", " ":
+		case "left", "right", "h", "l", "space":
 			s.toggleJSONL()
 			return true
 		}
@@ -713,11 +723,10 @@ func (s *exportModel) handleNavigationKey(msg tea.KeyPressMsg, width, height int
 			s.backspaceSelectedCount()
 			return true
 		case "pgup":
-			s.cardRowOffset = max(s.cardRowOffset-1, 0)
+			s.pageCards(-1, width, height)
 			return true
 		case "pgdown":
-			s.cardRowOffset++
-			s.ensureCardSelectionVisible(width, height)
+			s.pageCards(1, width, height)
 			return true
 		case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9":
 			s.appendSelectedCountDigit(msg.String())
@@ -800,6 +809,19 @@ func (s *exportModel) cardColumns(width int) int {
 	return 1
 }
 
+// pageCards moves the selection and the scroll by one screen of card rows,
+// so the selection stays on screen and is not snapped back.
+func (s *exportModel) pageCards(direction, width, height int) {
+	cols := s.cardColumns(width)
+	if cols <= 0 || len(s.cards) == 0 {
+		return
+	}
+	rows := max(s.visibleCardRows(width, height), 1)
+	s.cardIndex = max(0, min(s.cardIndex+direction*rows*cols, len(s.cards)-1))
+	s.cardRowOffset += direction * rows
+	s.ensureCardSelectionVisible(width, height)
+}
+
 func (s *exportModel) ensureCardSelectionVisible(width, height int) {
 	cols := s.cardColumns(width)
 	if cols <= 0 {
@@ -837,21 +859,7 @@ func (s *exportModel) visibleCardRows(width, height int) int {
 		rows++
 		used += 1 + cardHeight
 	}
-	if canFitCardRows(available, cardHeight, exportCardTargetRows) {
-		rows = max(rows, exportCardTargetRows)
-	}
 	return rows
-}
-
-func canFitCardRows(available, cardHeight, rows int) bool {
-	if available <= 0 || cardHeight <= 0 || rows <= 0 {
-		return false
-	}
-	required := rows * cardHeight
-	if rows > 1 {
-		required += rows - 1
-	}
-	return available >= required
 }
 
 func (s *exportModel) view(width, height int) string {
@@ -884,9 +892,7 @@ func (s *exportModel) contentMetrics(width, height int) exportContentMetrics {
 		Width:          width,
 		Height:         height,
 		SettingsHeight: settingsHeight,
-		SummaryHeight:  summaryHeight,
 		Settings:       settings,
-		Summary:        exportRect{X: 0, Y: summaryY, W: width, H: summaryHeight},
 		SummaryButton:  summaryButton,
 		CardsRect: exportRect{
 			X: 0,
@@ -894,9 +900,6 @@ func (s *exportModel) contentMetrics(width, height int) exportContentMetrics {
 			W: width,
 			H: max(visibleRows*cardHeight+max(visibleRows-1, 0), 0),
 		},
-		CardsY:      cardsY,
-		CardWidth:   cardWidth,
-		CardHeight:  cardHeight,
 		CardColumns: s.cardColumns(width),
 		VisibleRows: visibleRows,
 		CardRects:   cardRects,
@@ -959,7 +962,7 @@ func (s *exportModel) stackedSettingsRects(width int) exportSettingsRects {
 	y += headerHeight
 
 	volumeW, layoutW, jsonlW := 14, 18, 14
-	seedW := max(width-volumeW-layoutW-jsonlW-6, 16)
+	seedW := width - volumeW - layoutW - jsonlW - 6
 	if seedW < 16 {
 		rects.Volume = exportRect{X: 0, Y: y, W: width, H: inlineHeight}
 		y += inlineHeight
@@ -1019,15 +1022,9 @@ func (s *exportModel) cardRects(width, cardsY, cardWidth, cardHeight, visibleRow
 		layouts = append(layouts, exportCardRects{
 			Index: i,
 			Rect:  rect,
-			Count: s.countRectForCard(i, rect),
 		})
 	}
 	return layouts
-}
-
-func (s *exportModel) countRectForCard(index int, rect exportRect) exportRect {
-	part := s.renderCountChip(s.cards[index], index == s.cardIndex)
-	return exportRect{X: rect.X + 2, Y: rect.Y + 2, W: lipgloss.Width(part), H: 1}
 }
 
 func (s *exportModel) renderSettings(width int) string {
@@ -1079,7 +1076,7 @@ func (s *exportModel) renderStackedSettings(width int) string {
 	}
 
 	volumeW, layoutW, jsonlW := 14, 18, 14
-	seedW := max(width-volumeW-layoutW-jsonlW-6, 16)
+	seedW := width - volumeW - layoutW - jsonlW - 6
 	if seedW < 16 {
 		rows = append(rows,
 			s.renderInlineInputField("Volume", &s.volumeInput, s.focus == exportFocusVolume, width),
@@ -1329,7 +1326,7 @@ func (s *exportModel) renderCountChip(card exportGameCard, cardSelected bool) st
 
 func (s *exportModel) handleMouseClick(msg tea.MouseClickMsg, screenWidth, screenHeight, contentWidth, contentHeight int) (tea.Cmd, bool) {
 	mouse := msg.Mouse()
-	content := s.view(contentWidth, contentHeight)
+	content := appendNoticeContent(screenWidth, s.notice, s.view(contentWidth, contentHeight))
 	_, _, contentX, contentY := exportPanelContentOrigin(screenWidth, screenHeight, content)
 	localX := mouse.X - contentX
 	localY := mouse.Y - contentY
@@ -1366,7 +1363,7 @@ func exportPanelContentOrigin(screenWidth, screenHeight int, content string) (pa
 
 func (s *exportModel) handleMouseWheel(msg tea.MouseWheelMsg, screenWidth, screenHeight, contentWidth, contentHeight int) bool {
 	mouse := msg.Mouse()
-	content := s.view(contentWidth, contentHeight)
+	content := appendNoticeContent(screenWidth, s.notice, s.view(contentWidth, contentHeight))
 	_, _, contentX, contentY := exportPanelContentOrigin(screenWidth, screenHeight, content)
 	localX := mouse.X - contentX
 	localY := mouse.Y - contentY
@@ -1489,14 +1486,9 @@ type exportContentMetrics struct {
 	Width          int
 	Height         int
 	SettingsHeight int
-	SummaryHeight  int
 	Settings       exportSettingsRects
-	Summary        exportRect
 	SummaryButton  exportRect
 	CardsRect      exportRect
-	CardsY         int
-	CardWidth      int
-	CardHeight     int
 	CardColumns    int
 	VisibleRows    int
 	CardRects      []exportCardRects

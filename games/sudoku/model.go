@@ -23,11 +23,7 @@ type Model struct {
 	keys         KeyMap
 	modeTitle    string
 	showFullHelp bool
-	termWidth    int
-	termHeight   int
-	originX      int
-	originY      int
-	originValid  bool
+	origin       game.GridOrigin
 }
 
 func buildProvidedGrid(provided []cell) [gridSize][gridSize]bool {
@@ -54,11 +50,9 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			if col, row, ok := m.screenToGrid(msg.X, msg.Y); ok {
@@ -93,20 +87,19 @@ func (m Model) IsSolved() bool {
 func (m Model) Reset() game.Gamer {
 	m.grid = newGrid(m.provided)
 	m.conflicts = computeConflicts(m.grid)
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 
 func (m *Model) updateCell(v int) {
-	if m.providedGrid[m.cursor.Y][m.cursor.X] {
+	if m.providedGrid[m.cursor.Y][m.cursor.X] || m.isSolved() {
 		return
 	}
 
-	wasSolved := m.isSolved()
 	m.grid[m.cursor.Y][m.cursor.X].v = v
 	m.conflicts = computeConflicts(m.grid)
-	if m.isSolved() != wasSolved {
-		m.originValid = false
+	if m.isSolved() {
+		m.origin.Invalidate()
 	}
 }
 

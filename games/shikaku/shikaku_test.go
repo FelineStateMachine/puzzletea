@@ -535,10 +535,9 @@ func TestScreenToGrid(t *testing.T) {
 				{ID: 0, X: 0, Y: 0, Value: 4},
 			},
 		},
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 
 	ox, oy := m.gridOrigin()
@@ -586,10 +585,9 @@ func TestMouseClickOnBorderMisses(t *testing.T) {
 			Height: 5,
 			Clues:  []Clue{{ID: 0, X: 0, Y: 0, Value: 4}},
 		},
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 
 	x, y := cellScreenCoords(&m, 0, 0)
@@ -606,12 +604,10 @@ func TestMouseClickOnBorderMisses(t *testing.T) {
 
 func TestMouseDragAcrossSeparatorsPlacesRectangle(t *testing.T) {
 	m := Model{
-		puzzle:      *simplePuzzle(),
-		keys:        DefaultKeyMap,
-		modeTitle:   "Test",
-		termWidth:   120,
-		termHeight:  40,
-		originValid: false,
+		puzzle:    *simplePuzzle(),
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 
 	startX, startY := cellScreenCoords(&m, 0, 0)
@@ -645,10 +641,9 @@ func TestMouseRightClickDeletesRectangle(t *testing.T) {
 				{ClueID: 0, X: 0, Y: 0, W: 2, H: 1},
 			},
 		},
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 
 	x, y := cellScreenCoords(&m, 0, 0)
@@ -792,12 +787,10 @@ func TestCellViewCursorKeepsDoubleDigitClueVisible(t *testing.T) {
 
 func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	m := Model{
-		puzzle:      *simplePuzzle(),
-		keys:        DefaultKeyMap,
-		modeTitle:   "Test",
-		originX:     7,
-		originY:     11,
-		originValid: true,
+		puzzle:    *simplePuzzle(),
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.PinnedGridOrigin(0, 0, 7, 11),
 	}
 
 	next, _ := m.Update(game.HelpToggleMsg{Show: true})
@@ -806,7 +799,7 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	if !got.showFullHelp {
 		t.Fatal("expected showFullHelp to be true")
 	}
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected origin cache to be invalidated")
 	}
 }
@@ -939,4 +932,16 @@ func TestSpawnElo(t *testing.T) {
 func cellScreenCoords(m *Model, col, row int) (int, int) {
 	ox, oy := m.gridOrigin()
 	return ox + col*(cellWidth+1), oy + row*2
+}
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"zero size":         `{"width":0,"height":3}`,
+		"clue outside":      `{"width":3,"height":3,"clues":[{"id":0,"x":3,"y":0,"value":2}]}`,
+		"rectangle outside": `{"width":3,"height":3,"rectangles":[{"clue_id":0,"x":2,"y":0,"w":2,"h":1}]}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
 }

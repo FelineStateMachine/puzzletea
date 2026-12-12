@@ -65,7 +65,6 @@ func (m model) generateFromCreate(returnState viewState) (model, tea.Cmd) {
 	}
 
 	cmd := newSessionController(&m).startEloSpawn(spawner, seed, elo, spawnRequest{
-		source:      spawnSourceNormal,
 		name:        name,
 		gameType:    leaf.gameType,
 		modeTitle:   modeTitle,
@@ -103,7 +102,7 @@ func (m model) persistCreatePresetIfValid() model {
 	return m
 }
 
-func (m model) persistCreatePreset() error {
+func (m *model) persistCreatePreset() error {
 	if m.cfg == nil {
 		m.cfg = config.Default()
 	}

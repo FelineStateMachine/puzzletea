@@ -1,6 +1,8 @@
 package sudoku
 
 import (
+	"strconv"
+
 	"charm.land/bubbles/v2/key"
 	"github.com/FelineStateMachine/puzzletea/game"
 )
@@ -11,23 +13,30 @@ type KeyMap struct {
 	ClearCell key.Binding
 }
 
-var DefaultKeyMap = KeyMap{
-	CursorKeyMap: game.DefaultCursorKeyMap,
-	FillValue: key.NewBinding(
-		key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"),
-		key.WithHelp("1-9", "Fill"),
-	),
-	ClearCell: key.NewBinding(
-		key.WithKeys("backspace"),
-		key.WithHelp("bkspc", "Clear"),
-	),
+var DefaultKeyMap = NewKeyMap(9)
+
+// NewKeyMap returns the 9x9 board keys with digits 1 to maxValue filling a
+// cell. Sudoku RGB uses it with 3.
+func NewKeyMap(maxValue int) KeyMap {
+	digits := make([]string, maxValue)
+	for i := range digits {
+		digits[i] = strconv.Itoa(i + 1)
+	}
+	return KeyMap{
+		CursorKeyMap: game.DefaultCursorKeyMap,
+		FillValue: key.NewBinding(
+			key.WithKeys(digits...),
+			key.WithHelp("1-"+digits[maxValue-1], "Fill"),
+		),
+		ClearCell: key.NewBinding(
+			key.WithKeys("backspace", "delete"),
+			key.WithHelp("bkspc", "Clear"),
+		),
+	}
 }
 
 func (m *Model) updateKeyBindings() {
-	m.keys.Up.SetEnabled(m.cursor.Y > 0)
-	m.keys.Down.SetEnabled(m.cursor.Y < 8)
-	m.keys.Left.SetEnabled(m.cursor.X > 0)
-	m.keys.Right.SetEnabled(m.cursor.X < 8)
+	m.keys.LimitTo(m.cursor, gridSize-1, gridSize-1)
 	allowInteraction := !m.IsProvidedCell()
 	m.keys.FillValue.SetEnabled(allowInteraction)
 	m.keys.ClearCell.SetEnabled(allowInteraction)

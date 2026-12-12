@@ -21,7 +21,6 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/glamour"
 )
 
 var gameCategoryItems = buildCategoryItems()
@@ -68,13 +67,10 @@ type sessionState struct {
 }
 
 type helpState struct {
-	selectList    list.Model
-	category      registry.Entry
-	viewport      viewport.Model
-	renderer      *glamour.TermRenderer
-	rendererWidth int
-	rendererTheme string
-	showFull      bool
+	selectList list.Model
+	category   registry.Entry
+	viewport   viewport.Model
+	showFull   bool
 }
 
 type statsState struct {
@@ -89,21 +85,11 @@ type themeState struct {
 }
 
 type debugState struct {
-	enabled  bool
-	renderer *glamour.TermRenderer
-	info     string
+	enabled bool
+	info    string
 }
 
-type spawnSource string
-
-const (
-	spawnSourceNormal spawnSource = "normal"
-	spawnSourceDaily  spawnSource = "daily"
-	spawnSourceWeekly spawnSource = "weekly"
-)
-
 type spawnRequest struct {
-	source      spawnSource
 	name        string
 	gameType    string
 	modeTitle   string
@@ -152,11 +138,9 @@ func newSpinner() spinner.Model {
 
 // InitialModel creates the root TUI model for the main menu.
 func InitialModel(s *store.Store, cfg *config.Config, configPath string) model {
-	r := initDebugRenderer()
 	m := model{
 		state:      mainMenuView,
 		screens:    make(map[viewState]screenModel),
-		debug:      debugState{renderer: r},
 		spinner:    newSpinner(),
 		store:      s,
 		cfg:        cfg,
@@ -168,11 +152,9 @@ func InitialModel(s *store.Store, cfg *config.Config, configPath string) model {
 // InitialModelWithGame creates a model that starts directly in gameView,
 // bypassing the menu. Used by CLI flags (--new, --continue).
 func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string, g game.Gamer, activeGameID int64, completionSaved bool) model {
-	r := initDebugRenderer()
 	m := model{
 		state:      gameView,
 		screens:    make(map[viewState]screenModel),
-		debug:      debugState{renderer: r},
 		spinner:    newSpinner(),
 		store:      s,
 		cfg:        cfg,

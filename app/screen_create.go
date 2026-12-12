@@ -17,6 +17,12 @@ type createScreen struct {
 	width  int
 	height int
 	create createState
+	notice noticeState
+}
+
+func (s createScreen) WithNotice(notice noticeState) screenModel {
+	s.notice = notice
+	return s
 }
 
 const createFooterHint = "↑/↓ navigate • space select • enter expand/select • g generate • tab field • click select/generate • esc back"
@@ -45,8 +51,6 @@ type createContentMetrics struct {
 	Tree          createRect
 	TreeStart     int
 	TreeEnd       int
-	Pool          createRect
-	Summary       createRect
 	SummaryButton createRect
 }
 
@@ -109,7 +113,7 @@ func (s createScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
 func (s createScreen) handleMouseClick(msg tea.MouseClickMsg, contentWidth, contentHeight int) (screenModel, tea.Cmd, screenAction, bool) {
 	mouse := msg.Mouse()
 	content := createBody(s.create, s.width, s.height)
-	_, _, contentX, contentY := createPanelContentOrigin(s.width, s.height, content)
+	_, _, contentX, contentY := createPanelContentOrigin(s.width, s.height, appendNoticeContent(s.width, s.notice, content))
 	localX := mouse.X - contentX
 	localY := mouse.Y - contentY
 	if localX < 0 || localY < 0 {
@@ -355,12 +359,6 @@ func createMetrics(state createState, width, height int) createContentMetrics {
 	summaryHeight := lipgloss.Height(summary)
 
 	treeY := settings.TotalHeight
-	poolX := 0
-	poolY := treeY + treeHeight
-	if width >= 88 {
-		poolX = treeWidth + 3
-		poolY = treeY
-	}
 	summaryY := settings.TotalHeight + treeHeight + poolHeight
 	if width >= 88 {
 		summaryY = settings.TotalHeight + max(treeHeight, poolHeight)
@@ -376,8 +374,6 @@ func createMetrics(state createState, width, height int) createContentMetrics {
 		Tree:      createRect{X: 0, Y: treeY, W: treeWidth, H: treeHeight},
 		TreeStart: start,
 		TreeEnd:   end,
-		Pool:      createRect{X: poolX, Y: poolY, W: sideWidth, H: poolHeight},
-		Summary:   createRect{X: 0, Y: summaryY, W: width, H: summaryHeight},
 		SummaryButton: createRect{
 			X: max(width-buttonWidth, 0),
 			Y: summaryY,
@@ -622,10 +618,11 @@ func createSection(title, content string, focused bool, width int) string {
 }
 
 func truncatePlainCreateLine(s string, width int) string {
-	if width <= 1 || len(s) <= width {
+	runes := []rune(s)
+	if width <= 1 || len(runes) <= width {
 		return s
 	}
-	return s[:width-1] + "…"
+	return string(runes[:width-1]) + "…"
 }
 
 type createGenerateAction struct {

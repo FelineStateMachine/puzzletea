@@ -347,8 +347,8 @@ func TestProvidedSerialization(t *testing.T) {
 			{true, false, true, false, true, false},
 			{false, true, false, true, false, true},
 		}
-		s := serializeProvided(p)
-		p2 := deserializeProvided(s, 6)
+		s := game.EncodeMask(p)
+		p2 := game.DecodeMask(s, 6, 6)
 
 		if len(p2) != 6 {
 			t.Fatalf("row count = %d, want 6", len(p2))
@@ -367,7 +367,7 @@ func TestProvidedSerialization(t *testing.T) {
 		for y := range p {
 			p[y] = []bool{true, true, true}
 		}
-		s := serializeProvided(p)
+		s := game.EncodeMask(p)
 		if s != "###\n###\n###" {
 			t.Errorf("serializeProvided = %q, want ###\\n###\\n###", s)
 		}
@@ -378,7 +378,7 @@ func TestProvidedSerialization(t *testing.T) {
 		for y := range p {
 			p[y] = []bool{false, false, false}
 		}
-		s := serializeProvided(p)
+		s := game.EncodeMask(p)
 		if s != "...\n...\n..." {
 			t.Errorf("serializeProvided = %q, want ...\\n...\\n...", s)
 		}
@@ -389,12 +389,12 @@ func TestProvidedSerialization(t *testing.T) {
 			{true, false},
 			{false, true},
 		}
-		s := serializeProvided(p)
+		s := game.EncodeMask(p)
 		expected := "#.\n.#"
 		if s != expected {
 			t.Errorf("serializeProvided = %q, want %q", s, expected)
 		}
-		p2 := deserializeProvided(s, 2)
+		p2 := game.DecodeMask(s, 2, 2)
 		for y := range p {
 			for x := range p[y] {
 				if p2[y][x] != p[y][x] {
@@ -571,7 +571,7 @@ func TestImportModel_SolvedRecalculated(t *testing.T) {
 	data, _ := json.Marshal(Save{
 		Size:     6,
 		State:    g.String(),
-		Provided: serializeProvided(provided),
+		Provided: game.EncodeMask(provided),
 	})
 
 	got, err := ImportModel(data)
@@ -839,10 +839,9 @@ func testMouseModel() Model {
 			{false, false, false, false},
 			{true, false, false, true},
 		},
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 }
 

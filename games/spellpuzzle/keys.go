@@ -14,11 +14,11 @@ type KeyMap struct {
 
 var DefaultKeyMap = KeyMap{
 	Left: key.NewBinding(
-		key.WithKeys("left", "a", "h"),
+		key.WithKeys("left"),
 		key.WithHelp("left", "Prev letter"),
 	),
 	Right: key.NewBinding(
-		key.WithKeys("right", "d", "l"),
+		key.WithKeys("right"),
 		key.WithHelp("right", "Next letter"),
 	),
 	Shuffle: key.NewBinding(
@@ -30,7 +30,7 @@ var DefaultKeyMap = KeyMap{
 		key.WithHelp("enter", "Submit word"),
 	),
 	Back: key.NewBinding(
-		key.WithKeys("backspace"),
+		key.WithKeys("backspace", "delete"),
 		key.WithHelp("bkspc", "Delete"),
 	),
 }

@@ -1,4 +1,5 @@
-// Package takuzu implements the binary (Binairo) puzzle game.
+// Package takuzu implements the binary (Binairo) puzzle game, and the play
+// screen it shares with Takuzu+, which adds relation clues.
 package takuzu
 
 import (
@@ -9,22 +10,19 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-// Model implements game.Gamer for Takuzu.
+// Model implements game.Gamer for Takuzu and Takuzu+.
 type Model struct {
 	size         int
 	grid         grid
 	initialGrid  grid
 	provided     [][]bool
+	relations    Relations
 	cursor       game.Cursor
 	solved       bool
 	keys         KeyMap
 	modeTitle    string
 	showFullHelp bool
-	termWidth    int
-	termHeight   int
-	originX      int
-	originY      int
-	originValid  bool
+	origin       game.GridOrigin
 }
 
 var _ game.Gamer = Model{}
@@ -43,15 +41,36 @@ func New(mode TakuzuMode, puzzle grid, provided [][]bool) (game.Gamer, error) {
 	return m, nil
 }
 
+// NewPlus creates a Takuzu+ game: a Takuzu grid with relation clues.
+func NewPlus(size int, puzzle [][]rune, provided [][]bool, rels Relations) (game.Gamer, error) {
+	m := Model{
+		size:        size,
+		grid:        puzzle,
+		initialGrid: grid(puzzle).clone(),
+		provided:    provided,
+		relations:   rels,
+		cursor:      game.Cursor{X: 0, Y: 0},
+		keys:        DefaultKeyMap,
+	}
+	m.solved = m.checkSolved()
+	return m, nil
+}
+
+// name is the game's title: Takuzu+ when the grid has relation clues.
+func (m Model) name() string {
+	if m.relations.present() {
+		return "Takuzu+"
+	}
+	return "Takuzu"
+}
+
 func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			m = m.handleMouseClick(msg)
@@ -73,18 +92,18 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 }
 
 func (m Model) View() string {
-	title := game.TitleBarView("Takuzu", m.modeTitle, m.solved)
+	title := game.TitleBarView(m.name(), m.modeTitle, m.solved)
 	grid := gridView(m)
 	if m.solved {
 		return game.ComposeGameView(title, grid)
 	}
 	info := countContextView(m)
-	status := statusBarView(m.showFullHelp)
+	status := statusBarView(m.showFullHelp, m.relations.present())
 	return game.ComposeGameViewRows(
 		title,
 		grid,
 		game.StaticRow(info),
-		game.StableRow(status, statusBarView(false), statusBarView(true)),
+		game.StableRow(status, statusBarView(false, m.relations.present()), statusBarView(true, m.relations.present())),
 	)
 }
 
@@ -101,7 +120,7 @@ func (m Model) Reset() game.Gamer {
 	m.grid = m.initialGrid.clone()
 	m.solved = m.checkSolved()
 	m.cursor = game.Cursor{}
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 
@@ -112,6 +131,14 @@ func (m Model) checkSolved() bool {
 				return false
 			}
 		}
+	}
+	if m.relations.present() {
+		solver, ok := AcquirePairSolver(m.size, m.relations)
+		if !ok {
+			return false
+		}
+		defer solver.Release()
+		return solver.Count(m.grid, 1) == 1
 	}
 	return checkConstraints(m.grid, m.size) && hasUniqueLines(m.grid, m.size)
 }
@@ -131,14 +158,18 @@ func (m Model) GetDebugInfo() string {
 		}
 	}
 
-	return game.DebugHeader("Takuzu", [][2]string{
+	rows := [][2]string{
 		{"Status", status},
 		{"Cursor", fmt.Sprintf("(%d, %d)", m.cursor.X, m.cursor.Y)},
 		{"Grid Size", fmt.Sprintf("%d×%d", m.size, m.size)},
 		{"Cells Filled", fmt.Sprintf("%d / %d", filled, m.size*m.size)},
 		{"Row Counts", countPairString(countLine(m.grid[m.cursor.Y]))},
 		{"Col Counts", countPairString(countColumn(m.grid, m.cursor.X, m.size))},
-	})
+	}
+	if m.relations.present() {
+		rows = append(rows, [2]string{"Relation Clues", fmt.Sprintf("%d", m.relations.Count())})
+	}
+	return game.DebugHeader(m.name(), rows)
 }
 
 func (m *Model) setCurrentCell(val rune) {
@@ -150,7 +181,7 @@ func (m *Model) setCurrentCell(val rune) {
 	m.grid[m.cursor.Y][m.cursor.X] = val
 	m.solved = m.checkSolved()
 	if m.solved != wasSolved {
-		m.originValid = false
+		m.origin.Invalidate()
 	}
 }
 

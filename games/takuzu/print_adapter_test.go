@@ -3,7 +3,7 @@ package takuzu
 import (
 	"testing"
 
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
 func TestTakuzuGivenFontSize(t *testing.T) {

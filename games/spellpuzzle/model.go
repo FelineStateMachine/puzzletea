@@ -49,11 +49,7 @@ type Model struct {
 	mouseDragging bool
 	hoverTile     int
 
-	termWidth   int
-	termHeight  int
-	bankOriginX int
-	bankOriginY int
-	originValid bool
+	origin game.GridOrigin
 }
 
 var _ game.Gamer = Model{}
@@ -98,11 +94,9 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch typed := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = typed.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = typed.Width
-		m.termHeight = typed.Height
-		m.originValid = false
+		m.origin.Resize(typed.Width, typed.Height)
 	case tea.KeyPressMsg:
 		m.clearFeedback()
 		m.handleKeyPress(typed)
@@ -291,7 +285,7 @@ func (m *Model) shuffleBank() {
 	if m.hoverTile >= 0 && m.hoverTile < len(oldToNew) {
 		m.hoverTile = oldToNew[m.hoverTile]
 	}
-	m.originValid = false
+	m.origin.Invalidate()
 }
 
 func isIdentityPermutation(perm []int) bool {
@@ -335,7 +329,7 @@ func (m *Model) submitTrace() {
 	defer func() {
 		m.trace = nil
 		m.bankCursor = -1
-		m.originValid = false
+		m.origin.Invalidate()
 	}()
 
 	if !isExactWord(word) || !m.canTraceSpell(word) {
@@ -541,7 +535,7 @@ func buildBankColorSlots(length int) []int {
 }
 
 func (m *Model) tileAt(screenX, screenY int) (int, bool) {
-	startX, startY := m.cachedBankOrigin()
+	startX, startY := m.origin.Get(m.bankOrigin)
 	if screenY != startY {
 		return 0, false
 	}
@@ -554,22 +548,12 @@ func (m *Model) tileAt(screenX, screenY int) (int, bool) {
 	return 0, false
 }
 
-func (m *Model) cachedBankOrigin() (int, int) {
-	if m.originValid {
-		return m.bankOriginX, m.bankOriginY
-	}
-	x, y := m.bankOrigin()
-	m.bankOriginX, m.bankOriginY = x, y
-	m.originValid = true
-	return x, y
-}
-
 func (m Model) bankOrigin() (int, int) {
 	view := renderView(m)
 	viewWidth := lipgloss.Width(view)
 	viewHeight := lipgloss.Height(view)
-	centerX := max((m.termWidth-viewWidth)/2, 0)
-	centerY := max((m.termHeight-viewHeight)/2, 0)
+	centerX := max((m.origin.Width()-viewWidth)/2, 0)
+	centerY := max((m.origin.Height()-viewHeight)/2, 0)
 	strippedView := ansi.Strip(view)
 	bank := ansi.Strip(renderBankRow(m))
 	for rowIndex, line := range strings.Split(strippedView, "\n") {

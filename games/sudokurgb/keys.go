@@ -1,33 +1,13 @@
 package sudokurgb
 
-import (
-	"charm.land/bubbles/v2/key"
-	"github.com/FelineStateMachine/puzzletea/game"
-)
+import "github.com/FelineStateMachine/puzzletea/games/sudoku"
 
-type KeyMap struct {
-	game.CursorKeyMap
-	FillValue key.Binding
-	ClearCell key.Binding
-}
+type KeyMap = sudoku.KeyMap
 
-var DefaultKeyMap = KeyMap{
-	CursorKeyMap: game.DefaultCursorKeyMap,
-	FillValue: key.NewBinding(
-		key.WithKeys("1", "2", "3"),
-		key.WithHelp("1-3", "Fill"),
-	),
-	ClearCell: key.NewBinding(
-		key.WithKeys("backspace"),
-		key.WithHelp("bkspc", "Clear"),
-	),
-}
+var DefaultKeyMap = sudoku.NewKeyMap(valueCount)
 
 func (m *Model) updateKeyBindings() {
-	m.keys.Up.SetEnabled(m.cursor.Y > 0)
-	m.keys.Down.SetEnabled(m.cursor.Y < gridSize-1)
-	m.keys.Left.SetEnabled(m.cursor.X > 0)
-	m.keys.Right.SetEnabled(m.cursor.X < gridSize-1)
+	m.keys.LimitTo(m.cursor, gridSize-1, gridSize-1)
 
 	allowInteraction := !m.IsProvidedCell()
 	m.keys.FillValue.SetEnabled(allowInteraction)

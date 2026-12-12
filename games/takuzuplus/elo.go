@@ -50,7 +50,7 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 		}
 	}
 
-	gamer, err := New(t, bestPuzzle, bestProvided, bestRels)
+	gamer, err := takuzu.NewPlus(t.Size, bestPuzzle, bestProvided, bestRels)
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -84,8 +84,8 @@ func steerTakuzuPlusElo(
 		return report
 	}
 	size := len(puzzle)
-	solver := pairSolverFor(size, rels)
-	defer pairSolvers[size].Put(solver)
+	solver, _ := takuzu.AcquirePairSolver(size, rels)
+	defer solver.Release()
 	cells := make([]cellPos, 0, size*size)
 	for range takuzuPlusSteerSteps {
 		gap := difficulty.Gap(report, report.TargetElo)
@@ -152,8 +152,8 @@ func scoreTakuzuPlusElo(
 	targetPrefilled float64,
 ) difficulty.Report {
 	size := len(puzzle)
-	solver := pairSolverFor(size, rels)
-	defer pairSolvers[size].Put(solver)
+	solver, _ := takuzu.AcquirePairSolver(size, rels)
+	defer solver.Release()
 	return gradeTakuzuPlusElo(solver, target, puzzle, provided, rels, targetPrefilled, solver.Count(puzzle, 2))
 }
 
@@ -204,7 +204,7 @@ func takuzuPlusDifficultyMetrics(
 		}
 	}
 	empties := cells - clues
-	relationCount := countRelations(rels)
+	relationCount := rels.Count()
 
 	return difficulty.Metrics{
 		"size":               float64(size),

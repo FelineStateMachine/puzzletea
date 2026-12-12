@@ -46,10 +46,7 @@ type Model struct {
 
 	mouseDragging bool
 
-	termWidth, termHeight int
-
-	originX, originY int
-	originValid      bool
+	origin game.GridOrigin
 
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
@@ -99,12 +96,10 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 
 	case tea.KeyPressMsg:
 		return m.handleKeyPress(msg)
@@ -180,7 +175,9 @@ func (m *Model) handleMouseRelease() {
 func (m Model) handleKeyPress(msg tea.KeyPressMsg) (game.Gamer, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Select):
-		m.handleSelect()
+		if !m.solved {
+			m.handleSelect()
+		}
 	case key.Matches(msg, m.keys.Cancel):
 		m.selection = noSelection
 	default:
@@ -297,7 +294,7 @@ func (m *Model) checkWin() {
 		}
 	}
 	if allFound != m.solved {
-		m.originValid = false
+		m.origin.Invalidate()
 	}
 	m.solved = allFound
 }
@@ -331,7 +328,7 @@ func (m Model) GetDebugInfo() string {
 	rows = append(rows,
 		[2]string{"Words Found", fmt.Sprintf("%d/%d", m.countFoundWords(), len(m.words))},
 		[2]string{"Won", fmt.Sprintf("%v", m.solved)},
-		[2]string{"Term Size", fmt.Sprintf("%d x %d", m.termWidth, m.termHeight)},
+		[2]string{"Term Size", fmt.Sprintf("%d x %d", m.origin.Width(), m.origin.Height())},
 		[2]string{"Grid Origin", fmt.Sprintf("(%d, %d)", ox, oy)},
 		[2]string{"Last Mouse", fmt.Sprintf("screen=(%d, %d) btn=%s grid=%s", m.lastMouseX, m.lastMouseY, m.lastMouseBtn, hitStr)},
 		[2]string{"Mouse Drag", fmt.Sprintf("%v", m.mouseDragging)},
@@ -384,7 +381,7 @@ func (m Model) Reset() game.Gamer {
 	m.selectionStart = game.Cursor{}
 	m.cursor = game.Cursor{}
 	m.mouseDragging = false
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 

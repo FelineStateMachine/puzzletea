@@ -477,15 +477,14 @@ func TestViewKeepsStableHeightAcrossCursorRegionInfoChanges(t *testing.T) {
 
 func TestScreenToGrid(t *testing.T) {
 	m := Model{
-		width:      3,
-		height:     3,
-		grid:       grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}},
-		provided:   newProvidedMask(grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}}),
-		conflicts:  validateGridState(grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}}).conflicts,
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		width:     3,
+		height:    3,
+		grid:      grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}},
+		provided:  newProvidedMask(grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}}),
+		conflicts: validateGridState(grid{{2, 2, 1}, {3, 3, 3}, {1, 2, 2}}).conflicts,
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 
 	ox, oy := m.gridOrigin()
@@ -530,8 +529,7 @@ func TestMouseClickMovesCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := g.(Model)
-	m.termWidth = 120
-	m.termHeight = 40
+	m.origin.Resize(120, 40)
 
 	x, y := fillominoCellScreenCoords(&m, 2, 1)
 	next, _ := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})

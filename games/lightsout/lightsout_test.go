@@ -247,3 +247,15 @@ func TestImportModel_InvalidJSON(t *testing.T) {
 		t.Fatal("expected error for invalid JSON")
 	}
 }
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"ragged grid":     `{"grid":[[true,false],[true]],"cx":0,"cy":0}`,
+		"cursor outside":  `{"grid":[[true,false],[true,false]],"cx":2,"cy":0}`,
+		"initial too few": `{"grid":[[true,false],[true,false]],"initial_grid":[[true,false]],"cx":0,"cy":0}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
+}

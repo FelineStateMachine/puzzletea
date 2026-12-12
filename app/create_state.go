@@ -90,9 +90,6 @@ func newCreateState(cfg config.CreateConfig, width int) createState {
 		state.checked[id] = true
 		state.expandAncestors(id)
 	}
-	if len(state.checked) == 0 {
-		state.expandTopLevel()
-	}
 	return state
 }
 
@@ -287,12 +284,6 @@ func (s createState) visibleNodes() []createVisibleNode {
 	}
 	walk(s.tree, 0)
 	return visible
-}
-
-func (s *createState) expandTopLevel() {
-	for _, node := range s.tree {
-		s.expanded[node.id] = false
-	}
 }
 
 func (s *createState) expandAncestors(leafID string) {

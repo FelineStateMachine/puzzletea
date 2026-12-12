@@ -24,16 +24,13 @@ var DefaultKeyMap = KeyMap{
 		key.WithHelp("x", "Mark"),
 	),
 	ClearTile: key.NewBinding(
-		key.WithKeys("backspace"),
+		key.WithKeys("backspace", "delete"),
 		key.WithHelp("bkspc", "Clear"),
 	),
 }
 
 func (m *Model) updateKeyBindings() {
-	m.keys.Up.SetEnabled(m.cursor.Y > 0)
-	m.keys.Down.SetEnabled(m.cursor.Y < m.height-1)
-	m.keys.Left.SetEnabled(m.cursor.X > 0)
-	m.keys.Right.SetEnabled(m.cursor.X < m.width-1)
+	m.keys.LimitTo(m.cursor, m.width-1, m.height-1)
 
 	cursorVal := m.grid[m.cursor.Y][m.cursor.X]
 	switch cursorVal {

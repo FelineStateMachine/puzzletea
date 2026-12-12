@@ -582,3 +582,28 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		}
 	})
 }
+
+func TestSolvedBoardIgnoresEdits(t *testing.T) {
+	solved := validCompleteGrid()
+	provided := make([]cell, 0, 80)
+	for y := range gridSize {
+		for x := range gridSize {
+			if x != 0 || y != 0 {
+				provided = append(provided, solved[y][x])
+			}
+		}
+	}
+	g, err := New(provided)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := g.(Model)
+	m.updateCell(solved[0][0].v)
+	if !m.IsSolved() {
+		t.Fatal("board should be solved after the last cell")
+	}
+	m.updateCell(0)
+	if !m.IsSolved() || m.grid[0][0].v != solved[0][0].v {
+		t.Fatal("clearing a cell unsolved a finished board")
+	}
+}

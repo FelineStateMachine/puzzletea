@@ -8,6 +8,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/daily"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/stats"
+	"github.com/FelineStateMachine/puzzletea/store"
 	"github.com/FelineStateMachine/puzzletea/ui"
 
 	"charm.land/bubbles/v2/viewport"
@@ -49,7 +50,7 @@ func (m model) loadProfile(now time.Time) (stats.ProfileBanner, []stats.Card, er
 		modeStats,
 		weights,
 		streakDates,
-		rec != nil,
+		rec != nil && rec.Status == store.StatusCompleted,
 		weekliesCompleted,
 		thisWeekHighestIndex,
 	)

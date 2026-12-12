@@ -437,9 +437,10 @@ func TestExportMouseClickSelectsCardWithoutChangingCount(t *testing.T) {
 
 	target := metrics.CardRects[1]
 	before := state.cards[target.Index].Count
+	// The count chip sits two cells in from the card's top-left corner.
 	click := tea.MouseClickMsg{
-		X: contentX + target.Count.X + 1,
-		Y: contentY + target.Count.Y,
+		X: contentX + target.Rect.X + 3,
+		Y: contentY + target.Rect.Y + 2,
 	}
 	_, handled := state.handleMouseClick(click, screenWidth, screenHeight, contentWidth, contentHeight)
 	if !handled {
@@ -487,4 +488,54 @@ func findExportCardIndex(cards []exportGameCard, gameID puzzle.GameID) int {
 		}
 	}
 	return 0
+}
+
+func TestExportPageDownKeepsScrollAndSelection(t *testing.T) {
+	spec := packexport.DefaultSpec(t.TempDir())
+	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 220)
+	state.focus = exportFocusCards
+	width, height := exportContentBounds(220, 30)
+	if !state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeyPgDown}, width, height) {
+		t.Fatal("pgdown not handled")
+	}
+	if state.cardRowOffset == 0 || state.cardIndex == 0 {
+		t.Fatalf("after pgdown offset = %d, index = %d, want both moved", state.cardRowOffset, state.cardIndex)
+	}
+	if !state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeyPgUp}, width, height) {
+		t.Fatal("pgup not handled")
+	}
+	if state.cardRowOffset != 0 || state.cardIndex != 0 {
+		t.Fatalf("after pgup offset = %d, index = %d, want 0 and 0", state.cardRowOffset, state.cardIndex)
+	}
+}
+
+func TestExportSpaceTogglesJSONL(t *testing.T) {
+	spec := packexport.DefaultSpec(t.TempDir())
+	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 220)
+	state.focus = exportFocusJSONLToggle
+	before := state.values.JSONLEnabled
+	if !state.handleNavigationKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, 200, 30) {
+		t.Fatal("space not handled")
+	}
+	if state.values.JSONLEnabled == before {
+		t.Fatal("space did not toggle JSONL")
+	}
+}
+
+func TestExportClickHitsSubmitWithNoticeShown(t *testing.T) {
+	spec := packexport.DefaultSpec(t.TempDir())
+	state := buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), 190)
+	state.notice = noticeState{level: noticeLevelError, message: "Export settings save failed: disk full"}
+
+	screenWidth, screenHeight := 220, 40
+	contentWidth, contentHeight := exportContentBounds(screenWidth, screenHeight)
+	metrics := state.contentMetrics(contentWidth, contentHeight)
+	buttonWidth := lipgloss.Width(renderChoiceChip("Export", false))
+	drawn := appendNoticeContent(screenWidth, state.notice, state.view(contentWidth, contentHeight))
+	_, _, contentX, contentY := exportPanelContentOrigin(screenWidth, screenHeight, drawn)
+
+	click := tea.MouseClickMsg{X: contentX + metrics.Width - buttonWidth + 1, Y: contentY + metrics.SettingsHeight}
+	if _, handled := state.handleMouseClick(click, screenWidth, screenHeight, contentWidth, contentHeight); !handled || state.focus != exportFocusSubmit {
+		t.Fatalf("click on the drawn Export button missed (handled = %v, focus = %v)", handled, state.focus)
+	}
 }

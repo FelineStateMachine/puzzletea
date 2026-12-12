@@ -391,7 +391,7 @@ func TestScreenToGridUsesHashiCellWidth(t *testing.T) {
 
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	got := next.(Model)
-	x, y := got.cachedGridOrigin()
+	x, y := got.origin.Get(got.gridOrigin)
 
 	if col, row, ok := got.screenToGrid(x, y); !ok || col != 0 || row != 0 {
 		t.Fatalf("screenToGrid(origin) = (%d,%d,%v), want (0,0,true)", col, row, ok)
@@ -406,7 +406,7 @@ func TestMouseClickMovesCursorToClickedIsland(t *testing.T) {
 
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	got := next.(Model)
-	ox, oy := got.cachedGridOrigin()
+	ox, oy := got.origin.Get(got.gridOrigin)
 
 	clickX := ox + (cellWidth+1)*3
 	clickY := oy
@@ -1200,4 +1200,16 @@ func TestReset(t *testing.T) {
 			t.Errorf("CellContent(1,0) after reset = %d, want cellEmpty(%d)", ci.Kind, cellEmpty)
 		}
 	})
+}
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"island outside": `{"width":3,"height":3,"islands":[{"ID":0,"X":3,"Y":0,"Required":1}]}`,
+		"dangling bridge": `{"width":3,"height":3,"islands":[{"ID":0,"X":0,"Y":0,"Required":1}],` +
+			`"bridges":[{"Island1":0,"Island2":7,"Count":1}]}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
 }

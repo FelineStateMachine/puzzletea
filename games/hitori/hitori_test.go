@@ -858,7 +858,7 @@ func TestScreenToGridUsesDynamicGridCoordinates(t *testing.T) {
 	g, _ := New(mode, numbers)
 	next, _ := g.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m := next.(Model)
-	x, y := m.cachedGridOrigin()
+	x, y := m.origin.Get(m.gridOrigin)
 
 	if col, row, ok := m.screenToGrid(x, y); !ok || col != 0 || row != 0 {
 		t.Fatalf("screenToGrid(origin) = (%d,%d,%v), want (0,0,true)", col, row, ok)
@@ -909,7 +909,7 @@ func TestMouseClickSameCellDoesNotMutateMarks(t *testing.T) {
 // --- Gamer interface compliance (P0) ---
 
 func hitoriCellScreenCoords(m *Model, col, row int) (x, y int) {
-	ox, oy := m.cachedGridOrigin()
+	ox, oy := m.origin.Get(m.gridOrigin)
 	return ox + col*(cellWidth+1), oy + row*2
 }
 

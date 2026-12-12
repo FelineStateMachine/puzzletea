@@ -874,8 +874,7 @@ func TestScreenToGrid(t *testing.T) {
 		keys:       DefaultKeyMap,
 		modeTitle:  "Test",
 		foundCells: buildFoundCells(10, 10, nil),
-		termWidth:  120,
-		termHeight: 40,
+		origin:     game.NewGridOrigin(120, 40),
 	}
 
 	ox, oy := m.gridOrigin()
@@ -916,15 +915,13 @@ func TestScreenToGrid(t *testing.T) {
 
 func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	m := Model{
-		width:       10,
-		height:      10,
-		grid:        createEmptyGrid(10, 10),
-		keys:        DefaultKeyMap,
-		modeTitle:   "Test",
-		foundCells:  buildFoundCells(10, 10, nil),
-		originX:     9,
-		originY:     13,
-		originValid: true,
+		width:      10,
+		height:     10,
+		grid:       createEmptyGrid(10, 10),
+		keys:       DefaultKeyMap,
+		modeTitle:  "Test",
+		foundCells: buildFoundCells(10, 10, nil),
+		origin:     game.PinnedGridOrigin(0, 0, 9, 13),
 	}
 
 	next, _ := m.Update(game.HelpToggleMsg{Show: true})
@@ -933,7 +930,7 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	if !got.showFullHelp {
 		t.Fatal("expected showFullHelp to be true")
 	}
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected origin cache to be invalidated")
 	}
 }
@@ -1025,6 +1022,18 @@ func TestWordsByLengthHoldsPlainWords(t *testing.T) {
 			if len(w) != length || strings.Trim(w, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
 				t.Errorf("length %d bucket holds %q", length, w)
 			}
+		}
+	}
+}
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"short grid":     `{"width":2,"height":2,"grid":"AB"}`,
+		"word outside":   `{"width":2,"height":2,"grid":"AB\nCD","words":[{"Text":"AB","Start":{"X":0,"Y":0},"End":{"X":2,"Y":0}}]}`,
+		"cursor outside": `{"width":2,"height":2,"grid":"AB\nCD","cursor_x":5}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
 		}
 	}
 }
