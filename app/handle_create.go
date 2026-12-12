@@ -103,7 +103,7 @@ func (m model) persistCreatePresetIfValid() model {
 	return m
 }
 
-func (m model) persistCreatePreset() error {
+func (m *model) persistCreatePreset() error {
 	if m.cfg == nil {
 		m.cfg = config.Default()
 	}
