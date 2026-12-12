@@ -2,6 +2,7 @@ package wordsearch
 
 import (
 	"math/rand/v2"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -1012,5 +1013,18 @@ func TestImportModel_InvalidJSON(t *testing.T) {
 	_, err := ImportModel([]byte("not json"))
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
+	}
+}
+
+func TestWordsByLengthHoldsPlainWords(t *testing.T) {
+	for length, words := range wordsByLength {
+		if len(words) < 200 {
+			t.Errorf("length %d has %d words, want at least 200", length, len(words))
+		}
+		for _, w := range words {
+			if len(w) != length || strings.Trim(w, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+				t.Errorf("length %d bucket holds %q", length, w)
+			}
+		}
 	}
 }
