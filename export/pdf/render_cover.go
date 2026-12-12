@@ -215,14 +215,7 @@ func renderFrontCoverLockup(pdf *fpdf.Fpdf, cfg RenderConfig, pageW, frameInset 
 		subtitle = "PuzzleTea Collection"
 	}
 
-	fontSize := 18.0 + pdfFontSizeDelta
-	for fontSize >= 13.5+pdfFontSizeDelta {
-		pdf.SetFont(coverFontFamily, "", fontSize)
-		if len(splitCoverSubtitleLines(pdf, subtitle, labelW, 3)) <= 3 {
-			break
-		}
-		fontSize -= 0.8
-	}
+	fontSize := coverSubtitleFontSize(pdf, subtitle, labelW)
 
 	pdf.SetTextColor(8, 8, 8)
 	pdf.SetFont(sansFontFamily, "B", 9.6+pdfFontSizeDelta)
@@ -237,6 +230,21 @@ func renderFrontCoverLockup(pdf *fpdf.Fpdf, cfg RenderConfig, pageW, frameInset 
 		pdf.CellFormat(labelW, lineH, line, "", 0, "R", false, 0, "")
 		y += lineH
 	}
+}
+
+// coverSubtitleFontSize shrinks the subtitle until it wraps to at most three
+// lines or reaches the minimum size.
+func coverSubtitleFontSize(pdf *fpdf.Fpdf, subtitle string, labelW float64) float64 {
+	fontSize := 18.0 + pdfFontSizeDelta
+	for fontSize >= 13.5+pdfFontSizeDelta {
+		pdf.SetFont(coverFontFamily, "", fontSize)
+		// Measure the unclamped wrap: the clamped one never exceeds 3 lines.
+		if len(splitCoverTextLines(pdf, subtitle, labelW)) <= 3 {
+			break
+		}
+		fontSize -= 0.8
+	}
+	return fontSize
 }
 
 func renderBackCoverImprint(pdf *fpdf.Fpdf, cfg RenderConfig, pageW, pageH, frameInset float64) {
