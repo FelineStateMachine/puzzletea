@@ -158,14 +158,10 @@ func hashiModesForElo(elo difficulty.Elo) []HashiMode {
 	return []HashiMode{eloBands[band], eloBands[neighbor]}
 }
 
-// hashiCandidateCount gives boards below 13x13 three times the shared
-// candidate budget. Their effort scores move in coarse steps, so a few draws
-// often miss the target, and each draw costs well under a millisecond. The
+// hashiCandidateCount gives every board three times the shared candidate
+// budget. Effort scores move in coarse steps, so a few draws often miss the
+// target, and with runaway solver searches capped each draw stays cheap. The
 // search still stops at the first candidate within hashiEloTolerance.
 func hashiCandidateCount(elo difficulty.Elo, mode HashiMode) int {
-	n := difficulty.CandidateCount(elo)
-	if mode.Width < 13 {
-		n *= 3
-	}
-	return n
+	return 3 * difficulty.CandidateCount(elo)
 }

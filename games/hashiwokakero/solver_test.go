@@ -96,3 +96,25 @@ func TestGeneratedPuzzlesHaveUniqueSolution(t *testing.T) {
 		}
 	}
 }
+
+func TestSolverNodeLimitAborts(t *testing.T) {
+	square := Puzzle{Width: 3, Height: 3, Islands: []Island{
+		{ID: 0, X: 0, Y: 0, Required: 3},
+		{ID: 1, X: 2, Y: 0, Required: 3},
+		{ID: 2, X: 0, Y: 2, Required: 3},
+		{ID: 3, X: 2, Y: 2, Required: 3},
+	}}
+	if got := countHashiSolutions(square, 10); got != 2 {
+		t.Fatalf("unbounded count = %d, want 2", got)
+	}
+	if got, ok := countHashiSolutionsBounded(square, 10); !ok || got != 2 {
+		t.Fatalf("bounded count = %d ok=%v, want 2 ok=true", got, ok)
+	}
+
+	s := newHashiSolver(square)
+	s.maxNodes = 1
+	s.run(10)
+	if !s.aborted {
+		t.Fatal("expected a one-node budget to abort a branching search")
+	}
+}
