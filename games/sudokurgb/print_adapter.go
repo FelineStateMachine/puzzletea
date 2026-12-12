@@ -4,31 +4,36 @@ import (
 	"strconv"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Sudoku RGB" }
-func (printAdapter) Aliases() []string {
-	return []string{"sudoku rgb", "rgb sudoku", "ripeto", "sudoku ripeto"}
+type printData struct {
+	Givens [gridSize][gridSize]int
 }
 
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseSudokuRGBPrintData(save)
-}
-
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.SudokuData:
-		renderSudokuRGBPage(pdf, data)
+// BuildPrintable decodes a Sudoku RGB save into its printable givens.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "sudoku rgb"); !ok || err != nil {
+		return nil, err
 	}
+
+	data := &printData{}
+	for _, cell := range exported.Provided {
+		if cell.X < 0 || cell.X >= gridSize || cell.Y < 0 || cell.Y >= gridSize || cell.V < 1 || cell.V > 3 {
+			continue
+		}
+		data.Givens[cell.Y][cell.X] = cell.V
+	}
+	return data, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderSudokuRGBPage(pdf, data)
 	return nil
 }
 
-func renderSudokuRGBPage(pdf *fpdf.Fpdf, data *pdfexport.SudokuData) {
+func renderSudokuRGBPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil {
 		return
 	}
@@ -81,7 +86,7 @@ func sudokuLineWidthFor(index int) float64 {
 	}
 }
 
-func drawSudokuRGBGivens(pdf *fpdf.Fpdf, startX, startY, cellSize float64, givens [9][9]int) {
+func drawSudokuRGBGivens(pdf *fpdf.Fpdf, startX, startY, cellSize float64, givens [gridSize][gridSize]int) {
 	fontSize := pdfexport.StandardCellFontSize(cellSize, 0.62)
 	lineH := fontSize * 0.85
 	pdf.SetFont(pdfexport.SansFontFamily, "B", fontSize)

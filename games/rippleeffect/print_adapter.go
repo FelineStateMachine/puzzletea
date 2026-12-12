@@ -4,29 +4,44 @@ import (
 	"strconv"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Ripple Effect" }
-func (printAdapter) Aliases() []string         { return []string{"ripple effect", "rippleeffect", "ripple"} }
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseRippleEffectPrintData(save)
+type printData struct {
+	Width  int
+	Height int
+	Givens grid
+	Cages  []Cage
 }
 
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.RippleEffectData:
-		renderRippleEffectPage(pdf, data)
+// BuildPrintable decodes a Ripple Effect save into its givens and cages.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "ripple effect"); !ok || err != nil {
+		return nil, err
 	}
+	if exported.Width <= 0 || exported.Height <= 0 {
+		return nil, nil
+	}
+
+	givens, err := parseGrid(exported.Givens, exported.Width, exported.Height)
+	if err != nil {
+		return nil, err
+	}
+	return &printData{
+		Width:  exported.Width,
+		Height: exported.Height,
+		Givens: givens,
+		Cages:  exported.Cages,
+	}, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderRippleEffectPage(pdf, data)
 	return nil
 }
 
-func renderRippleEffectPage(pdf *fpdf.Fpdf, data *pdfexport.RippleEffectData) {
+func renderRippleEffectPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Width <= 0 || data.Height <= 0 {
 		return
 	}

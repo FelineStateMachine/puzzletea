@@ -1,32 +1,82 @@
 package netwalk
 
 import (
+	"fmt"
 	"math"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Netwalk" }
-func (printAdapter) Aliases() []string         { return []string{"netwalk", "network"} }
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseNetwalkPrintData(save)
+type printData struct {
+	Size      int
+	Masks     [][]uint8
+	Rotations [][]uint8
+	RootX     int
+	RootY     int
 }
 
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.NetwalkData:
-		renderNetwalkPage(pdf, data)
+// BuildPrintable decodes a Netwalk save into its scrambled starting tiles.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "netwalk"); !ok || err != nil {
+		return nil, err
 	}
+	if exported.Size <= 0 {
+		return nil, nil
+	}
+
+	size := exported.Size
+	maskRows, err := decodeRows(size, exported.Masks)
+	if err != nil {
+		return nil, fmt.Errorf("parse netwalk masks: %w", err)
+	}
+	rotationRows, err := decodeRows(size, exported.InitialRotations)
+	if err != nil {
+		return nil, fmt.Errorf("parse netwalk rotations: %w", err)
+	}
+	kindRows, err := decodeRows(size, exported.Kinds)
+	if err != nil {
+		return nil, fmt.Errorf("parse netwalk kinds: %w", err)
+	}
+
+	data := &printData{
+		Size:      size,
+		Masks:     make([][]uint8, size),
+		Rotations: make([][]uint8, size),
+		RootX:     -1,
+		RootY:     -1,
+	}
+	for y := range size {
+		data.Masks[y] = make([]uint8, size)
+		data.Rotations[y] = make([]uint8, size)
+		for x := range size {
+			mask, ok := parseNibble(maskRows[y][x])
+			if !ok {
+				return nil, fmt.Errorf("invalid mask value %q at (%d,%d)", maskRows[y][x], x, y)
+			}
+			if rotationRows[y][x] < '0' || rotationRows[y][x] > '3' {
+				return nil, fmt.Errorf("invalid rotation value %q at (%d,%d)", rotationRows[y][x], x, y)
+			}
+			data.Masks[y][x] = mask
+			data.Rotations[y][x] = rotationRows[y][x] - '0'
+			if kindRows[y][x] == 'S' {
+				data.RootX, data.RootY = x, y
+			}
+		}
+	}
+	if data.RootX < 0 {
+		return nil, fmt.Errorf("netwalk print data missing root")
+	}
+	return data, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderNetwalkPage(pdf, data)
 	return nil
 }
 
-func renderNetwalkPage(pdf *fpdf.Fpdf, data *pdfexport.NetwalkData) {
+func renderNetwalkPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Size <= 0 {
 		return
 	}
@@ -79,7 +129,7 @@ func drawNetwalkGrid(pdf *fpdf.Fpdf, startX, startY, blockW, blockH float64, siz
 	}
 }
 
-func drawNetwalkTile(pdf *fpdf.Fpdf, data *pdfexport.NetwalkData, x, y int, cellX, cellY, cellSize float64) {
+func drawNetwalkTile(pdf *fpdf.Fpdf, data *printData, x, y int, cellX, cellY, cellSize float64) {
 	mask := directionMask(data.Masks[y][x])
 	if mask == 0 {
 		return

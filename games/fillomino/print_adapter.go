@@ -4,29 +4,46 @@ import (
 	"strconv"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Fillomino" }
-func (printAdapter) Aliases() []string         { return []string{"fillomino", "polyomino", "regions"} }
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseFillominoPrintData(save)
+type printData struct {
+	Width  int
+	Height int
+	Givens grid
 }
 
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.FillominoData:
-		renderFillominoPage(pdf, data)
+// BuildPrintable decodes a Fillomino save into its printable givens.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "fillomino"); !ok || err != nil {
+		return nil, err
 	}
+	if exported.Width <= 0 || exported.Height <= 0 {
+		return nil, nil
+	}
+
+	givens, err := parseGrid(exported.State, exported.Width, exported.Height)
+	if err != nil {
+		return nil, err
+	}
+	provided := deserializeProvided(exported.Provided, exported.Width, exported.Height)
+	for y := range givens {
+		for x := range givens[y] {
+			if !provided[y][x] {
+				givens[y][x] = 0
+			}
+		}
+	}
+	return &printData{Width: exported.Width, Height: exported.Height, Givens: givens}, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderFillominoPage(pdf, data)
 	return nil
 }
 
-func renderFillominoPage(pdf *fpdf.Fpdf, data *pdfexport.FillominoData) {
+func renderFillominoPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Width <= 0 || data.Height <= 0 {
 		return
 	}

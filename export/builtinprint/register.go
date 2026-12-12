@@ -1,5 +1,5 @@
-// Package builtinprint registers the built-in print adapters exposed by the
-// game registry into the export pipeline.
+// Package builtinprint registers the print builders of the games in the
+// registry with the export pipeline, under each game's name and aliases.
 package builtinprint
 
 import (
@@ -17,7 +17,7 @@ func Register() {
 			if entry.Print == nil {
 				continue
 			}
-			pdfexport.RegisterPrintAdapter(entry.Print)
+			pdfexport.RegisterPrintBuilder(entry.Definition.Name, entry.Definition.Aliases, entry.Print)
 		}
 	})
 }

@@ -6,31 +6,41 @@ import (
 	"unicode/utf8"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Hashiwokakero" }
-func (printAdapter) Aliases() []string {
-	return []string{"hashi", "hashiwokakero", "hashi wokakero"}
+type printData struct {
+	Width   int
+	Height  int
+	Islands []Island
 }
 
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseHashiPrintData(save)
-}
-
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.HashiData:
-		renderHashiPage(pdf, data)
+// BuildPrintable decodes a Hashiwokakero save into its printable islands.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "hashiwokakero"); !ok || err != nil {
+		return nil, err
 	}
+	if exported.Width <= 0 || exported.Height <= 0 {
+		return nil, nil
+	}
+
+	islands := make([]Island, 0, len(exported.Islands))
+	for _, island := range exported.Islands {
+		if island.X < 0 || island.X >= exported.Width || island.Y < 0 || island.Y >= exported.Height || island.Required <= 0 {
+			continue
+		}
+		islands = append(islands, island)
+	}
+	return &printData{Width: exported.Width, Height: exported.Height, Islands: islands}, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderHashiPage(pdf, data)
 	return nil
 }
 
-func renderHashiPage(pdf *fpdf.Fpdf, data *pdfexport.HashiData) {
+func renderHashiPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Width <= 0 || data.Height <= 0 {
 		return
 	}
@@ -90,7 +100,7 @@ func drawHashiIslands(
 	originY,
 	step,
 	radius float64,
-	islands []pdfexport.HashiIsland,
+	islands []Island,
 ) {
 	pdf.SetDrawColor(20, 20, 20)
 	pdf.SetFillColor(255, 255, 255)

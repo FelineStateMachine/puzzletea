@@ -5,29 +5,44 @@ import (
 	"unicode/utf8"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Shikaku" }
-func (printAdapter) Aliases() []string         { return []string{"shikaku"} }
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseShikakuPrintData(save)
+type printData struct {
+	Width  int
+	Height int
+	Clues  [][]int
 }
 
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.ShikakuData:
-		renderShikakuPage(pdf, data)
+// BuildPrintable decodes a Shikaku save into its printable clue grid.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "shikaku"); !ok || err != nil {
+		return nil, err
 	}
+	if exported.Width <= 0 || exported.Height <= 0 {
+		return nil, nil
+	}
+
+	clues := make([][]int, exported.Height)
+	for y := range clues {
+		clues[y] = make([]int, exported.Width)
+	}
+	for _, clue := range exported.Clues {
+		if clue.X < 0 || clue.X >= exported.Width || clue.Y < 0 || clue.Y >= exported.Height || clue.Value <= 0 {
+			continue
+		}
+		clues[clue.Y][clue.X] = clue.Value
+	}
+	return &printData{Width: exported.Width, Height: exported.Height, Clues: clues}, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderShikakuPage(pdf, data)
 	return nil
 }
 
-func renderShikakuPage(pdf *fpdf.Fpdf, data *pdfexport.ShikakuData) {
+func renderShikakuPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Width <= 0 || data.Height <= 0 {
 		return
 	}

@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"codeberg.org/go-pdf/fpdf"
@@ -59,104 +58,14 @@ func TestParseJSONLFileRejectsFilesWithoutPrintablePuzzles(t *testing.T) {
 	}
 }
 
-func TestParseJSONLFileHydratesTakuzuFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "takuzu-pack.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Takuzu",
-			ModeSelection: "Beginner",
-			Count:         1,
-			Seed:          "seed-2",
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "binary-wave",
-			Game:  "Takuzu",
-			Mode:  "Beginner",
-			Save:  json.RawMessage(`{"size":2,"state":"01\n10","provided":"##\n#."}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*TakuzuData)
-	if !ok || payload == nil {
-		t.Fatal("expected takuzu print payload from save hydration")
-	}
-	if got, want := payload.Givens[1][1], ""; got != want {
-		t.Fatalf("takuzu row 1 col 1 = %q, want empty", got)
-	}
-}
-
-func TestParseJSONLFileHydratesTakuzuPlusFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "takuzuplus-pack.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Takuzu+",
-			ModeSelection: "Beginner",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "binary-link",
-			Game:  "Takuzu+",
-			Mode:  "Beginner",
-			Save:  json.RawMessage(`{"size":4,"state":"01..\n10..\n0011\n1111","provided":"#...\n.##.\n####\n#...","horizontal_relations":"=x.\n...\n..=\n...","vertical_relations":"x...\n.=..\n...x"}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*TakuzuData)
-	if !ok || payload == nil {
-		t.Fatal("expected takuzu+ print payload from save hydration")
-	}
-	if got, want := payload.HorizontalRelations[0][0], "="; got != want {
-		t.Fatalf("horizontal relation = %q, want %q", got, want)
-	}
-	if got, want := payload.VerticalRelations[1][1], "="; got != want {
-		t.Fatalf("vertical relation = %q, want %q", got, want)
-	}
-}
-
-func TestParseJSONLFileHydratesSudokuFromSave(t *testing.T) {
+func TestParseJSONLFileAttachesPrintableFromSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sudoku.jsonl")
-	record := JSONLRecord{
+	save := `{"provided":[{"x":0,"y":0,"v":5}]}`
+	writeSingleJSONLRecord(t, path, JSONLRecord{
 		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Sudoku",
-			ModeSelection: "Easy",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "moss-pine",
-			Game:  "Sudoku",
-			Mode:  "Easy",
-			Save:  json.RawMessage(`{"grid":"500000000\n000000000\n000000000\n000000000\n000000000\n000000000\n000000000\n000000000\n000000000","provided":[{"x":0,"y":0,"v":5}]}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
+		Pack:   JSONLPackMeta{Generated: "2026-02-22T10:00:00Z", Category: "Sudoku", Count: 1},
+		Puzzle: JSONLPuzzle{Index: 1, Name: "lone-five", Game: "sudoku", Save: json.RawMessage(save)},
+	})
 
 	doc, err := ParseJSONLFile(path)
 	if err != nil {
@@ -165,126 +74,12 @@ func TestParseJSONLFileHydratesSudokuFromSave(t *testing.T) {
 	if got, want := len(doc.Puzzles), 1; got != want {
 		t.Fatalf("puzzles = %d, want %d", got, want)
 	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*SudokuData)
-	if !ok || payload == nil {
-		t.Fatal("expected sudoku print payload from save hydration")
+	printable, ok := doc.Puzzles[0].Printable.(testPrintable)
+	if !ok {
+		t.Fatalf("printable = %T, want testPrintable", doc.Puzzles[0].Printable)
 	}
-	if got, want := payload.Givens[0][0], 5; got != want {
-		t.Fatalf("sudoku givens[0][0] = %d, want %d", got, want)
-	}
-}
-
-func TestParseJSONLFileHydratesWordSearchFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "wordsearch.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Word Search",
-			ModeSelection: "Standard",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "sage-sky",
-			Game:  "Word Search",
-			Mode:  "Standard",
-			Save:  json.RawMessage(`{"width":3,"height":3,"grid":"abc\ndef\nghi","words":[{"text":"ace"},{"text":"fig"}]}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*WordSearchData)
-	if !ok || payload == nil {
-		t.Fatal("expected word search print payload from save hydration")
-	}
-	if got, want := len(payload.Words), 2; got != want {
-		t.Fatalf("word count = %d, want %d", got, want)
-	}
-	if got, want := payload.Words[0], "ACE"; got != want {
-		t.Fatalf("first word = %q, want %q", got, want)
-	}
-}
-
-func TestParseJSONLFileHydratesNurikabeFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nurikabe.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Nurikabe",
-			ModeSelection: "Mini",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "mist-pond",
-			Game:  "Nurikabe",
-			Mode:  "Mini",
-			Save:  json.RawMessage(`{"width":2,"height":2,"clues":"1,0\n0,2","marks":"??\n??"}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*NurikabeData)
-	if !ok || payload == nil {
-		t.Fatal("expected nurikabe print payload from save hydration")
-	}
-	if got, want := payload.Clues[1][1], 2; got != want {
-		t.Fatalf("nurikabe clues[1][1] = %d, want %d", got, want)
-	}
-}
-
-func TestParseJSONLFileHydratesShikakuFromSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "shikaku.jsonl")
-	record := JSONLRecord{
-		Schema: ExportSchemaV1,
-		Pack: JSONLPackMeta{
-			Generated:     "2026-02-22T10:00:00Z",
-			Version:       "v-test",
-			Category:      "Shikaku",
-			ModeSelection: "Mini",
-			Count:         1,
-		},
-		Puzzle: JSONLPuzzle{
-			Index: 1,
-			Name:  "ridge-glen",
-			Game:  "Shikaku",
-			Mode:  "Mini",
-			Save:  json.RawMessage(`{"width":2,"height":2,"clues":[{"x":0,"y":0,"value":1},{"x":1,"y":1,"value":4}]}`),
-		},
-	}
-	writeSingleJSONLRecord(t, path, record)
-
-	doc, err := ParseJSONLFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := len(doc.Puzzles), 1; got != want {
-		t.Fatalf("puzzles = %d, want %d", got, want)
-	}
-	payload, ok := doc.Puzzles[0].PrintPayload.(*ShikakuData)
-	if !ok || payload == nil {
-		t.Fatal("expected shikaku print payload from save hydration")
-	}
-	if got, want := payload.Clues[1][1], 4; got != want {
-		t.Fatalf("shikaku clues[1][1] = %d, want %d", got, want)
+	if got := string(printable.save); got != save {
+		t.Fatalf("printable save = %s, want %s", got, save)
 	}
 }
 
@@ -372,71 +167,29 @@ func writeSingleJSONLRecord(t *testing.T, path string, record JSONLRecord) {
 	}
 }
 
-var registerJSONLAdaptersOnce sync.Once
+// The game packages own their print builders, so these tests register a
+// stand-in that keeps the raw save for every printable test game.
+var testPrintableGames = []string{
+	"Nonogram", "Takuzu", "Takuzu+", "Sudoku", "Sudoku RGB", "Fillomino",
+	"Ripple Effect", "Word Search", "Nurikabe", "Shikaku", "Hashiwokakero",
+}
+
+type testPrintable struct {
+	save []byte
+}
+
+func (testPrintable) RenderPDFBody(*fpdf.Fpdf) error { return nil }
+
+func buildTestPrintable(save []byte) (Printable, error) {
+	var decoded any
+	if ok, err := DecodeSave(save, &decoded, "test"); !ok || err != nil {
+		return nil, err
+	}
+	return testPrintable{save: append([]byte(nil), save...)}, nil
+}
 
 func init() {
-	ensureJSONLTestAdapters()
+	for _, game := range testPrintableGames {
+		RegisterPrintBuilder(game, nil, buildTestPrintable)
+	}
 }
-
-func ensureJSONLTestAdapters() {
-	registerJSONLAdaptersOnce.Do(func() {
-		register := func(category string, build func(save []byte) (any, error), aliases ...string) {
-			RegisterPrintAdapter(jsonlTestAdapter{
-				category: category,
-				aliases:  aliases,
-				build:    build,
-			})
-		}
-
-		register("Nonogram", buildPayloadAdapter("Nonogram", func(save []byte) (any, error) {
-			return ParseNonogramPrintData(save)
-		}), "nonogram")
-		register("Takuzu", buildPayloadAdapter("Takuzu", func(save []byte) (any, error) {
-			return ParseTakuzuPrintData(save)
-		}), "takuzu")
-		register("Takuzu+", buildPayloadAdapter("Takuzu+", func(save []byte) (any, error) {
-			return ParseTakuzuPlusPrintData(save)
-		}), "takuzu+", "takuzu plus", "binario+")
-		register("Sudoku", buildPayloadAdapter("Sudoku", func(save []byte) (any, error) {
-			return ParseSudokuPrintData(save)
-		}), "sudoku")
-		register("Sudoku RGB", buildPayloadAdapter("Sudoku RGB", func(save []byte) (any, error) {
-			return ParseSudokuRGBPrintData(save)
-		}), "sudoku rgb", "rgb sudoku", "ripeto", "sudoku ripeto")
-		register("Fillomino", buildPayloadAdapter("Fillomino", func(save []byte) (any, error) {
-			return ParseFillominoPrintData(save)
-		}), "fillomino")
-		register("Ripple Effect", buildPayloadAdapter("Ripple Effect", func(save []byte) (any, error) {
-			return ParseRippleEffectPrintData(save)
-		}), "rippleeffect", "ripple")
-		register("Word Search", buildPayloadAdapter("Word Search", func(save []byte) (any, error) {
-			return ParseWordSearchPrintData(save)
-		}), "wordsearch")
-		register("Nurikabe", buildPayloadAdapter("Nurikabe", func(save []byte) (any, error) {
-			return ParseNurikabePrintData(save)
-		}), "nurikabe")
-		register("Shikaku", buildPayloadAdapter("Shikaku", func(save []byte) (any, error) {
-			return ParseShikakuPrintData(save)
-		}), "shikaku")
-		register("Hashiwokakero", buildPayloadAdapter("Hashiwokakero", func(save []byte) (any, error) {
-			return ParseHashiPrintData(save)
-		}), "hashi")
-	})
-}
-
-func buildPayloadAdapter(_ string, parse func(save []byte) (any, error)) func([]byte) (any, error) {
-	return parse
-}
-
-type jsonlTestAdapter struct {
-	category string
-	aliases  []string
-	build    func(save []byte) (any, error)
-}
-
-func (a jsonlTestAdapter) CanonicalGameType() string { return a.category }
-func (a jsonlTestAdapter) Aliases() []string         { return a.aliases }
-func (a jsonlTestAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return a.build(save)
-}
-func (a jsonlTestAdapter) RenderPDFBody(*fpdf.Fpdf, any) error { return nil }

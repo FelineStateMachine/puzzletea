@@ -41,7 +41,7 @@ func runNewExport(cmd *cobra.Command, args []string) error {
 	if !ok {
 		return fmt.Errorf("unknown game %q", args[0])
 	}
-	if !pdfexport.HasPrintAdapter(entry.Definition.Name) {
+	if !pdfexport.CanPrint(entry.Definition.Name) {
 		return fmt.Errorf("game %q does not support export", entry.Definition.Name)
 	}
 
