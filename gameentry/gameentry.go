@@ -24,7 +24,7 @@ type Entry struct {
 	Help       string
 	Import     func([]byte) (game.Gamer, error)
 	Variants   []VariantEntry
-	Print      pdfexport.PrintAdapter
+	Print      pdfexport.PrintBuilder
 }
 
 type EntrySpec struct {
@@ -35,7 +35,7 @@ type EntrySpec struct {
 	DefaultElo difficulty.Elo
 	// Elo generates a puzzle for a seed and target Elo.
 	Elo   game.EloSpawner
-	Print pdfexport.PrintAdapter
+	Print pdfexport.PrintBuilder
 }
 
 // NewEntry builds the runtime entry for a game. A definition without variants

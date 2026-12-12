@@ -4,16 +4,63 @@ import (
 	"strings"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
-
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
 
 var defaultTakuzuRules = []string{
 	"No three equal adjacent in any row or column.",
 	"Each row/column has equal 0 and 1 counts, and rows/columns are unique.",
+}
+
+// PrintData is a printable Takuzu grid. Takuzu+ fills in the relations and
+// its own rules.
+type PrintData struct {
+	Size                int
+	Givens              [][]string
+	HorizontalRelations [][]string
+	VerticalRelations   [][]string
+	Rules               []string
+}
+
+// BuildPrintable decodes a Takuzu save into its printable givens.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "takuzu"); !ok || err != nil {
+		return nil, err
+	}
+	if exported.Size <= 0 {
+		return nil, nil
+	}
+	return &PrintData{
+		Size:   exported.Size,
+		Givens: PrintGivens(exported.Size, exported.State, exported.Provided),
+		Rules:  defaultTakuzuRules,
+	}, nil
+}
+
+// PrintGivens returns the provided digits of a saved grid, with "" for each
+// open cell.
+func PrintGivens(size int, state, provided string) [][]string {
+	rows := pdfexport.SplitLines(state)
+	mask := deserializeProvided(provided, size)
+	givens := make([][]string, size)
+	for y := range givens {
+		givens[y] = make([]string, size)
+		if y >= len(rows) {
+			continue
+		}
+		for x, r := range []rune(rows[y]) {
+			if x < size && mask[y][x] && (r == '0' || r == '1') {
+				givens[y][x] = string(r)
+			}
+		}
+	}
+	return givens
+}
+
+func (data *PrintData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderTakuzuPage(pdf, data)
+	return nil
 }
 
 type takuzuRelationSizing struct {
@@ -21,29 +68,11 @@ type takuzuRelationSizing struct {
 	backdropSize float64
 }
 
-func (printAdapter) CanonicalGameType() string { return "Takuzu" }
-func (printAdapter) Aliases() []string         { return []string{"takuzu"} }
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseTakuzuPrintData(save)
-}
-
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.TakuzuData:
-		RenderTakuzuPDFBody(pdf, data)
-	}
-	return nil
-}
-
-func RenderTakuzuPDFBody(pdf *fpdf.Fpdf, data *pdfexport.TakuzuData) {
-	RenderTakuzuPDFBodyWithRules(pdf, data, defaultTakuzuRules)
-}
-
-func RenderTakuzuPDFBodyWithRules(pdf *fpdf.Fpdf, data *pdfexport.TakuzuData, rules []string) {
+func renderTakuzuPage(pdf *fpdf.Fpdf, data *PrintData) {
 	if data == nil || data.Size <= 0 {
 		return
 	}
+	rules := data.Rules
 	if len(rules) == 0 {
 		rules = defaultTakuzuRules
 	}
@@ -73,15 +102,13 @@ func RenderTakuzuPDFBodyWithRules(pdf *fpdf.Fpdf, data *pdfexport.TakuzuData, ru
 		}
 	}
 
-	if data.GroupEveryTwo {
-		pdf.SetDrawColor(130, 130, 130)
-		pdf.SetLineWidth(pdfexport.MajorGridLineMM)
-		for i := 2; i < size; i += 2 {
-			x := startX + float64(i)*cellSize
-			y := startY + float64(i)*cellSize
-			pdf.Line(x, startY, x, startY+blockH)
-			pdf.Line(startX, y, startX+blockW, y)
-		}
+	pdf.SetDrawColor(130, 130, 130)
+	pdf.SetLineWidth(pdfexport.MajorGridLineMM)
+	for i := 2; i < size; i += 2 {
+		x := startX + float64(i)*cellSize
+		y := startY + float64(i)*cellSize
+		pdf.Line(x, startY, x, startY+blockH)
+		pdf.Line(startX, y, startX+blockW, y)
 	}
 
 	for y := range size {
@@ -110,7 +137,7 @@ func RenderTakuzuPDFBodyWithRules(pdf *fpdf.Fpdf, data *pdfexport.TakuzuData, ru
 	pdfexport.RenderInstructions(pdf, body.X, ruleY, body.W, rules)
 }
 
-func drawTakuzuRelations(pdf *fpdf.Fpdf, data *pdfexport.TakuzuData, startX, startY, cellSize float64) {
+func drawTakuzuRelations(pdf *fpdf.Fpdf, data *PrintData, startX, startY, cellSize float64) {
 	if data == nil {
 		return
 	}

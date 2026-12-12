@@ -11,15 +11,14 @@ import (
 
 func TestWritePDFReturnsAdapterRenderError(t *testing.T) {
 	const category = "Render Error Test"
-	RegisterPrintAdapter(renderErrorTestAdapter{category: category})
 
 	output := filepath.Join(t.TempDir(), "error.pdf")
 	puzzles := []Puzzle{
 		{
-			Category:     category,
-			Name:         "broken-page",
-			Index:        1,
-			PrintPayload: struct{}{},
+			Category:  category,
+			Name:      "broken-page",
+			Index:     1,
+			Printable: renderErrorPrintable{},
 		},
 	}
 
@@ -35,13 +34,8 @@ func TestWritePDFReturnsAdapterRenderError(t *testing.T) {
 	}
 }
 
-type renderErrorTestAdapter struct {
-	category string
-}
+type renderErrorPrintable struct{}
 
-func (a renderErrorTestAdapter) CanonicalGameType() string           { return a.category }
-func (a renderErrorTestAdapter) Aliases() []string                   { return nil }
-func (a renderErrorTestAdapter) BuildPDFPayload([]byte) (any, error) { return nil, nil }
-func (a renderErrorTestAdapter) RenderPDFBody(*fpdf.Fpdf, any) error {
+func (renderErrorPrintable) RenderPDFBody(*fpdf.Fpdf) error {
 	return errors.New("failed to render body")
 }

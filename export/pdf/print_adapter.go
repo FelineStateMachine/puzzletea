@@ -1,63 +1,45 @@
-// Package pdfexport owns the printable export pipeline: adapter registration,
-// JSONL ingestion, payload building, ordering, and PDF rendering.
+// Package pdfexport owns the printable export pipeline: print builder
+// registration, JSONL ingestion, ordering, and PDF rendering.
 package pdfexport
 
 import (
-	"reflect"
+	"strings"
 
 	"codeberg.org/go-pdf/fpdf"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 )
 
-type PrintAdapter interface {
-	CanonicalGameType() string
-	Aliases() []string
-	BuildPDFPayload(save []byte) (any, error)
-	RenderPDFBody(pdf *fpdf.Fpdf, payload any) error
+// Printable is one puzzle decoded from a save and ready to draw on a page.
+type Printable interface {
+	RenderPDFBody(pdf *fpdf.Fpdf) error
 }
 
-var printAdapterRegistry = map[string]PrintAdapter{}
+// PrintBuilder decodes a game's save into a Printable. It returns nil, nil
+// when the save holds nothing to print.
+type PrintBuilder func(save []byte) (Printable, error)
 
-func RegisterPrintAdapter(adapter PrintAdapter) {
-	canonical := normalizeGameTypeToken(adapter.CanonicalGameType())
-	if canonical == "" {
+var printBuilders = map[string]PrintBuilder{}
+
+// RegisterPrintBuilder makes build the builder for gameType, for the game type
+// written without spaces, and for each alias.
+func RegisterPrintBuilder(gameType string, aliases []string, build PrintBuilder) {
+	if build == nil {
 		return
 	}
-
-	printAdapterRegistry[canonical] = adapter
-	for _, alias := range adapter.Aliases() {
-		normalized := normalizeGameTypeToken(alias)
-		if normalized == "" {
-			continue
+	names := append([]string{gameType, strings.ReplaceAll(gameType, " ", "")}, aliases...)
+	for _, name := range names {
+		if normalized := puzzle.NormalizeName(name); normalized != "" {
+			printBuilders[normalized] = build
 		}
-		printAdapterRegistry[normalized] = adapter
 	}
 }
 
-func LookupPrintAdapter(gameType string) (PrintAdapter, bool) {
-	adapter, ok := printAdapterRegistry[normalizeGameTypeToken(gameType)]
-	return adapter, ok
+func LookupPrintBuilder(gameType string) (PrintBuilder, bool) {
+	build, ok := printBuilders[puzzle.NormalizeName(gameType)]
+	return build, ok
 }
 
-func HasPrintAdapter(gameType string) bool {
-	_, ok := LookupPrintAdapter(gameType)
+func CanPrint(gameType string) bool {
+	_, ok := LookupPrintBuilder(gameType)
 	return ok
-}
-
-func IsNilPrintPayload(payload any) bool {
-	if payload == nil {
-		return true
-	}
-
-	v := reflect.ValueOf(payload)
-	switch v.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
-func normalizeGameTypeToken(s string) string {
-	return puzzle.NormalizeName(s)
 }

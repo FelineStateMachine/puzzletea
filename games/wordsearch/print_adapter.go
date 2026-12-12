@@ -2,38 +2,73 @@ package wordsearch
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
-
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
 
 const (
 	wordBankHeaderHeight = 9.0
 	wordBankListTopGap   = 2.2
 )
 
-func (printAdapter) CanonicalGameType() string { return "Word Search" }
-func (printAdapter) Aliases() []string {
-	return []string{"word search", "wordsearch"}
+type printData struct {
+	Width  int
+	Height int
+	Grid   [][]string
+	Words  []string
 }
 
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseWordSearchPrintData(save)
-}
-
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.WordSearchData:
-		renderWordSearchPage(pdf, data)
+// BuildPrintable decodes a Word Search save into its letter grid and word
+// bank.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "word search"); !ok || err != nil {
+		return nil, err
 	}
+
+	rows := pdfexport.SplitLines(exported.Grid)
+	width := exported.Width
+	for _, row := range rows {
+		width = max(width, utf8.RuneCountInString(row))
+	}
+	height := max(exported.Height, len(rows))
+	if width <= 0 || height <= 0 {
+		return nil, nil
+	}
+
+	grid := make([][]string, height)
+	for y := range grid {
+		grid[y] = make([]string, width)
+		var runes []rune
+		if y < len(rows) {
+			runes = []rune(rows[y])
+		}
+		for x := range width {
+			grid[y][x] = " "
+			if x < len(runes) && !unicode.IsSpace(runes[x]) {
+				grid[y][x] = string(unicode.ToUpper(runes[x]))
+			}
+		}
+	}
+
+	words := make([]string, 0, len(exported.Words))
+	for _, word := range exported.Words {
+		if text := strings.ToUpper(strings.TrimSpace(word.Text)); text != "" {
+			words = append(words, text)
+		}
+	}
+	return &printData{Width: width, Height: height, Grid: grid, Words: words}, nil
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderWordSearchPage(pdf, data)
 	return nil
 }
 
-func renderWordSearchPage(pdf *fpdf.Fpdf, data *pdfexport.WordSearchData) {
+func renderWordSearchPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Width <= 0 || data.Height <= 0 {
 		return
 	}
@@ -87,7 +122,7 @@ func renderWordSearchPage(pdf *fpdf.Fpdf, data *pdfexport.WordSearchData) {
 	)
 }
 
-func drawWordSearchGrid(pdf *fpdf.Fpdf, data *pdfexport.WordSearchData, startX, startY, cellSize float64) {
+func drawWordSearchGrid(pdf *fpdf.Fpdf, data *printData, startX, startY, cellSize float64) {
 	pdf.SetDrawColor(45, 45, 45)
 	pdf.SetLineWidth(pdfexport.ThinGridLineMM)
 	for y := range data.Height {

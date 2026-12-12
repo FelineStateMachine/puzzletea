@@ -137,21 +137,21 @@ func parseJSONLScanner(path string, scanner *bufio.Scanner) (PackDocument, error
 		}
 		annotateJSONLDifficulty(&p, record.Puzzle)
 
-		adapter, ok := LookupPrintAdapter(category)
+		build, ok := LookupPrintBuilder(category)
 		if !ok {
 			if category != "" && !slices.Contains(unsupportedCategories, category) {
 				unsupportedCategories = append(unsupportedCategories, category)
 			}
 			continue
 		}
-		payload, err := adapter.BuildPDFPayload(p.SaveData)
+		printable, err := build(p.SaveData)
 		if err != nil {
-			return PackDocument{}, fmt.Errorf("%s:%d: build print payload: %w", path, lineNo, err)
+			return PackDocument{}, fmt.Errorf("%s:%d: build printable puzzle: %w", path, lineNo, err)
 		}
-		if IsNilPrintPayload(payload) {
+		if printable == nil {
 			continue
 		}
-		p.PrintPayload = payload
+		p.Printable = printable
 
 		if doc.Metadata.GeneratedRaw == "" {
 			doc.Metadata.GeneratedRaw = record.Pack.Generated

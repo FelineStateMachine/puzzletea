@@ -12,7 +12,7 @@ import (
 )
 
 func TestPrintAdapterReturnsNilForBlankSave(t *testing.T) {
-	payload, err := printAdapter{}.BuildPDFPayload(nil)
+	payload, err := BuildPrintable(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestPrintAdapterBuildsPayloadAndIgnoresFoundState(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload, err := printAdapter{}.BuildPDFPayload(data)
+	payload, err := BuildPrintable(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,18 +66,8 @@ func TestPrintAdapterBuildsPayloadAndIgnoresFoundState(t *testing.T) {
 	}
 }
 
-func TestSpellPuzzlePrintAdapterRegistration(t *testing.T) {
-	pdfexport.RegisterPrintAdapter(PDFPrintAdapter)
-
-	for _, gameType := range []string{"Spell Puzzle", "spell", "spellpuzzle"} {
-		if !pdfexport.HasPrintAdapter(gameType) {
-			t.Fatalf("expected print adapter for %q", gameType)
-		}
-	}
-}
-
-func TestSpellPuzzleJSONLHydratesPrintPayload(t *testing.T) {
-	pdfexport.RegisterPrintAdapter(PDFPrintAdapter)
+func TestSpellPuzzleJSONLHydratesPrintable(t *testing.T) {
+	pdfexport.RegisterPrintBuilder("Spell Puzzle", nil, BuildPrintable)
 
 	record := pdfexport.JSONLRecord{
 		Schema: pdfexport.ExportSchemaV1,
@@ -121,13 +111,13 @@ func TestSpellPuzzleJSONLHydratesPrintPayload(t *testing.T) {
 	if got, want := len(doc.Puzzles), 1; got != want {
 		t.Fatalf("puzzles = %d, want %d", got, want)
 	}
-	if _, ok := doc.Puzzles[0].PrintPayload.(*printPayload); !ok {
-		t.Fatalf("payload type = %T, want *printPayload", doc.Puzzles[0].PrintPayload)
+	if _, ok := doc.Puzzles[0].Printable.(*printPayload); !ok {
+		t.Fatalf("printable type = %T, want *printPayload", doc.Puzzles[0].Printable)
 	}
 }
 
 func TestSpellPuzzlePDFRenderSmokeForAllModes(t *testing.T) {
-	pdfexport.RegisterPrintAdapter(PDFPrintAdapter)
+	pdfexport.RegisterPrintBuilder("Spell Puzzle", nil, BuildPrintable)
 
 	puzzles := make([]pdfexport.Puzzle, 0, len(eloBands))
 	for i, band := range eloBands {
@@ -146,7 +136,7 @@ func TestSpellPuzzlePDFRenderSmokeForAllModes(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		payload, err := printAdapter{}.BuildPDFPayload(saveData)
+		payload, err := BuildPrintable(saveData)
 		if err != nil {
 			t.Fatalf("%s payload: %v", fmt.Sprintf("%d letters", mode.BankSize), err)
 		}
@@ -155,7 +145,7 @@ func TestSpellPuzzlePDFRenderSmokeForAllModes(t *testing.T) {
 			Name:            fmt.Sprintf("%d letters", mode.BankSize),
 			Index:           i + 1,
 			ModeSelection:   fmt.Sprintf("%d letters", mode.BankSize),
-			PrintPayload:    payload,
+			Printable:       payload,
 			DifficultyScore: 0.5,
 		})
 	}

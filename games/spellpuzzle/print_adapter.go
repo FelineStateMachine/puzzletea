@@ -1,17 +1,11 @@
 package spellpuzzle
 
 import (
-	"encoding/json"
-	"fmt"
 	"strings"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
-
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
 
 type printPayload struct {
 	Board      board
@@ -29,19 +23,12 @@ type printLayout struct {
 	bankY    float64
 }
 
-func (printAdapter) CanonicalGameType() string { return "Spell Puzzle" }
-func (printAdapter) Aliases() []string {
-	return []string{"spell", "spellpuzzle"}
-}
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	if len(strings.TrimSpace(string(save))) == 0 {
-		return nil, nil
-	}
-
+// BuildPrintable decodes a Spell Puzzle save into its empty board and
+// letter bank.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
 	var exported Save
-	if err := json.Unmarshal(save, &exported); err != nil {
-		return nil, fmt.Errorf("decode spell puzzle save: %w", err)
+	if ok, err := pdfexport.DecodeSave(save, &exported, "spell puzzle"); !ok || err != nil {
+		return nil, err
 	}
 
 	placements := append([]WordPlacement(nil), exported.Placements...)
@@ -65,11 +52,8 @@ func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
 	}, nil
 }
 
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *printPayload:
-		renderSpellPuzzlePage(pdf, data)
-	}
+func (data *printPayload) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderSpellPuzzlePage(pdf, data)
 	return nil
 }
 
