@@ -37,6 +37,7 @@ type logicGrade struct {
 
 func gradeLogic(p Puzzle) logicGrade {
 	s := newFlatSolver(p)
+	defer s.release()
 	grade := logicGrade{Hardest: -1}
 	if s.n-s.totalIsland <= 0 {
 		return grade
