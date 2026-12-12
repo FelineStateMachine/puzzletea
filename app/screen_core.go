@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	"github.com/FelineStateMachine/puzzletea/config"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/store"
@@ -16,28 +14,10 @@ type screenAction interface {
 	applyToModel(m model) (model, tea.Cmd)
 }
 
-type openPlayMenuAction struct{}
-
-func (a openPlayMenuAction) applyToModel(m model) (model, tea.Cmd) {
-	m.nav.playMenu = ui.NewMainMenu(buildPlayMenuItems(time.Now(), m.currentWeeklyMenuIndex()))
-	m.state = playMenuView
-	m = m.clearNotice()
-	return m.initScreen(playMenuView), nil
-}
-
 type openStatsAction struct{}
 
 func (a openStatsAction) applyToModel(m model) (model, tea.Cmd) {
 	return m.handleStatsEnter()
-}
-
-type openOptionsMenuAction struct{}
-
-func (a openOptionsMenuAction) applyToModel(m model) (model, tea.Cmd) {
-	m.nav.optionsMenu = ui.NewMainMenu(optionsMenuItems)
-	m.state = optionsMenuView
-	m = m.clearNotice()
-	return m.initScreen(optionsMenuView), nil
 }
 
 type quitAction struct{}
@@ -62,7 +42,7 @@ func (a openCreateAction) applyToModel(m model) (model, tea.Cmd) {
 type openContinueAction struct{}
 
 func (a openContinueAction) applyToModel(m model) (model, tea.Cmd) {
-	m.cont.table, m.cont.games = ui.InitContinueTable(m.store, m.height)
+	m.cont = newContinueState(m.listSavedGames(), m.width, m.height)
 	m.state = continueView
 	m = m.clearNotice()
 	return m.initScreen(continueView), nil
@@ -98,8 +78,7 @@ func (a backAction) applyToModel(m model) (model, tea.Cmd) {
 		}
 		_ = theme.Apply(previous)
 	}
-	m.state = a.target
-	return m.resizeActiveScreen(), nil
+	return m.showScreen(a.target), nil
 }
 
 type continueEnterAction struct {
@@ -107,7 +86,10 @@ type continueEnterAction struct {
 }
 
 func (a continueEnterAction) applyToModel(m model) (model, tea.Cmd) {
-	m, _ = m.importAndActivateRecord(a.record)
+	if screen, ok := m.screens[continueView].(continueScreen); ok {
+		m.cont = screen.cont
+	}
+	m, _ = m.importAndActivateRecordWithOptions(a.record, gameOpenOptions{returnState: continueView})
 	return m, nil
 }
 
@@ -190,13 +172,7 @@ type screenFactory func(m model) screenModel
 
 var screenRegistry = map[viewState]screenFactory{
 	mainMenuView: func(m model) screenModel {
-		return mainMenuScreen{width: m.width, height: m.height, menu: m.nav.mainMenu}
-	},
-	playMenuView: func(m model) screenModel {
-		return playMenuScreen{width: m.width, height: m.height, menu: m.nav.playMenu}
-	},
-	optionsMenuView: func(m model) screenModel {
-		return optionsMenuScreen{width: m.width, height: m.height, menu: m.nav.optionsMenu}
+		return homeScreen{width: m.width, height: m.height, menu: m.nav.home}
 	},
 	createView: func(m model) screenModel {
 		return createScreen{width: m.width, height: m.height, create: m.create}

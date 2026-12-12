@@ -70,6 +70,13 @@ func FooterHint() lipgloss.Style {
 		Foreground(theme.Current().TextDim)
 }
 
+// HomeSectionStyle returns the style for section headings on the home screen.
+func HomeSectionStyle() lipgloss.Style {
+	return lipgloss.NewStyle().
+		Bold(true).
+		Foreground(theme.Current().AccentSoft)
+}
+
 // CursorStyle returns the style for the active cursor indicator in menus.
 func CursorStyle() lipgloss.Style {
 	return lipgloss.NewStyle().

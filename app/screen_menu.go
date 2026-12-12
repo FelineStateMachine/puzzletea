@@ -7,122 +7,90 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-type mainMenuScreen struct {
+// homeSignature is the author's sign-off, shown on the home panel.
+const homeSignature = "- Dami"
+
+// homeScreen is the landing screen: every destination on one level.
+type homeScreen struct {
 	width  int
 	height int
-	menu   ui.MainMenu
+	menu   ui.HomeMenu
 }
 
-func (s mainMenuScreen) Resize(width, height int) screenModel {
+func (s homeScreen) Resize(width, height int) screenModel {
 	s.width = width
 	s.height = height
 	return s
 }
 
-func (s mainMenuScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
-	updateMainMenuCursor(msg, &s.menu)
-	keyMsg, ok := msg.(tea.KeyPressMsg)
-	if !ok || !key.Matches(keyMsg, rootKeys.Enter) {
-		return s, nil, nil
-	}
+func (s homeScreen) footer() string {
+	return ui.HelpLine(0, homeKeys.ShortHelp()...)
+}
 
-	switch s.menu.SelectedAction() {
-	case mainMenuActionPlay:
-		return s, nil, openPlayMenuAction{}
-	case mainMenuActionExport:
-		return s, nil, openExportAction{}
-	case mainMenuActionStats:
-		return s, nil, openStatsAction{}
-	case mainMenuActionOptions:
-		return s, nil, openOptionsMenuAction{}
-	case mainMenuActionQuit:
-		return s, nil, quitAction{}
+func (s homeScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		switch {
+		case key.Matches(msg, homeKeys.Up):
+			s.menu.CursorUp()
+		case key.Matches(msg, homeKeys.Down):
+			s.menu.CursorDown()
+		case key.Matches(msg, homeKeys.Open):
+			return s, nil, homeAction(s.menu.SelectedAction())
+		case s.menu.SelectKey(msg.String()):
+			return s, nil, homeAction(s.menu.SelectedAction())
+		}
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft {
+			return s, nil, nil
+		}
+		layout := s.menu.Layout(s.width, s.height, homeSignature, s.footer())
+		if index, ok := layout.ItemAt(msg.X, msg.Y); ok {
+			s.menu.SetCursor(index)
+			return s, nil, homeAction(s.menu.SelectedAction())
+		}
+	case tea.MouseWheelMsg:
+		switch msg.Button {
+		case tea.MouseWheelUp:
+			s.menu.CursorUp()
+		case tea.MouseWheelDown:
+			s.menu.CursorDown()
+		}
+	}
+	return s, nil, nil
+}
+
+func (s homeScreen) View(notice noticeState) string {
+	below := appendNoticeContent(s.width, notice, "")
+	return s.menu.View(s.width, s.height, homeSignature, s.footer(), below)
+}
+
+// homeAction maps a home item to the action that opens it.
+func homeAction(action string) screenAction {
+	switch action {
+	case homeActionResume:
+		return resumeLatestAction{}
+	case homeActionDaily:
+		return openDailyAction{}
+	case homeActionWeekly:
+		return openWeeklyAction{}
+	case homeActionQuick:
+		return quickPlayAction{}
+	case homeActionCreate:
+		return openCreateAction{}
+	case homeActionSaved:
+		return openContinueAction{}
+	case homeActionStats:
+		return openStatsAction{}
+	case homeActionGuides:
+		return openHelpSelectAction{}
+	case homeActionTheme:
+		return openThemeSelectAction{}
+	case homeActionExport:
+		return openExportAction{}
+	case homeActionQuit:
+		return quitAction{}
 	default:
-		return s, nil, nil
+		return nil
 	}
-}
-
-func (s mainMenuScreen) View(notice noticeState) string {
-	return centerContentWithNotice(s.width, s.height, notice, s.menu.View())
-}
-
-type playMenuScreen struct {
-	width  int
-	height int
-	menu   ui.MainMenu
-}
-
-func (s playMenuScreen) Resize(width, height int) screenModel {
-	s.width = width
-	s.height = height
-	return s
-}
-
-func (s playMenuScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
-	updateMainMenuCursor(msg, &s.menu)
-	keyMsg, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return s, nil, nil
-	}
-
-	switch {
-	case key.Matches(keyMsg, rootKeys.Enter):
-		switch s.menu.SelectedAction() {
-		case playMenuActionCreate:
-			return s, nil, openCreateAction{}
-		case playMenuActionContinue:
-			return s, nil, openContinueAction{}
-		case playMenuActionDaily:
-			return s, nil, openDailyAction{}
-		case playMenuActionWeekly:
-			return s, nil, openWeeklyAction{}
-		}
-	case key.Matches(keyMsg, rootKeys.Escape):
-		return s, nil, backAction{target: mainMenuView}
-	}
-
-	return s, nil, nil
-}
-
-func (s playMenuScreen) View(notice noticeState) string {
-	return centerContentWithNotice(s.width, s.height, notice, s.menu.ViewAsPanel("Play"))
-}
-
-type optionsMenuScreen struct {
-	width  int
-	height int
-	menu   ui.MainMenu
-}
-
-func (s optionsMenuScreen) Resize(width, height int) screenModel {
-	s.width = width
-	s.height = height
-	return s
-}
-
-func (s optionsMenuScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
-	updateMainMenuCursor(msg, &s.menu)
-	keyMsg, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return s, nil, nil
-	}
-
-	switch {
-	case key.Matches(keyMsg, rootKeys.Enter):
-		switch s.menu.SelectedAction() {
-		case optionsMenuActionTheme:
-			return s, nil, openThemeSelectAction{}
-		case optionsMenuActionGuides:
-			return s, nil, openHelpSelectAction{}
-		}
-	case key.Matches(keyMsg, rootKeys.Escape):
-		return s, nil, backAction{target: mainMenuView}
-	}
-
-	return s, nil, nil
-}
-
-func (s optionsMenuScreen) View(notice noticeState) string {
-	items := s.menu.RenderItems() + "\n\n" + ui.DimItemStyle().Render("- Dami")
-	return renderPanelView(s.width, s.height, notice, "Options", items, "↑/↓ navigate • enter select • esc back")
 }

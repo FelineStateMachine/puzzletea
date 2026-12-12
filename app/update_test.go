@@ -122,7 +122,7 @@ func TestGameViewEscapeReturnsToMainMenu(t *testing.T) {
 }
 
 func TestImportAndActivateRecordSuccessFlag(t *testing.T) {
-	unknown := model{state: playMenuView}
+	unknown := model{state: mainMenuView}
 	nextUnknown, ok := unknown.importAndActivateRecord(store.GameRecord{
 		Name:     "broken-save",
 		GameType: "NoSuchGameType",
@@ -152,7 +152,7 @@ func TestImportAndActivateRecordSuccessFlag(t *testing.T) {
 	}
 
 	next, ok := (model{
-		state:  playMenuView,
+		state:  mainMenuView,
 		width:  80,
 		height: 24,
 		help:   helpState{showFull: true},
@@ -210,13 +210,13 @@ func TestHandleDailyPuzzleDoesNotResumeStatusWhenImportFails(t *testing.T) {
 	}
 
 	m := model{
-		state: playMenuView,
+		state: mainMenuView,
 		store: s,
 	}
 
 	got, _ := m.handleDailyPuzzle()
-	if got.state != playMenuView {
-		t.Fatalf("state = %d, want %d (playMenuView)", got.state, playMenuView)
+	if got.state != mainMenuView {
+		t.Fatalf("state = %d, want %d (mainMenuView)", got.state, mainMenuView)
 	}
 
 	for name := range seen {
@@ -419,17 +419,17 @@ func TestCurrentWeeklyMenuIndexTracksNextPlayableSlot(t *testing.T) {
 	}
 
 	m := model{store: s}
-	if got := m.currentWeeklyMenuIndex(); got != 3 {
+	if got := m.currentWeeklyMenuIndex(time.Now()); got != 3 {
 		t.Fatalf("currentWeeklyMenuIndex() = %d, want 3", got)
 	}
 }
 
-func TestBuildPlayMenuItemsShowsCurrentWeeklyChallenge(t *testing.T) {
+func TestWeeklyDetailShowsCurrentWeeklyChallenge(t *testing.T) {
 	now := time.Date(2026, time.March, 7, 12, 0, 0, 0, time.Local)
 
-	items := buildPlayMenuItems(now, 7)
-	if got := items[3].Desc; got != "Week 10-2026 # 7" {
-		t.Fatalf("weekly desc = %q, want %q", got, "Week 10-2026 # 7")
+	m := model{store: openAppTestStore(t)}
+	if got, want := m.weeklyDetail(now), "Week 10, puzzle 1 of 99"; got != want {
+		t.Fatalf("weeklyDetail() = %q, want %q", got, want)
 	}
 }
 

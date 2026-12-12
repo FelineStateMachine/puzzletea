@@ -19,7 +19,7 @@ type createScreen struct {
 	create createState
 }
 
-const createFooterHint = "↑/↓ navigate • enter expand/select/generate • space select • tab field • click select/generate • esc back"
+const createFooterHint = "↑/↓ navigate • space select • enter expand/select • g generate • tab field • click select/generate • esc back"
 
 type createRect struct {
 	X int
@@ -95,6 +95,11 @@ func (s createScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
 				s.toggleCurrentTreeNode()
 				return s, nil, nil
 			}
+		case keyMsg.String() == "g":
+			// Generate straight from the pool, without tabbing to the button.
+			if s.create.focus == createFocusTree {
+				return s, nil, createGenerateAction{create: s.create}
+			}
 		}
 	}
 
@@ -165,7 +170,7 @@ func createFieldCursor(localX int, rect createRect, label string) int {
 }
 
 func createPanelContentOrigin(screenWidth, screenHeight int, content string) (panelX, panelY, contentX, contentY int) {
-	panel := ui.Panel("Create", content, createFooterHint)
+	panel := ui.Panel("New Puzzle", content, createFooterHint)
 	panelWidth := lipgloss.Width(panel)
 	panelHeight := lipgloss.Height(panel)
 	panelX = max((screenWidth-panelWidth)/2, 0)
@@ -304,7 +309,7 @@ func (s createScreen) View(notice noticeState) string {
 		s.width,
 		s.height,
 		notice,
-		"Create",
+		"New Puzzle",
 		createBody(s.create, s.width, s.height),
 		createFooterHint,
 	)
@@ -634,8 +639,7 @@ type createBackAction struct {
 func (a createBackAction) applyToModel(m model) (model, tea.Cmd) {
 	m.create = a.create
 	m = m.persistCreatePresetIfValid()
-	m.state = playMenuView
-	return m.resizeActiveScreen(), nil
+	return m.showScreen(mainMenuView), nil
 }
 
 func (a createGenerateAction) applyToModel(m model) (model, tea.Cmd) {

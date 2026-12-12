@@ -78,10 +78,10 @@ func (c sessionController) handleSpawnComplete(jobID int64, msg game.SpawnComple
 	}
 
 	if msg.Err != nil {
-		*c.model = c.model.setErrorf("Could not generate puzzle: %v", msg.Err)
 		if request != nil {
-			c.model.state = request.returnState
+			*c.model = c.model.showScreen(request.returnState)
 		}
+		*c.model = c.model.setErrorf("Could not generate puzzle: %v", msg.Err)
 		return nil
 	}
 

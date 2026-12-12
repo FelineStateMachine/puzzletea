@@ -1,19 +1,14 @@
 package app
 
-import (
-	"time"
+import "time"
 
-	"github.com/FelineStateMachine/puzzletea/ui"
-
-	tea "charm.land/bubbletea/v2"
-)
-
-func (m model) currentWeeklyMenuIndex() int {
+// currentWeeklyMenuIndex is the gauntlet puzzle the player is up to this week.
+func (m model) currentWeeklyMenuIndex(now time.Time) int {
 	if m.store == nil {
 		return 1
 	}
 
-	year, week := time.Now().ISOWeek()
+	year, week := now.ISOWeek()
 	highestCompleted, err := m.store.GetCurrentWeeklyHighestCompletedIndex(year, week)
 	if err != nil {
 		return 1
@@ -25,17 +20,4 @@ func (m model) currentWeeklyMenuIndex() int {
 		return 1
 	}
 	return highestCompleted + 1
-}
-
-func updateMainMenuCursor(msg tea.Msg, menu *ui.MainMenu) {
-	keyMsg, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return
-	}
-	switch keyMsg.String() {
-	case "up", "k":
-		menu.CursorUp()
-	case "down", "j":
-		menu.CursorDown()
-	}
 }
