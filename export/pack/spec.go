@@ -22,10 +22,8 @@ import (
 	"github.com/FelineStateMachine/puzzletea/resolve"
 )
 
-// Version is embedded at build time.
-var Version = "dev"
-
-func init() { Version = buildinfo.Version(Version) }
+// Version is this binary's version, recorded in pack metadata.
+var Version = buildinfo.Current()
 
 var nowFn = time.Now
 

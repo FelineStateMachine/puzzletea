@@ -3,6 +3,15 @@ package buildinfo
 
 import "runtime/debug"
 
+// Stamped is the release version, set once for the whole binary by ldflags:
+//
+//	go build -ldflags "-X github.com/FelineStateMachine/puzzletea/internal/buildinfo.Stamped=v1.0.0"
+var Stamped = "dev"
+
+// Current returns the version of this binary: Stamped, or the VCS revision
+// when the build was not stamped.
+func Current() string { return Version(Stamped) }
+
 // Version returns stamped when a release build set it through ldflags, and
 // otherwise the VCS revision Go embedded at build time, so plain go build
 // binaries still identify the generator and Elo evaluator they ran.

@@ -1,5 +1,5 @@
 version := `git describe --tags --always --dirty 2>/dev/null || echo "dev"`
-ldflags := "-X github.com/FelineStateMachine/puzzletea/cmd.Version=" + version + " -X github.com/FelineStateMachine/puzzletea/export/pack.Version=" + version
+ldflags := "-X github.com/FelineStateMachine/puzzletea/internal/buildinfo.Stamped=" + version
 
 # Build the binary (default recipe).
 build:

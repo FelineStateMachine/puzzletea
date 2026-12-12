@@ -16,15 +16,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Version is set at build time via ldflags:
-//
-//	go build -ldflags "-X github.com/FelineStateMachine/puzzletea/cmd.Version=v1.0.0"
-var Version = "dev"
-
-func init() {
-	Version = buildinfo.Version(Version)
-	RootCmd.Version = Version
-}
+// Version is this binary's version; release builds stamp it through
+// buildinfo.Stamped.
+var Version = buildinfo.Current()
 
 var (
 	flagNew        string

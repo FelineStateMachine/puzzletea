@@ -45,7 +45,7 @@ func TestCreateScreenGenerateButtonProducesAction(t *testing.T) {
 }
 
 func TestCreateScreenGenerateButtonDisabledWithoutSelection(t *testing.T) {
-	state := newCreateState(config.CreateConfig{Elo: 1200}, 80)
+	state := newCreateState(config.CreateConfig{Elo: intPtr(1200)}, 80)
 	state.focus = createFocusGenerate
 	screen := createScreen{create: state}
 
@@ -238,7 +238,7 @@ func TestCreateScreenRenderedParentRowsSignalSelectionState(t *testing.T) {
 }
 
 func TestCreateScreenEloFieldDoesNotRenderPromptMarker(t *testing.T) {
-	state := newCreateState(config.CreateConfig{Elo: 1200}, 80)
+	state := newCreateState(config.CreateConfig{Elo: intPtr(1200)}, 80)
 	state.focus = createFocusElo
 	screen, _, _ := (createScreen{create: state}).syncFocus()
 	state = screen.(createScreen).create
