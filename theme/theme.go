@@ -45,28 +45,31 @@ func (t Theme) Palette() Palette {
 }
 
 // MaxNameLen is the length of the longest theme name (including the default).
-// Useful for sizing UI elements like the theme picker list.
-var MaxNameLen int
+// Useful for sizing UI elements like the theme picker list. It is a constant
+// so callers need not parse the embedded themes; TestMaxNameLen keeps it in
+// sync with themes.json.
+const MaxNameLen = 30
 
 var (
-	mu        sync.RWMutex
-	current   Palette
-	allThemes []Theme
-	byName    map[string]int
+	mu      sync.RWMutex
+	current = defaultPalette()
 )
 
-func init() {
-	allThemes = parseEmbeddedThemes()
-	byName = make(map[string]int, len(allThemes)+1)
-	MaxNameLen = len(DefaultThemeName)
-	for i, t := range allThemes {
-		byName[strings.ToLower(t.Name)] = i
-		if len(t.Name) > MaxNameLen {
-			MaxNameLen = len(t.Name)
-		}
-	}
-	current = defaultPalette()
+type themeIndex struct {
+	all    []Theme
+	byName map[string]int
 }
+
+// loadThemes parses the embedded themes on first use, so commands that never
+// touch themes skip the work.
+var loadThemes = sync.OnceValue(func() themeIndex {
+	all := parseEmbeddedThemes()
+	byName := make(map[string]int, len(all))
+	for i, t := range all {
+		byName[strings.ToLower(t.Name)] = i
+	}
+	return themeIndex{all: all, byName: byName}
+})
 
 // Current returns the active palette. Safe for concurrent use.
 func Current() Palette {
@@ -78,30 +81,33 @@ func Current() Palette {
 // Apply activates the named theme. An empty name applies the built-in default.
 // Returns an error if the theme name is not found.
 func Apply(name string) error {
-	mu.Lock()
-	defer mu.Unlock()
-
 	if name == "" || strings.EqualFold(name, DefaultThemeName) {
+		mu.Lock()
 		current = defaultPalette()
+		mu.Unlock()
 		return nil
 	}
 
-	idx, ok := byName[strings.ToLower(name)]
-	if !ok {
+	t := LookupTheme(name)
+	if t == nil {
 		return fmt.Errorf("unknown theme %q", name)
 	}
-	current = allThemes[idx].Palette()
+	palette := t.Palette()
+	mu.Lock()
+	current = palette
+	mu.Unlock()
 	return nil
 }
 
 // AllThemes returns every available theme.
-func AllThemes() []Theme { return allThemes }
+func AllThemes() []Theme { return loadThemes().all }
 
 // ThemeNames returns the list of all theme names, with the default first.
 func ThemeNames() []string {
-	names := make([]string, 0, len(allThemes)+1)
+	all := loadThemes().all
+	names := make([]string, 0, len(all)+1)
 	names = append(names, DefaultThemeName)
-	for _, t := range allThemes {
+	for _, t := range all {
 		names = append(names, t.Name)
 	}
 	return names
@@ -109,11 +115,12 @@ func ThemeNames() []string {
 
 // LookupTheme returns the theme with the given name, or nil if not found.
 func LookupTheme(name string) *Theme {
-	idx, ok := byName[strings.ToLower(name)]
+	idx := loadThemes()
+	i, ok := idx.byName[strings.ToLower(name)]
 	if !ok {
 		return nil
 	}
-	t := allThemes[idx]
+	t := idx.all[i]
 	return &t
 }
 
