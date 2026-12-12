@@ -8,6 +8,7 @@ import (
 
 	"github.com/FelineStateMachine/puzzletea/app"
 	"github.com/FelineStateMachine/puzzletea/config"
+	"github.com/FelineStateMachine/puzzletea/internal/buildinfo"
 	"github.com/FelineStateMachine/puzzletea/store"
 	"github.com/FelineStateMachine/puzzletea/theme"
 
@@ -19,6 +20,11 @@ import (
 //
 //	go build -ldflags "-X github.com/FelineStateMachine/puzzletea/cmd.Version=v1.0.0"
 var Version = "dev"
+
+func init() {
+	Version = buildinfo.Version(Version)
+	RootCmd.Version = Version
+}
 
 var (
 	flagNew        string
