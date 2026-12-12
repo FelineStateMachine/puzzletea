@@ -14,6 +14,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/export/builtinprint"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/buildinfo"
 	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
 	"github.com/FelineStateMachine/puzzletea/namegen"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
@@ -23,6 +24,8 @@ import (
 
 // Version is embedded at build time.
 var Version = "dev"
+
+func init() { Version = buildinfo.Version(Version) }
 
 var nowFn = time.Now
 
