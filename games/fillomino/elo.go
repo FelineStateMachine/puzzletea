@@ -10,12 +10,12 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	search := fillominoSearch{mode: m, target: elo}
+	search := fillominoSearch{ctx: ctx, mode: m, target: elo}
 	var lastErr error
 	for candidate := range fillominoCandidateCount {
 		if err := search.walk(difficulty.EloRNG("fillomino", difficulty.CandidateSeed(seed, candidate), elo)); err != nil {
@@ -24,6 +24,9 @@ func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (g
 		if search.done() {
 			break
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, difficulty.Report{}, err
 	}
 	if !search.found {
 		if lastErr == nil {
@@ -39,6 +42,7 @@ func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (g
 }
 
 type fillominoSearch struct {
+	ctx    context.Context
 	mode   Mode
 	target difficulty.Elo
 	best   Puzzle
@@ -48,7 +52,7 @@ type fillominoSearch struct {
 }
 
 func (s *fillominoSearch) done() bool {
-	return s.grades >= fillominoMaxGrades || fillominoCloseEnough(s.report, s.target)
+	return s.grades >= fillominoMaxGrades || difficulty.Within(s.report, s.target, fillominoEloTolerance) || s.ctx.Err() != nil
 }
 
 func (s *fillominoSearch) consider(givens, solution grid) difficulty.Elo {
@@ -103,11 +107,6 @@ func fillominoBandFraction(elo difficulty.Elo) float64 {
 	n := float64(len(eloBands))
 	pos := difficulty.Score01(elo) * n
 	return pos - min(math.Floor(pos), n-1)
-}
-
-func fillominoCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
-	delta := report.ActualElo - elo
-	return report.Confidence == difficulty.ConfidenceHigh && delta >= -fillominoEloTolerance && delta <= fillominoEloTolerance
 }
 
 const (
@@ -179,18 +178,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func fillominoActualElo(metrics difficulty.Metrics) difficulty.Elo {

@@ -2,7 +2,6 @@ package hashiwokakero
 
 import (
 	"context"
-	"errors"
 	"math"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
@@ -13,48 +12,41 @@ func (h HashiMode) generateElo(ctx context.Context, seed string, elo difficulty.
 	return generateHashiElo(ctx, seed, elo, []HashiMode{h})
 }
 
-func generateHashiElo(_ context.Context, seed string, elo difficulty.Elo, modes []HashiMode) (game.Gamer, difficulty.Report, error) {
+type hashiCandidate struct {
+	mode   HashiMode
+	puzzle Puzzle
+}
+
+func generateHashiElo(ctx context.Context, seed string, elo difficulty.Elo, modes []HashiMode) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	var bestMode HashiMode
-	var bestPuzzle Puzzle
-	var bestReport difficulty.Report
-	haveBest := false
-	var lastErr error
-	candidate := 0
+	var candidateModes []HashiMode
 	for _, mode := range modes {
 		for range hashiCandidateCount(elo, mode) {
-			rng := difficulty.EloRNG("hashiwokakero", difficulty.CandidateSeed(seed, candidate), elo)
-			candidate++
-			puzzle, err := GeneratePuzzleSeeded(mode, rng)
+			candidateModes = append(candidateModes, mode)
+		}
+	}
+	best, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[hashiCandidate]{
+		Target: elo,
+		Count:  len(candidateModes),
+		Build: func(candidate int) (hashiCandidate, difficulty.Report, error) {
+			mode := candidateModes[candidate]
+			puzzle, err := GeneratePuzzleSeeded(mode, difficulty.EloRNG("hashiwokakero", difficulty.CandidateSeed(seed, candidate), elo))
 			if err != nil {
-				lastErr = err
-				continue
+				return hashiCandidate{}, difficulty.Report{}, err
 			}
-			report := hashiDifficultyReport(elo, puzzle)
-			if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-				bestMode, bestPuzzle, bestReport = mode, puzzle, report
-				haveBest = true
-			}
-			if hashiCloseEnough(bestReport, elo) {
-				return New(bestMode, bestPuzzle), bestReport, nil
-			}
-		}
+			return hashiCandidate{mode, puzzle}, hashiDifficultyReport(elo, puzzle), nil
+		},
+		Done: func(best difficulty.Report, _ int) bool {
+			return difficulty.Within(best, elo, hashiEloTolerance)
+		},
+	})
+	if err != nil {
+		return nil, difficulty.Report{}, err
 	}
-	if !haveBest {
-		if lastErr == nil {
-			lastErr = errors.New("unable to generate Elo hashi")
-		}
-		return nil, difficulty.Report{}, lastErr
-	}
-	return New(bestMode, bestPuzzle), bestReport, nil
-}
-
-func hashiCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
-	delta := report.ActualElo - elo
-	return report.Confidence == difficulty.ConfidenceHigh && delta >= -hashiEloTolerance && delta <= hashiEloTolerance
+	return New(best.mode, best.puzzle), report, nil
 }
 
 func hashiDifficultyReport(target difficulty.Elo, puzzle Puzzle) difficulty.Report {
@@ -109,18 +101,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func hashiActualElo(metrics difficulty.Metrics) difficulty.Elo {
@@ -145,17 +126,11 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 }
 
 func hashiModesForElo(elo difficulty.Elo) []HashiMode {
-	n := len(eloBands)
-	pos := difficulty.Score01(elo) * float64(n)
-	band := difficulty.Band(elo, n)
-	neighbor := band - 1
-	if pos-float64(band) >= 0.5 {
-		neighbor = band + 1
+	var modes []HashiMode
+	for _, band := range difficulty.NearestBands(elo, len(eloBands)) {
+		modes = append(modes, eloBands[band])
 	}
-	if neighbor < 0 || neighbor >= n {
-		return []HashiMode{eloBands[band]}
-	}
-	return []HashiMode{eloBands[band], eloBands[neighbor]}
+	return modes
 }
 
 // hashiCandidateCount gives every board three times the shared candidate

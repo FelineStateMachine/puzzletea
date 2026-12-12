@@ -15,28 +15,27 @@ type eloSolveStats struct {
 	MaxDepth int
 }
 
-func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	var bestProvided []cell
-	var bestReport difficulty.Report
-	haveBest := false
-	for candidate := range difficulty.CandidateCount(elo) {
-		provided := digTowardElo(elo, difficulty.EloRNG("sudoku", difficulty.CandidateSeed(seed, candidate), elo))
-		report := scoreSudokuElo(elo, provided)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestProvided = provided
-			bestReport = report
-			haveBest = true
-		}
-	}
-	g, err := New(bestProvided)
+	provided, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[[]cell]{
+		Target: elo,
+		Count:  difficulty.CandidateCount(elo),
+		Build: func(candidate int) ([]cell, difficulty.Report, error) {
+			provided := digTowardElo(elo, difficulty.EloRNG("sudoku", difficulty.CandidateSeed(seed, candidate), elo))
+			return provided, scoreSudokuElo(elo, provided), nil
+		},
+	})
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	return g, bestReport, nil
+	g, err := New(provided)
+	if err != nil {
+		return nil, difficulty.Report{}, err
+	}
+	return g, report, nil
 }
 
 func providedCountForElo(elo difficulty.Elo) int {
@@ -51,10 +50,10 @@ func providedCountForElo(elo difficulty.Elo) int {
 func digTowardElo(target difficulty.Elo, rng *rand.Rand) []cell {
 	floor := providedCountForElo(target)
 	var best grid
-	bestDelta := -1
+	bestDelta := difficulty.Elo(-1)
 	dug := digPuzzle(floor, techniqueCeiling(floor), rng, func(g *grid, grade logicGrade) bool {
 		elo := puzzleElo(g, grade)
-		if delta := absElo(elo - target); bestDelta < 0 || delta < bestDelta {
+		if delta := difficulty.AbsElo(elo - target); bestDelta < 0 || delta < bestDelta {
 			best, bestDelta = *g, delta
 		}
 		return elo < target
@@ -63,10 +62,6 @@ func digTowardElo(target difficulty.Elo, rng *rand.Rand) []cell {
 		best = dug
 	}
 	return providedCells(&best)
-}
-
-func absElo(e difficulty.Elo) int {
-	return int(max(e, -e))
 }
 
 // puzzleElo rates a dug puzzle from the grade its removal check already

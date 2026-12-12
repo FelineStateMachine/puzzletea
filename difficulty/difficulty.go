@@ -59,3 +59,18 @@ func Band(elo Elo, n int) int {
 	band := int(ClampElo(elo)) * n / (int(SoftCapElo) + 1)
 	return min(max(band, 0), n-1)
 }
+
+// NearestBands is elo's band followed by the neighboring band on the side
+// elo leans toward, when there is one. Generators that try two parameter rows
+// use it to cover targets near a band edge.
+func NearestBands(elo Elo, n int) []int {
+	band := Band(elo, n)
+	neighbor := band - 1
+	if Score01(elo)*float64(n)-float64(band) >= 0.5 {
+		neighbor = band + 1
+	}
+	if neighbor < 0 || neighbor >= n {
+		return []int{band}
+	}
+	return []int{band, neighbor}
+}

@@ -45,7 +45,7 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 		if difficulty.BetterCandidate(roundReport, bestReport, elo, round > 0) {
 			bestPuzzle, bestProvided, bestRels, bestReport = roundPuzzle, roundProvided, roundRels, roundReport
 		}
-		if eloGap(bestReport) <= takuzuPlusRoundTolerance {
+		if difficulty.Gap(bestReport, bestReport.TargetElo) <= takuzuPlusRoundTolerance {
 			break
 		}
 	}
@@ -88,7 +88,7 @@ func steerTakuzuPlusElo(
 	defer pairSolvers[size].Put(solver)
 	cells := make([]cellPos, 0, size*size)
 	for range takuzuPlusSteerSteps {
-		gap := eloGap(report)
+		gap := difficulty.Gap(report, report.TargetElo)
 		if gap <= takuzuPlusEloTolerance {
 			break
 		}
@@ -115,7 +115,7 @@ func steerTakuzuPlusElo(
 			// A clue added to a unique puzzle keeps it unique, and a removal
 			// that passed the check above leaves only the original solution.
 			next := gradeTakuzuPlusElo(solver, report.TargetElo, puzzle, provided, rels, targetPrefilled, 1)
-			if eloGap(next) < gap {
+			if difficulty.Gap(next, next.TargetElo) < gap {
 				report, moved = next, true
 				break
 			}
@@ -134,11 +134,6 @@ func setClue(complete, puzzle grid, provided [][]bool, p cellPos, given bool) {
 	if given {
 		puzzle[p.y][p.x] = complete[p.y][p.x]
 	}
-}
-
-func eloGap(report difficulty.Report) int {
-	gap := int(report.ActualElo) - int(report.TargetElo)
-	return max(gap, -gap)
 }
 
 func takuzuPlusPrefilledForElo(base TakuzuPlusMode, elo difficulty.Elo) float64 {
