@@ -8,6 +8,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/config"
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/resolve"
 	sessionflow "github.com/FelineStateMachine/puzzletea/session"
@@ -183,7 +184,7 @@ func launchSeededGame(seed string, cfg *config.Config) error {
 		return err
 	}
 
-	rng := resolve.RNGFromString(seed)
+	rng := seedhash.Rand(seed)
 	g, report, err := game.SpawnSeededWithReport(context.Background(), spawner, rng)
 	if err != nil {
 		return fmt.Errorf("failed to spawn game: %w", err)

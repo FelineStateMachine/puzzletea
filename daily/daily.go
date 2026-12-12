@@ -1,11 +1,11 @@
 package daily
 
 import (
-	"hash/fnv"
 	"math/rand/v2"
 	"time"
 
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/namegen"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/schedule"
@@ -21,16 +21,12 @@ func buildEligibleModes() []Entry {
 
 // Seed returns a deterministic uint64 seed derived from the date.
 func Seed(date time.Time) uint64 {
-	dateStr := date.Format("2006-01-02")
-	h := fnv.New64a()
-	h.Write([]byte(dateStr))
-	return h.Sum64()
+	return seedhash.Sum(date.Format("2006-01-02"))
 }
 
 // RNG creates a deterministic RNG seeded from the given date.
 func RNG(date time.Time) *rand.Rand {
-	seed := Seed(date)
-	return rand.New(rand.NewPCG(seed, ^seed))
+	return seedhash.New(Seed(date))
 }
 
 // Name generates the daily puzzle name in the format:
@@ -39,11 +35,7 @@ func RNG(date time.Time) *rand.Rand {
 // Name uses its own sub-RNG derived from the date so that changes to
 // the namegen word lists cannot affect mode selection or puzzle generation.
 func Name(date time.Time) string {
-	h := fnv.New64a()
-	h.Write([]byte("name:"))
-	h.Write([]byte(date.Format("2006-01-02")))
-	seed := h.Sum64()
-	nameRNG := rand.New(rand.NewPCG(seed, ^seed))
+	nameRNG := seedhash.Rand("name:" + date.Format("2006-01-02"))
 	return "Daily " + date.Format("Jan _2 06") + " - " + namegen.GenerateSeeded(nameRNG)
 }
 

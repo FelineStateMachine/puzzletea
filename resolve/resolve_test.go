@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
 )
@@ -37,9 +38,9 @@ func TestVariantEntry(t *testing.T) {
 	}
 }
 
-func TestRNGFromString(t *testing.T) {
-	rng1 := RNGFromString("hello-world")
-	rng2 := RNGFromString("hello-world")
+func TestRandFromString(t *testing.T) {
+	rng1 := seedhash.Rand("hello-world")
+	rng2 := seedhash.Rand("hello-world")
 	for i := range 10 {
 		if v1, v2 := rng1.Uint64(), rng2.Uint64(); v1 != v2 {
 			t.Fatalf("draw %d: got %d and %d for same seed", i, v1, v2)

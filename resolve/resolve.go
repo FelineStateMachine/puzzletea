@@ -3,11 +3,10 @@ package resolve
 import (
 	"errors"
 	"fmt"
-	"hash/fnv"
-	"math/rand/v2"
 	"strings"
 
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
 )
@@ -41,13 +40,6 @@ func VariantNames(entry registry.Entry) []string {
 	return names
 }
 
-func RNGFromString(seed string) *rand.Rand {
-	h := fnv.New64a()
-	h.Write([]byte(seed))
-	s := h.Sum64()
-	return rand.New(rand.NewPCG(s, ^s))
-}
-
 type seededEntry struct {
 	spawner  game.SeededSpawner
 	gameType string
@@ -55,33 +47,21 @@ type seededEntry struct {
 }
 
 func seededModeForDefinition(seed string, entry registry.Entry) (seededEntry, bool) {
-	var best seededEntry
-	var bestHash uint64
-	found := false
-
+	var seeded []seededEntry
 	for _, variant := range entry.Variants {
-		if variant.Seeded == nil {
-			continue
-		}
-		h := fnv.New64a()
-		h.Write([]byte(seed))
-		h.Write([]byte{0})
-		h.Write([]byte(entry.Definition.Name))
-		h.Write([]byte{0})
-		h.Write([]byte(variant.Definition.Title))
-		score := h.Sum64()
-		if !found || score > bestHash {
-			bestHash = score
-			best = seededEntry{
+		if variant.Seeded != nil {
+			seeded = append(seeded, seededEntry{
 				spawner:  variant.Seeded,
 				gameType: entry.Definition.Name,
 				mode:     variant.Definition.Title,
-			}
-			found = true
+			})
 		}
 	}
+	return seedhash.Pick(seed, seeded, seededEntry.key)
+}
 
-	return best, found
+func (e seededEntry) key() []string {
+	return []string{e.gameType, e.mode}
 }
 
 // SeededMode selects a game type and mode from all available modes across
@@ -93,27 +73,13 @@ func seededModeForDefinition(seed string, entry registry.Entry) (seededEntry, bo
 // removing a mode only affects seeds where the changed entry would have
 // been the winner.
 func SeededMode(seed string, entries []registry.Entry) (game.SeededSpawner, string, string, error) {
-	var best seededEntry
-	var bestHash uint64
-	found := false
+	var candidates []seededEntry
 	for _, entry := range entries {
-		selected, ok := seededModeForDefinition(seed, entry)
-		if !ok {
-			continue
-		}
-		h := fnv.New64a()
-		h.Write([]byte(seed))
-		h.Write([]byte{0})
-		h.Write([]byte(selected.gameType))
-		h.Write([]byte{0})
-		h.Write([]byte(selected.mode))
-		score := h.Sum64()
-		if !found || score > bestHash {
-			bestHash = score
-			best = selected
-			found = true
+		if selected, ok := seededModeForDefinition(seed, entry); ok {
+			candidates = append(candidates, selected)
 		}
 	}
+	best, found := seedhash.Pick(seed, candidates, seededEntry.key)
 	if !found {
 		return nil, "", "", errors.New("no seeded modes available")
 	}

@@ -16,10 +16,10 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 	"github.com/FelineStateMachine/puzzletea/internal/buildinfo"
 	"github.com/FelineStateMachine/puzzletea/internal/legacypreset"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/namegen"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
-	"github.com/FelineStateMachine/puzzletea/resolve"
 )
 
 // Version is this binary's version, recorded in pack metadata.
@@ -432,7 +432,7 @@ func generateRecords(
 	if strings.TrimSpace(nameSeed) == "" {
 		nameSeed = generatedAt.Format(time.RFC3339Nano)
 	}
-	nameRNG := resolve.RNGFromString("export-names:" + nameSeed)
+	nameRNG := seedhash.Rand("export-names:" + nameSeed)
 
 	totalCount := 0
 	for _, selection := range selections {

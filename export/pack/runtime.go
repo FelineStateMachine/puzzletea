@@ -13,7 +13,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
 	"github.com/FelineStateMachine/puzzletea/game"
-	"github.com/FelineStateMachine/puzzletea/resolve"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 )
 
 var writePDFFn = pdfexport.WritePDF
@@ -28,7 +28,7 @@ type generatedSaveData struct {
 }
 
 func newRandState(seed string) *randState {
-	return &randState{rng: resolve.RNGFromString(seed)}
+	return &randState{rng: seedhash.Rand(seed)}
 }
 
 func (r *randState) RNG() *rand.Rand {
