@@ -12,7 +12,7 @@ type lineSolver struct {
 	size  int
 	full  uint16
 	lines *lineTable
-	cache map[uint64]lineInfo
+	cache []lineCacheEntry
 
 	rowSame, rowDiff [maxSolverSize]uint16
 	colSame, colDiff [maxSolverSize]uint16
@@ -41,8 +41,22 @@ func newLineSolver(size int) *lineSolver {
 		size:  size,
 		full:  uint16(1<<size - 1),
 		lines: lineTables[size/2](),
-		cache: make(map[uint64]lineInfo),
 	}
+}
+
+// plainSolverPools keep solvers without relation clues, by size/2, so their
+// line caches stay warm across the many grades of one generation.
+var plainSolverPools [maxSolverSize/2 + 1]sync.Pool
+
+func acquireLineSolver(size int) *lineSolver {
+	if s, ok := plainSolverPools[size/2].Get().(*lineSolver); ok {
+		return s
+	}
+	return newLineSolver(size)
+}
+
+func releaseLineSolver(s *lineSolver) {
+	plainSolverPools[s.size/2].Put(s)
 }
 
 // lineTable lists the valid line patterns of one size, with bitsets over
@@ -193,15 +207,26 @@ func (s *lineSolver) stateFromGrid(g grid) (solverState, bool) {
 	return st, true
 }
 
-// maxLineCacheEntries bounds a solver's line cache. Pooled solvers live
-// across many puzzles, and an unbounded cache grew by about 150,000 entries
-// per hundred Takuzu+ puzzles. Clearing costs a few re-solved lines.
-const maxLineCacheEntries = 1 << 16
+// lineCacheBits sizes a solver's direct-mapped line cache. A colliding line
+// overwrites the slot, so pooled solvers that live across many puzzles stay
+// bounded, and a lookup is a multiply and one load instead of a map probe.
+const lineCacheBits = 13
+
+// lineCacheEntry stores its key plus one, so the zero entry is empty: one and
+// zero never overlap, so no real key is all ones.
+type lineCacheEntry struct {
+	tag  uint64
+	info lineInfo
+}
 
 func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
 	key := uint64(one)<<48 | uint64(zero)<<32 | uint64(same)<<16 | uint64(diff)
-	if info, ok := s.cache[key]; ok {
-		return info
+	if s.cache == nil {
+		s.cache = make([]lineCacheEntry, 1<<lineCacheBits)
+	}
+	slot := &s.cache[(key*0x9E3779B97F4A7C15)>>(64-lineCacheBits)]
+	if slot.tag == key+1 {
+		return slot.info
 	}
 
 	var match [maxLineWords]uint64
@@ -209,10 +234,7 @@ func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
 	if info.count > 0 {
 		info.forcedOne, info.forcedZero = s.lines.forced(match[:s.lines.words], s.full&^(one|zero))
 	}
-	if len(s.cache) >= maxLineCacheEntries {
-		clear(s.cache)
-	}
-	s.cache[key] = info
+	*slot = lineCacheEntry{tag: key + 1, info: info}
 	return info
 }
 
