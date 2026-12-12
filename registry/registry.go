@@ -33,9 +33,7 @@ type (
 
 type DailyEntry struct {
 	Spawner  game.SeededSpawner
-	GameID   puzzle.GameID
 	GameType string
-	ModeID   puzzle.ModeID
 	Mode     string
 }
 
@@ -131,9 +129,7 @@ func DailyEntries() []DailyEntry {
 		variant := entry.Variants[0]
 		result = append(result, DailyEntry{
 			Spawner:  variant.Seeded,
-			GameID:   entry.Definition.ID,
 			GameType: entry.Definition.Name,
-			ModeID:   puzzle.ModeID(variant.Definition.ID),
 			Mode:     variant.Definition.Title,
 		})
 	}
