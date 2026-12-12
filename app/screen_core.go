@@ -168,6 +168,12 @@ type screenModel interface {
 	View(notice noticeState) string
 }
 
+// noticeAwareScreen is a screen whose mouse hitboxes depend on the notice
+// drawn inside its panel, which shifts the centered panel.
+type noticeAwareScreen interface {
+	WithNotice(notice noticeState) screenModel
+}
+
 type screenFactory func(m model) screenModel
 
 var screenRegistry = map[viewState]screenFactory{

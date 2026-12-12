@@ -48,6 +48,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	// Hand the screen the notice it is drawn with before any clear below, so
+	// mouse hitboxes match what the player clicked on.
+	if aware, ok := screen.(noticeAwareScreen); ok {
+		screen = aware.WithNotice(m.notice)
+	}
+
 	if m.state == exportView {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg:
@@ -134,6 +140,10 @@ func (m model) handleGlobalKey(msg tea.Msg) (model, tea.Cmd, bool) {
 			return m, tea.Quit, true
 		case key.Matches(keyMsg, rootKeys.Debug):
 			m.debug.enabled = !m.debug.enabled
+			if m.debug.enabled && m.session.game != nil {
+				// Render now: the overlay otherwise stays blank until the next move.
+				m.debug.info = m.renderDebugInfo()
+			}
 			return m, nil, true
 		case key.Matches(keyMsg, rootKeys.FullHelp):
 			m.help.showFull = !m.help.showFull

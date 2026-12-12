@@ -273,3 +273,9 @@ func visibleLeafIndexByID(t *testing.T, state createState, id string) int {
 	t.Fatalf("missing visible leaf %q", id)
 	return 0
 }
+
+func TestTruncatePlainCreateLineCountsRunes(t *testing.T) {
+	if got := truncatePlainCreateLine("★★★★★★", 3); got != "★★…" {
+		t.Fatalf("truncatePlainCreateLine = %q, want %q", got, "★★…")
+	}
+}

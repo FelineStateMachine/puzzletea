@@ -17,6 +17,12 @@ type createScreen struct {
 	width  int
 	height int
 	create createState
+	notice noticeState
+}
+
+func (s createScreen) WithNotice(notice noticeState) screenModel {
+	s.notice = notice
+	return s
 }
 
 const createFooterHint = "↑/↓ navigate • space select • enter expand/select • g generate • tab field • click select/generate • esc back"
@@ -109,7 +115,7 @@ func (s createScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
 func (s createScreen) handleMouseClick(msg tea.MouseClickMsg, contentWidth, contentHeight int) (screenModel, tea.Cmd, screenAction, bool) {
 	mouse := msg.Mouse()
 	content := createBody(s.create, s.width, s.height)
-	_, _, contentX, contentY := createPanelContentOrigin(s.width, s.height, content)
+	_, _, contentX, contentY := createPanelContentOrigin(s.width, s.height, appendNoticeContent(s.width, s.notice, content))
 	localX := mouse.X - contentX
 	localY := mouse.Y - contentY
 	if localX < 0 || localY < 0 {
@@ -622,10 +628,11 @@ func createSection(title, content string, focused bool, width int) string {
 }
 
 func truncatePlainCreateLine(s string, width int) string {
-	if width <= 1 || len(s) <= width {
+	runes := []rune(s)
+	if width <= 1 || len(runes) <= width {
 		return s
 	}
-	return s[:width-1] + "…"
+	return string(runes[:width-1]) + "…"
 }
 
 type createGenerateAction struct {
