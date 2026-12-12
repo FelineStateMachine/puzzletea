@@ -389,7 +389,13 @@ func (p *PairSolver) AddLogicMetrics(g [][]rune, metrics difficulty.Metrics) {
 	addLogicMetrics(metrics, p.s.gradeLogic(grid(g)))
 }
 
-func (s *lineSolver) randomSolution(st *solverState, rng *rand.Rand) bool {
+// randomSolution fills st with a random solution by depth-first search. It
+// gives up, returning false, once *budget nodes are spent.
+func (s *lineSolver) randomSolution(st *solverState, rng *rand.Rand, budget *int) bool {
+	if *budget <= 0 {
+		return false
+	}
+	*budget--
 	if !s.propagate(st) {
 		return false
 	}
@@ -435,7 +441,7 @@ func (s *lineSolver) randomSolution(st *solverState, rng *rand.Rand) bool {
 	for _, one := range [2]bool{first, !first} {
 		next := *st
 		s.fill(&next, true, y, boolMask(one, 1<<x), boolMask(!one, 1<<x))
-		if s.randomSolution(&next, rng) {
+		if s.randomSolution(&next, rng, budget) {
 			*st = next
 			return true
 		}

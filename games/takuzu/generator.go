@@ -4,14 +4,28 @@ import "math/rand/v2"
 
 type cellPos struct{ x, y int }
 
+// completeGridNodeBudget caps one randomized search for a complete grid.
+// Backtracking search has heavy-tailed run times: most runs finish fast and a
+// few take orders of magnitude longer, and restarting with fresh random
+// choices cuts that tail (Gomes, Selman, Crato and Kautz, "Heavy-Tailed
+// Phenomena in Satisfiability and Constraint Satisfaction Problems", 2000).
+const completeGridNodeBudget = 4096
+
 func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 	if size <= 0 || size%2 != 0 || size > maxSolverSize {
 		panic("takuzu: grid size must be even and at most 16")
 	}
 	solver := newLineSolver(size)
-	st := solverState{dirtyRows: solver.full, dirtyCols: solver.full}
-	if !solver.randomSolution(&st, rng) {
-		panic("takuzu: no complete grid")
+	var st solverState
+	for {
+		st = solverState{dirtyRows: solver.full, dirtyCols: solver.full}
+		budget := completeGridNodeBudget
+		if solver.randomSolution(&st, rng, &budget) {
+			break
+		}
+		if budget > 0 {
+			panic("takuzu: no complete grid")
+		}
 	}
 	g := newGrid(createEmptyState(size))
 	for y := range size {
