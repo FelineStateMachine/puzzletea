@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 )
 
 var errNodeLimit = errors.New("solver node limit exceeded")
@@ -71,6 +72,7 @@ func solvePuzzle(
 	}
 
 	s := newFlatSolver(puzzle)
+	defer s.release()
 	s.ctx = ctx
 	s.limit = limit
 	s.nodeLimit = nodeLimit
@@ -129,8 +131,41 @@ type flatSolver struct {
 	dirty    []int
 }
 
+// flatSolverPools keep solvers by grid size: generation runs hundreds of
+// short searches per puzzle, and fresh scratch slices for each were a third
+// of everything it allocated.
+var flatSolverPools sync.Map // point{w, h} -> *sync.Pool
+
 func newFlatSolver(p Puzzle) *flatSolver {
-	w, h := p.Width, p.Height
+	pool, _ := flatSolverPools.LoadOrStore(point{p.Width, p.Height}, &sync.Pool{})
+	s, ok := pool.(*sync.Pool).Get().(*flatSolver)
+	if !ok {
+		s = allocFlatSolver(p.Width, p.Height)
+	}
+	s.ctx, s.limit, s.nodeLimit, s.prefer = nil, 0, 0, nil
+	s.stats = SolveStats{}
+	s.solutionCount, s.solutions = 0, nil
+	s.totalIsland = 0
+	for y := range p.Height {
+		for x := range p.Width {
+			clue := p.Clues[y][x]
+			s.clue[y*p.Width+x] = clue
+			s.totalIsland += max(0, clue)
+		}
+	}
+	return s
+}
+
+// release returns s to its pool. Nothing may use s, or a buffer from it,
+// afterward; solutions are copies and stay valid.
+func (s *flatSolver) release() {
+	s.ctx, s.prefer, s.solutions = nil, nil, nil
+	if pool, ok := flatSolverPools.Load(point{s.w, s.h}); ok {
+		pool.(*sync.Pool).Put(s)
+	}
+}
+
+func allocFlatSolver(w, h int) *flatSolver {
 	n := w * h
 	s := &flatSolver{
 		w:          w,
@@ -149,8 +184,6 @@ func newFlatSolver(p Puzzle) *flatSolver {
 	for y := range h {
 		for x := range w {
 			i := y*w + x
-			s.clue[i] = p.Clues[y][x]
-			s.totalIsland += max(0, p.Clues[y][x])
 			for d, dir := range dirs {
 				nx, ny := x+dir.x, y+dir.y
 				if nx < 0 || ny < 0 || nx >= w || ny >= h {
@@ -714,6 +747,7 @@ type islandComponent struct {
 var dirs = [4]point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
 
 type solverScratch struct {
+	cells  []point // islandComponentsWithScratch backing array
 	width  int
 	height int
 
@@ -908,6 +942,11 @@ func islandComponentsWithScratch(g grid, clues clueGrid, scratch *solverScratch)
 	idx := scratch.resetComponentIndex()
 
 	components := make([]islandComponent, 0)
+	// Components share one backing array: each is a contiguous run of it.
+	cells := scratch.cells[:0]
+	if cap(cells) < width*height {
+		cells = make([]point, 0, width*height)
+	}
 	for y := range height {
 		for x := range width {
 			if g[y][x] != islandCell || idx[y][x] >= 0 {
@@ -915,18 +954,13 @@ func islandComponentsWithScratch(g grid, clues clueGrid, scratch *solverScratch)
 			}
 
 			compIndex := len(components)
-			comp := islandComponent{
-				cluePos: point{-1, -1},
-				cells:   make([]point, 0, 16),
-			}
-			scratch.workQueue = scratch.workQueue[:0]
-			scratch.workQueue = append(scratch.workQueue, point{x, y})
+			comp := islandComponent{cluePos: point{-1, -1}}
+			first := len(cells)
+			cells = append(cells, point{x, y})
 			idx[y][x] = compIndex
 
-			for len(scratch.workQueue) > 0 {
-				p := scratch.workQueue[0]
-				scratch.workQueue = scratch.workQueue[1:]
-				comp.cells = append(comp.cells, p)
+			for head := first; head < len(cells); head++ {
+				p := cells[head]
 				if clues[p.y][p.x] > 0 {
 					comp.clueCount++
 					comp.clueValue = clues[p.y][p.x]
@@ -942,13 +976,14 @@ func islandComponentsWithScratch(g grid, clues clueGrid, scratch *solverScratch)
 						continue
 					}
 					idx[ny][nx] = compIndex
-					scratch.workQueue = append(scratch.workQueue, point{nx, ny})
+					cells = append(cells, point{nx, ny})
 				}
 			}
-
+			comp.cells = cells[first:len(cells):len(cells)]
 			components = append(components, comp)
 		}
 	}
+	scratch.cells = cells
 
 	return components, idx
 }
