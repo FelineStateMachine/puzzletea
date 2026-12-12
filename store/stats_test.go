@@ -216,6 +216,40 @@ func TestGetModeStats(t *testing.T) {
 		}
 	})
 
+	t.Run("weekly bonus xp follows the variant key and adds no phantom rows", func(t *testing.T) {
+		s := openTestStore(t)
+		games := []*GameRecord{
+			newWeeklyTestRecord(weekly.Name(2026, 2, 30), 2026, 2, 30),
+			// Index 0 is stored as NULL and must not break the scan.
+			newWeeklyTestRecord(weekly.Name(2026, 2, 0), 2026, 2, 0),
+		}
+		for _, g := range games {
+			g.GameType = "Sudoku"
+			g.Mode = "Easy"
+			g.Variant = "Elo 1500"
+			g.InitialState = "{}"
+			g.SaveState = "{}"
+			if err := s.CreateGame(g); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.UpdateStatus(g.ID, StatusCompleted); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		stats, err := s.GetModeStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(stats) != 1 {
+			t.Fatalf("mode stats = %+v, want one row", stats)
+		}
+		got := stats[0]
+		if got.Mode != "Elo 1500" || got.Victories != 2 || got.WeeklyBonusXP != weekly.BonusXP(30) {
+			t.Fatalf("mode stat = %+v, want Elo 1500 with 2 victories and %d bonus XP", got, weekly.BonusXP(30))
+		}
+	})
+
 	t.Run("difficulty elo averages completed records", func(t *testing.T) {
 		s := openTestStore(t)
 		first := newTestRecord("elo-a")

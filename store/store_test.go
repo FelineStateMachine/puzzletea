@@ -100,6 +100,36 @@ func TestOpen(t *testing.T) {
 		}
 	})
 
+	t.Run("sets a busy timeout on every pooled connection", func(t *testing.T) {
+		s := openTestStore(t)
+		ctx := t.Context()
+		for range 3 {
+			conn, err := s.db.Conn(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			var timeout int
+			if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&timeout); err != nil {
+				t.Fatal(err)
+			}
+			if timeout != 5000 {
+				t.Fatalf("busy_timeout = %d, want 5000", timeout)
+			}
+		}
+	})
+
+	t.Run("fresh database has games indexes", func(t *testing.T) {
+		s := openTestStore(t)
+		for _, name := range []string{"idx_games_updated_at", "idx_games_weekly"} {
+			var got string
+			err := s.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?`, name).Scan(&got)
+			if err != nil {
+				t.Fatalf("index %s: %v", name, err)
+			}
+		}
+	})
+
 	t.Run("upgrades databases missing run metadata and backfills it", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "legacy.db")
 
