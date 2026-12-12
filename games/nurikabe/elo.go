@@ -13,6 +13,12 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 		return nil, difficulty.Report{}, err
 	}
 
+	// The hardest boards are rare, and past the top band there is no larger
+	// board to fall back on, so the top of the scale searches a bigger pool.
+	if elo >= nurikabeTopPoolElo {
+		n.budget.attempts *= 2
+	}
+
 	// Puzzles arrive in rank order; stop at the first one that lands on target.
 	var reports []difficulty.Report
 	enough := func(p Puzzle) bool {
@@ -46,6 +52,10 @@ func nurikabeCandidateCount(mode NurikabeMode, elo difficulty.Elo) int {
 	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
 	return int(math.Round(nurikabeCandidateScale * float64(difficulty.CandidateCount(elo)) * min(4, max(1, scale))))
 }
+
+// nurikabeTopPoolElo is where the top band's rare-board search starts. Elo
+// 2750 and below already land within about 20 at the normal pool size.
+const nurikabeTopPoolElo = 2900
 
 const (
 	nurikabeCandidateScale = 3
