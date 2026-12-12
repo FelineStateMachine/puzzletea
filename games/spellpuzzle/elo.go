@@ -16,13 +16,17 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 	mode := spellPuzzleModeForElo(elo)
 	puzzle, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[GeneratedPuzzle]{
 		Target: elo,
-		Count:  difficulty.CandidateCount(elo),
+		Count:  spellCandidateFactor * difficulty.CandidateCount(elo),
 		Build: func(candidate int) (GeneratedPuzzle, difficulty.Report, error) {
 			puzzle, err := GeneratePuzzleSeeded(mode, difficulty.EloRNG("spellpuzzle", difficulty.CandidateSeed(seed, candidate), elo))
 			if err != nil {
 				return GeneratedPuzzle{}, difficulty.Report{}, err
 			}
 			return puzzle, scoreEloPuzzle(elo, puzzle), nil
+		},
+		// Reports are medium confidence, so check the gap directly.
+		Done: func(best difficulty.Report, _ int) bool {
+			return difficulty.Gap(best, elo) <= spellDoneTolerance
 		},
 	})
 	if err != nil {
@@ -35,6 +39,13 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 	}
 	return g, report, nil
 }
+
+// The search may draw twice the usual candidates but stops as soon as one
+// lands within spellDoneTolerance, which most requests reach early.
+const (
+	spellCandidateFactor = 2
+	spellDoneTolerance   = 10
+)
 
 const bonusWindowSpread = 0.25
 
