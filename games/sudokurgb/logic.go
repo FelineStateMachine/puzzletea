@@ -55,7 +55,16 @@ type logicGrade struct {
 	Solved  bool
 	Hardest technique
 	Uses    [techCount]int
+	// SimpleShare sums, over the first optionSteps steps, the share of open
+	// cells that a single or quota fill could settle at that point. It
+	// follows Pelánek's "dependency" metric: fewer ways forward make a
+	// puzzle harder.
+	SimpleShare float64
+	OptionSteps int
 }
+
+// optionSteps is how many opening steps count toward SimpleShare.
+const optionSteps = 25
 
 type logicState struct {
 	value [cellCount]uint8
@@ -148,6 +157,10 @@ func gradeLogic(g *grid) logicGrade {
 		if !s.consistent() {
 			return grade
 		}
+		if grade.OptionSteps < optionSteps {
+			grade.SimpleShare += s.simpleShare()
+			grade.OptionSteps++
+		}
 		progressed := false
 		for t := range techCount {
 			if n := s.apply(t); n > 0 {
@@ -163,6 +176,37 @@ func gradeLogic(g *grid) logicGrade {
 	}
 	grade.Solved = true
 	return grade
+}
+
+// simpleShare is the share of open cells that a single or a quota fill could
+// settle right now.
+func (s *logicState) simpleShare() float64 {
+	if s.open == 0 {
+		return 1
+	}
+	var ready [cellCount]bool
+	n := 0
+	for c := range cellCount {
+		if s.value[c] == 0 && bits.OnesCount8(s.cand[c]) == 1 {
+			ready[c] = true
+			n++
+		}
+	}
+	for h := range houseCount {
+		for v := 1; v <= valueCount; v++ {
+			need := int(s.need[h][v])
+			if need == 0 || s.room(h, v) != need {
+				continue
+			}
+			for _, c := range houses[h] {
+				if s.cand[c]&(1<<v) != 0 && !ready[c] {
+					ready[c] = true
+					n++
+				}
+			}
+		}
+	}
+	return float64(n) / float64(s.open)
 }
 
 func (s *logicState) apply(t technique) int {
