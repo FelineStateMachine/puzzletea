@@ -102,7 +102,7 @@ func hitoriActualElo(metrics difficulty.Metrics) difficulty.Elo {
 // Hitori candidates come from an unsteered generator, so accuracy comes from
 // drawing more of them; the search stops as soon as one lands this close.
 const (
-	hitoriCandidateFactor = 2
+	hitoriCandidateFactor = 3
 	hitoriDoneTolerance   = 10
 )
 
