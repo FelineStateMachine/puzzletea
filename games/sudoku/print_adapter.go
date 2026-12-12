@@ -7,20 +7,29 @@ import (
 	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printData struct {
+// PrintData is a printable 9x9 board: its givens and the rules printed
+// under it. Sudoku RGB prints with its own rules.
+type PrintData struct {
 	Givens [gridSize][gridSize]int
+	Rules  []string
 }
 
 // BuildPrintable decodes a Sudoku save into its printable givens.
 func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	return BuildBoardPrintable(save, "sudoku", 9, []string{"Fill rows, columns, and 3x3 boxes with 1-9"})
+}
+
+// BuildBoardPrintable decodes a 9x9 board save whose givens run 1 to
+// maxValue.
+func BuildBoardPrintable(save []byte, game string, maxValue int, rules []string) (pdfexport.Printable, error) {
 	var exported Save
-	if ok, err := pdfexport.DecodeSave(save, &exported, "sudoku"); !ok || err != nil {
+	if ok, err := pdfexport.DecodeSave(save, &exported, game); !ok || err != nil {
 		return nil, err
 	}
 
-	data := &printData{}
+	data := &PrintData{Rules: rules}
 	for _, cell := range exported.Provided {
-		if cell.X < 0 || cell.X >= gridSize || cell.Y < 0 || cell.Y >= gridSize || cell.V < 1 || cell.V > 9 {
+		if cell.X < 0 || cell.X >= gridSize || cell.Y < 0 || cell.Y >= gridSize || cell.V < 1 || cell.V > maxValue {
 			continue
 		}
 		data.Givens[cell.Y][cell.X] = cell.V
@@ -28,12 +37,12 @@ func BuildPrintable(save []byte) (pdfexport.Printable, error) {
 	return data, nil
 }
 
-func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+func (data *PrintData) RenderPDFBody(pdf *fpdf.Fpdf) error {
 	renderSudokuPage(pdf, data)
 	return nil
 }
 
-func renderSudokuPage(pdf *fpdf.Fpdf, data *printData) {
+func renderSudokuPage(pdf *fpdf.Fpdf, data *PrintData) {
 	if data == nil {
 		return
 	}
@@ -41,7 +50,7 @@ func renderSudokuPage(pdf *fpdf.Fpdf, data *printData) {
 	pageW, pageH := pdf.GetPageSize()
 	pageNo := pdf.PageNo()
 	body := pdfexport.PuzzleBodyRect(pageW, pageH, pageNo)
-	rules := []string{"Fill rows, columns, and 3x3 boxes with 1-9"}
+	rules := data.Rules
 	ruleLines := pdfexport.InstructionLineCount(pdf, body.W, rules)
 	area := pdfexport.PuzzleBoardRect(pageW, pageH, pageNo, ruleLines)
 	cellSize := pdfexport.FitSudokuCellSize(9, 9, area)

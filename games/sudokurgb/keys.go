@@ -1,27 +1,10 @@
 package sudokurgb
 
-import (
-	"charm.land/bubbles/v2/key"
-	"github.com/FelineStateMachine/puzzletea/game"
-)
+import "github.com/FelineStateMachine/puzzletea/games/sudoku"
 
-type KeyMap struct {
-	game.CursorKeyMap
-	FillValue key.Binding
-	ClearCell key.Binding
-}
+type KeyMap = sudoku.KeyMap
 
-var DefaultKeyMap = KeyMap{
-	CursorKeyMap: game.DefaultCursorKeyMap,
-	FillValue: key.NewBinding(
-		key.WithKeys("1", "2", "3"),
-		key.WithHelp("1-3", "Fill"),
-	),
-	ClearCell: key.NewBinding(
-		key.WithKeys("backspace", "delete"),
-		key.WithHelp("bkspc", "Clear"),
-	),
-}
+var DefaultKeyMap = sudoku.NewKeyMap(valueCount)
 
 func (m *Model) updateKeyBindings() {
 	m.keys.Up.SetEnabled(m.cursor.Y > 0)

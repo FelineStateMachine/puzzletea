@@ -2,15 +2,15 @@ package sudoku
 
 import "testing"
 
-func buildPrintData(t *testing.T, save string) *printData {
+func buildPrintData(t *testing.T, save string) *PrintData {
 	t.Helper()
 	printable, err := BuildPrintable([]byte(save))
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, ok := printable.(*printData)
+	data, ok := printable.(*PrintData)
 	if !ok || data == nil {
-		t.Fatalf("printable = %#v, want *printData", printable)
+		t.Fatalf("printable = %#v, want *PrintData", printable)
 	}
 	return data
 }
