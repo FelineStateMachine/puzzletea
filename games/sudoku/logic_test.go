@@ -198,3 +198,30 @@ func TestLockedCandidatesPointing(t *testing.T) {
 		t.Fatal("pointing kept 9 elsewhere in row 0")
 	}
 }
+
+func TestSingleOptionsCountsEachFillableCellOnce(t *testing.T) {
+	// The classic singles puzzle with its first row filled but for one cell:
+	// that cell is both a naked and a hidden single and counts once.
+	full := "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
+	g := gridFromString(t, "53467891_"+full[9:])
+	s, ok := newLogicState(&g)
+	if !ok {
+		t.Fatal("bad grid")
+	}
+	if got := s.singleOptions(); got != 1 {
+		t.Fatalf("singleOptions = %d, want 1", got)
+	}
+}
+
+func TestFewerSingleOptionsRateHarder(t *testing.T) {
+	base := difficulty.Metrics{"unknown_count": 50, "logic_solved": 1, "hardest_technique": 0}
+	easy, hard := difficulty.Metrics{}, difficulty.Metrics{}
+	for k, v := range base {
+		easy[k], hard[k] = v, v
+	}
+	easy["single_share"] = 0.6
+	hard["single_share"] = 0.1
+	if e, h := sudokuActualElo(easy), sudokuActualElo(hard); h <= e {
+		t.Fatalf("Elo with few single options = %d, want above %d", h, e)
+	}
+}
