@@ -45,7 +45,10 @@ func generateLightsOutEloGrid(spec eloSpec, rng *rand.Rand, target difficulty.El
 
 	var best [][]bool
 	var bestReport difficulty.Report
-	for i := range 24 {
+	for i := range lightsOutCandidates {
+		if best != nil && i >= lightsOutMinCandidates && difficulty.Gap(bestReport, target) <= lightsOutTolerance {
+			break
+		}
 		presses := min(cells, aim+i/4)
 		candidate := pressDistinctCells(spec.width, spec.height, presses, rng)
 		report := scoreLightsOutGrid(target, candidate)
@@ -73,6 +76,14 @@ func pressDistinctCells(width, height, n int, rng *rand.Rand) [][]bool {
 }
 
 const lightsOutBandWidth = 750
+
+// Each candidate costs microseconds, so a request keeps drawing until one
+// lands within tolerance; near Elo 3000 a 9x9 board rarely needs 33 moves.
+const (
+	lightsOutMinCandidates = 24
+	lightsOutCandidates    = 192
+	lightsOutTolerance     = 10
+)
 
 func lightsOutEloRange(width, height int) (difficulty.Elo, int) {
 	cells := float64(width * height)
