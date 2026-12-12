@@ -41,7 +41,7 @@ func (band eloBand) generateElo(ctx context.Context, seed string, elo difficulty
 			return report.Metrics["unresolved_tiles"] <= 0 || countSolutions(c.puzzle, 2) == 1
 		},
 		Done: func(best difficulty.Report, _ int) bool {
-			return best.ActualElo == elo
+			return difficulty.Within(best, elo, 10)
 		},
 	})
 	if err != nil {
@@ -66,7 +66,7 @@ func candidateFillOffset(candidate int) float64 {
 }
 
 const (
-	candidatesPerRequest = 3
+	candidatesPerRequest = 6
 	fillOffsetCycle      = 5
 	candidateFillStep    = 0.03
 )
