@@ -28,7 +28,7 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	if difficulty.Gap(best.report, elo) > climbTolerance {
+	if difficulty.Gap(best.report, elo) > climbTightTolerance {
 		best = climbTowardElo(elo, best, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, -1), elo))
 	}
 	g, err := New(best.cells)
@@ -51,6 +51,11 @@ const (
 	climbStall     = 80
 	climbSlack     = 60
 	climbTolerance = 30
+	// climbTightTolerance is the goal for the first climbTightSteps steps,
+	// which most mid-scale targets reach cheaply; the climb then settles for
+	// climbTolerance so the rarely reachable top end keeps its time.
+	climbTightTolerance = 10
+	climbTightSteps     = 60
 )
 
 // climbTowardElo walks from start, redigging to get harder or adding a clue
@@ -60,8 +65,12 @@ const (
 func climbTowardElo(target difficulty.Elo, start scoredPuzzle, rng *rand.Rand) scoredPuzzle {
 	best, current := start, start
 	stall := 0
-	for range climbSteps {
-		if difficulty.Gap(best.report, target) <= climbTolerance {
+	for step := range climbSteps {
+		tolerance := difficulty.Elo(climbTolerance)
+		if step < climbTightSteps {
+			tolerance = climbTightTolerance
+		}
+		if difficulty.Gap(best.report, target) <= tolerance {
 			break
 		}
 		if stall >= climbStall {
