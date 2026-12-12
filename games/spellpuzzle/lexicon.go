@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"sort"
 	"strings"
+	"sync"
 )
 
 //go:embed twl06.txt
@@ -16,37 +17,40 @@ type lexiconWord struct {
 	Counts letterCounts
 }
 
-var (
-	wordsByLetters    map[uint32][]lexiconWord
-	exactWordSet      map[string]struct{}
-	seedWordsByLength map[int][]string
-)
+type lexiconIndex struct {
+	byLetters     map[uint32][]lexiconWord
+	exact         map[string]struct{}
+	seedsByLength map[int][]string
+}
 
-func init() {
-	wordsByLetters = map[uint32][]lexiconWord{}
-	exactWordSet = map[string]struct{}{}
-	seedWordsByLength = map[int][]string{}
+// lexicon parses the embedded word list on first use. Parsing takes about
+// 140 ms and 50 MB, so programs that never play Spell Puzzle skip it.
+var lexicon = sync.OnceValue(buildLexicon)
 
-	lines := strings.Split(rawLexicon, "\n")
-	for _, line := range lines {
+func buildLexicon() lexiconIndex {
+	idx := lexiconIndex{
+		byLetters:     map[uint32][]lexiconWord{},
+		exact:         map[string]struct{}{},
+		seedsByLength: map[int][]string{},
+	}
+
+	for line := range strings.SplitSeq(rawLexicon, "\n") {
 		word := strings.ToUpper(strings.TrimSpace(line))
-		if word == "" {
-			continue
-		}
-		if !isAlphaWord(word) {
+		if word == "" || !isAlphaWord(word) {
 			continue
 		}
 		counts := countLetters(word)
 		letters := letterSet(counts)
-		wordsByLetters[letters] = append(wordsByLetters[letters], lexiconWord{
+		idx.byLetters[letters] = append(idx.byLetters[letters], lexiconWord{
 			Text:   word,
 			Counts: counts,
 		})
-		exactWordSet[word] = struct{}{}
+		idx.exact[word] = struct{}{}
 		if len(word) >= 3 && len(word) <= 9 {
-			seedWordsByLength[len(word)] = append(seedWordsByLength[len(word)], word)
+			idx.seedsByLength[len(word)] = append(idx.seedsByLength[len(word)], word)
 		}
 	}
+	return idx
 }
 
 func isAlphaWord(word string) bool {
@@ -81,8 +85,9 @@ func spellableWords(bank string, minLen int) []string {
 	bankLetters := letterSet(counts)
 	result := make([]string, 0, 64)
 	seen := make(map[string]struct{})
+	byLetters := lexicon().byLetters
 	for letters := bankLetters; letters != 0; letters = (letters - 1) & bankLetters {
-		for _, word := range wordsByLetters[letters] {
+		for _, word := range byLetters[letters] {
 			if len(word.Text) < minLen || len(word.Text) > len(bank) {
 				continue
 			}
@@ -110,6 +115,6 @@ func canSpellEntry(word lexiconWord, counts letterCounts) bool {
 }
 
 func isExactWord(word string) bool {
-	_, ok := exactWordSet[word]
+	_, ok := lexicon().exact[word]
 	return ok
 }
