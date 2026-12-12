@@ -49,7 +49,7 @@ func TestFillBottlenecksFillsChokePoint(t *testing.T) {
 	if !s.refresh(st) {
 		t.Fatal("fixture invalid")
 	}
-	s.fillBottlenecks(st)
+	s.fillBottlenecks(st, ^uint16(0))
 	if s.places[1] != 3 {
 		t.Fatalf("places = %v, want 3 at cell 1", s.places)
 	}
@@ -78,7 +78,7 @@ func TestLogicCountMatchesSearch(t *testing.T) {
 		}
 		s, st := newLogicSolver(givens, maxRegion)
 		budget := math.MaxInt
-		got := s.count(st, 3, &budget)
+		got := s.count(st, 3, &budget, ^uint16(0))
 		if want := countSolutions(givens, maxRegion, 3); got != want {
 			t.Fatalf("trial %d: logic count %d, search count %d\n%v", i, got, want, givens)
 		}
