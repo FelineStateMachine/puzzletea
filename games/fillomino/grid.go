@@ -105,39 +105,6 @@ func newProvidedMask(givens grid) [][]bool {
 	return mask
 }
 
-func serializeProvided(mask [][]bool) string {
-	var rows []string
-	for _, row := range mask {
-		var line strings.Builder
-		for _, value := range row {
-			if value {
-				line.WriteByte('#')
-				continue
-			}
-			line.WriteByte('.')
-		}
-		rows = append(rows, line.String())
-	}
-	return strings.Join(rows, "\n")
-}
-
-func deserializeProvided(encoded string, width, height int) [][]bool {
-	mask := make([][]bool, height)
-	rows := strings.Split(encoded, "\n")
-	for y := range height {
-		mask[y] = make([]bool, width)
-		if y >= len(rows) {
-			continue
-		}
-		for x := range width {
-			if x < len(rows[y]) && rows[y][x] == '#' {
-				mask[y][x] = true
-			}
-		}
-	}
-	return mask
-}
-
 func maxCellValue(g grid) int {
 	best := 0
 	for y := range len(g) {

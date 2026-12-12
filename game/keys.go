@@ -29,3 +29,12 @@ var DefaultCursorKeyMap = CursorKeyMap{
 		key.WithHelp("→/d/l", "Right"),
 	),
 }
+
+// LimitTo enables only the moves that keep cursor on a board whose last
+// column is maxX and last row is maxY.
+func (k *CursorKeyMap) LimitTo(cursor Cursor, maxX, maxY int) {
+	k.Up.SetEnabled(cursor.Y > 0)
+	k.Down.SetEnabled(cursor.Y < maxY)
+	k.Left.SetEnabled(cursor.X > 0)
+	k.Right.SetEnabled(cursor.X < maxX)
+}

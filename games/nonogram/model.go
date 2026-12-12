@@ -48,10 +48,7 @@ type Model struct {
 	dragStartRow int
 	dragAxis     dragAxis
 
-	termWidth, termHeight int
-
-	originX, originY int
-	originValid      bool
+	origin game.GridOrigin
 
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
@@ -89,15 +86,13 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 
 	case tea.KeyboardEnhancementsMsg:
 		m.supportsKeyRelease = msg.SupportsEventTypes()
 
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 
 	case tea.KeyPressMsg:
 		switch {
@@ -209,7 +204,7 @@ func (m Model) GetDebugInfo() string {
 		{"Status", status},
 		{"Cursor", fmt.Sprintf("(%d, %d)", m.cursor.X, m.cursor.Y)},
 		{"Grid Size", fmt.Sprintf("%d x %d", m.width, m.height)},
-		{"Term Size", fmt.Sprintf("%d x %d", m.termWidth, m.termHeight)},
+		{"Term Size", fmt.Sprintf("%d x %d", m.origin.Width(), m.origin.Height())},
 		{"Grid Origin", fmt.Sprintf("(%d, %d)", ox, oy)},
 		{"Last Mouse", fmt.Sprintf("screen=(%d, %d) btn=%s grid=%s", m.lastMouseX, m.lastMouseY, m.lastMouseBtn, hitStr)},
 		{"Paint/Drag", fmt.Sprintf("brush=%d drag=%d axis=%d start=(%d, %d) keyrel=%v", m.paintBrush, m.dragging, m.dragAxis, m.dragStartCol, m.dragStartRow, m.supportsKeyRelease)},
@@ -271,7 +266,7 @@ func (m Model) Reset() game.Gamer {
 	m.cursor = game.Cursor{}
 	m.paintBrush = 0
 	m.clearDrag()
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 
@@ -281,7 +276,7 @@ func (m *Model) updateTile(r rune) {
 	wasSolved := m.solved
 	m.solved = m.currentHints.rows.equal(m.rowHints) && m.currentHints.cols.equal(m.colHints)
 	if m.solved != wasSolved {
-		m.originValid = false
+		m.origin.Invalidate()
 	}
 }
 

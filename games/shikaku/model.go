@@ -39,10 +39,7 @@ type Model struct {
 	mouseDragAnchor *[2]int
 	mousePreview    *Rectangle
 
-	termWidth, termHeight int
-
-	originX, originY int
-	originValid      bool
+	origin game.GridOrigin
 
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
@@ -67,12 +64,10 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 
 	case tea.KeyPressMsg:
 		if m.puzzle.IsSolved() {
@@ -353,13 +348,13 @@ func (m Model) Reset() game.Gamer {
 	m.selectedClue = nil
 	m.mouseDragAnchor = nil
 	m.mousePreview = nil
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 
 func (m *Model) finalizePlacements() {
 	m.puzzle.autoPlaceForcedRectangles()
-	m.originValid = false
+	m.origin.Invalidate()
 }
 
 func (m *Model) commitRectangle(rect Rectangle) {
@@ -401,7 +396,7 @@ func (m Model) GetDebugInfo() string {
 		{"Rectangles", fmt.Sprintf("%d", len(m.puzzle.Rectangles))},
 		{"Cursor", fmt.Sprintf("(%d, %d)", m.cursor.X, m.cursor.Y)},
 		{"Selected Clue", selectedStr},
-		{"Term Size", fmt.Sprintf("%d x %d", m.termWidth, m.termHeight)},
+		{"Term Size", fmt.Sprintf("%d x %d", m.origin.Width(), m.origin.Height())},
 		{"Grid Origin", fmt.Sprintf("(%d, %d)", ox, oy)},
 		{"Last Mouse", fmt.Sprintf("screen=(%d, %d) btn=%s grid=%s", m.lastMouseX, m.lastMouseY, m.lastMouseBtn, hitStr)},
 		{"Mouse Drag", dragStr},

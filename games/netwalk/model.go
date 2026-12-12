@@ -14,11 +14,7 @@ type Model struct {
 	keys         KeyMap
 	modeTitle    string
 	showFullHelp bool
-	termWidth    int
-	termHeight   int
-	originX      int
-	originY      int
-	originValid  bool
+	origin       game.GridOrigin
 	state        boardState
 }
 
@@ -39,11 +35,9 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 	case tea.MouseClickMsg:
 		m = m.handleMouseClick(msg)
 	case tea.KeyPressMsg:
@@ -93,7 +87,7 @@ func (m Model) Reset() game.Gamer {
 	}
 	cursor := m.puzzle.firstActive()
 	m.cursor = game.Cursor{X: cursor.X, Y: cursor.Y}
-	m.originValid = false
+	m.origin.Invalidate()
 	m.recompute()
 	return m
 }
@@ -143,7 +137,7 @@ func (m *Model) toggleCurrentLock() {
 
 func (m *Model) recompute() {
 	m.state = analyzePuzzle(m.puzzle)
-	m.originValid = false
+	m.origin.Invalidate()
 }
 
 func (m Model) handleMouseClick(msg tea.MouseClickMsg) Model {
@@ -164,7 +158,7 @@ func (m Model) handleMouseClick(msg tea.MouseClickMsg) Model {
 }
 
 func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
-	ox, oy := m.cachedGridOrigin()
+	ox, oy := m.origin.Get(m.gridOrigin)
 	lx := screenX - ox
 	ly := screenY - oy
 	if lx < 0 || ly < 0 {
@@ -179,18 +173,8 @@ func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	return col, row, true
 }
 
-func (m *Model) cachedGridOrigin() (x, y int) {
-	if m.originValid {
-		return m.originX, m.originY
-	}
-	x, y = m.gridOrigin()
-	m.originX, m.originY = x, y
-	m.originValid = true
-	return x, y
-}
-
 func (m *Model) gridOrigin() (x, y int) {
 	title := game.TitleBarView("Netwalk", m.modeTitle, m.state.solved)
 	grid := gridView(*m)
-	return game.DynamicGridOrigin(m.termWidth, m.termHeight, m.View(), title, grid)
+	return game.DynamicGridOrigin(m.origin.Width(), m.origin.Height(), m.View(), title, grid)
 }

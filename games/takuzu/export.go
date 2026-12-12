@@ -23,7 +23,7 @@ func (m Model) GetSave() ([]byte, error) {
 	save := Save{
 		Size:      m.size,
 		State:     m.grid.String(),
-		Provided:  serializeProvided(m.provided),
+		Provided:  game.EncodeMask(m.provided),
 		ModeTitle: m.modeTitle,
 	}
 	if m.relations.present() {
@@ -61,7 +61,7 @@ func importModel(data []byte, withRelations bool) (*Model, error) {
 	}
 
 	g := newGrid(state(s.State))
-	provided := deserializeProvided(s.Provided, s.Size)
+	provided := game.DecodeMask(s.Provided, s.Size, s.Size)
 
 	initial := g.clone()
 	for y := range s.Size {
@@ -89,37 +89,4 @@ func importModel(data []byte, withRelations bool) (*Model, error) {
 	}
 	m.solved = m.checkSolved()
 	return m, nil
-}
-
-func serializeProvided(p [][]bool) string {
-	var b strings.Builder
-	for y, row := range p {
-		for _, v := range row {
-			if v {
-				b.WriteByte('#')
-			} else {
-				b.WriteByte('.')
-			}
-		}
-		if y < len(p)-1 {
-			b.WriteByte('\n')
-		}
-	}
-	return b.String()
-}
-
-func deserializeProvided(s string, size int) [][]bool {
-	rows := strings.Split(s, "\n")
-	p := make([][]bool, size)
-	for y := range size {
-		p[y] = make([]bool, size)
-		if y < len(rows) {
-			for x := range size {
-				if x < len(rows[y]) && rows[y][x] == '#' {
-					p[y][x] = true
-				}
-			}
-		}
-	}
-	return p
 }

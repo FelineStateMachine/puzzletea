@@ -78,28 +78,10 @@ func cellView(m *Model, x, y int, preview *Rectangle, previewClue *Clue, preview
 	}
 
 	if isCursor {
-		display = cursorDisplay(display)
+		display = game.CursorCellText(display)
 	}
 
 	return style.Foreground(fg).Background(bg).Render(display)
-}
-
-func cursorDisplay(display string) string {
-	runes := []rune(display)
-	if len(runes) != cellWidth {
-		return display
-	}
-
-	switch {
-	case runes[0] == ' ' && runes[cellWidth-1] == ' ':
-		return game.CursorLeft + string(runes[1]) + game.CursorRight
-	case runes[cellWidth-1] == ' ':
-		return game.CursorLeft + string(runes[:cellWidth-1])
-	case runes[0] == ' ':
-		return string(runes[1:]) + game.CursorRight
-	default:
-		return display
-	}
 }
 
 func activePreview(m *Model) (*Rectangle, *Clue, bool) {

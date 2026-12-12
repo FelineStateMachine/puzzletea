@@ -22,11 +22,7 @@ type Model struct {
 	keys         KeyMap
 	modeTitle    string
 	showFullHelp bool
-	termWidth    int
-	termHeight   int
-	originX      int
-	originY      int
-	originValid  bool
+	origin       game.GridOrigin
 }
 
 var _ game.Gamer = Model{}
@@ -72,11 +68,9 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			m = m.handleMouseClick(msg)
@@ -126,7 +120,7 @@ func (m Model) Reset() game.Gamer {
 	m.grid = m.initialGrid.clone()
 	m.solved = m.checkSolved()
 	m.cursor = game.Cursor{}
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 
@@ -187,7 +181,7 @@ func (m *Model) setCurrentCell(val rune) {
 	m.grid[m.cursor.Y][m.cursor.X] = val
 	m.solved = m.checkSolved()
 	if m.solved != wasSolved {
-		m.originValid = false
+		m.origin.Invalidate()
 	}
 }
 
