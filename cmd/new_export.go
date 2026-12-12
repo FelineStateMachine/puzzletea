@@ -14,6 +14,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/export/pack"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/namegen"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/resolve"
@@ -130,14 +131,14 @@ func buildExportRecords(
 ) ([]pdfexport.JSONLRecord, error) {
 	var rng *rand.Rand
 	if seed != "" {
-		rng = resolve.RNGFromString(seed)
+		rng = seedhash.Rand(seed)
 	}
 
 	nameSeed := seed
 	if strings.TrimSpace(nameSeed) == "" {
 		nameSeed = generatedAt.Format(time.RFC3339Nano)
 	}
-	nameRNG := resolve.RNGFromString("export-names:" + nameSeed)
+	nameRNG := seedhash.Rand("export-names:" + nameSeed)
 
 	records := make([]pdfexport.JSONLRecord, 0, count)
 	for i := range count {

@@ -1,9 +1,8 @@
 package schedule
 
 import (
-	"hash/fnv"
-
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/registry"
 )
 
@@ -26,22 +25,7 @@ func BuildEligibleModes(entries []registry.DailyEntry) []Entry {
 }
 
 func SelectBySeed(seed string, entries []Entry) (Entry, bool) {
-	var best Entry
-	var bestHash uint64
-	found := false
-	for _, entry := range entries {
-		h := fnv.New64a()
-		h.Write([]byte(seed))
-		h.Write([]byte{0})
-		h.Write([]byte(entry.GameType))
-		h.Write([]byte{0})
-		h.Write([]byte(entry.Mode))
-		score := h.Sum64()
-		if !found || score > bestHash {
-			bestHash = score
-			best = entry
-			found = true
-		}
-	}
-	return best, found
+	return seedhash.Pick(seed, entries, func(e Entry) []string {
+		return []string{e.GameType, e.Mode}
+	})
 }

@@ -2,13 +2,13 @@ package weekly
 
 import (
 	"fmt"
-	"hash/fnv"
 	"math/rand/v2"
 	"regexp"
 	"strconv"
 	"time"
 
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/schedule"
 )
@@ -91,15 +91,12 @@ func ParseName(name string) (Info, bool) {
 
 // Seed returns a deterministic uint64 seed derived from the weekly identity.
 func Seed(year, week, index int) uint64 {
-	h := fnv.New64a()
-	h.Write([]byte(Name(year, week, index)))
-	return h.Sum64()
+	return seedhash.Sum(Name(year, week, index))
 }
 
 // RNG creates a deterministic RNG seeded from the weekly identity.
 func RNG(year, week, index int) *rand.Rand {
-	seed := Seed(year, week, index)
-	return rand.New(rand.NewPCG(seed, ^seed))
+	return seedhash.New(Seed(year, week, index))
 }
 
 // Mode selects the weekly mode from the daily-eligible pool using rendezvous

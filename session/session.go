@@ -7,10 +7,10 @@ import (
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/FelineStateMachine/puzzletea/internal/seedhash"
 	"github.com/FelineStateMachine/puzzletea/namegen"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 	"github.com/FelineStateMachine/puzzletea/registry"
-	"github.com/FelineStateMachine/puzzletea/resolve"
 	"github.com/FelineStateMachine/puzzletea/store"
 )
 
@@ -33,7 +33,7 @@ func NormalizeSeed(seed string) string {
 
 // SeededName derives the deterministic display name for a seeded puzzle.
 func SeededName(seed string) string {
-	nameRNG := resolve.RNGFromString("name:" + seed)
+	nameRNG := seedhash.Rand("name:" + seed)
 	return seed + " - " + namegen.GenerateSeeded(nameRNG)
 }
 
@@ -45,7 +45,7 @@ func SeededNameForGame(seed, gameType string) string {
 	}
 
 	scope := game.NormalizeName(gameType)
-	nameRNG := resolve.RNGFromString("name:" + seed + ":" + scope)
+	nameRNG := seedhash.Rand("name:" + seed + ":" + scope)
 	return fmt.Sprintf("%s [%s] - %s",
 		seed,
 		gameType,
@@ -65,7 +65,7 @@ func SeededNameForCreateLeaf(seed, gameType, leafID string, elo difficulty.Elo) 
 		puzzle.NormalizeName(leafID),
 		strconv.Itoa(int(elo)),
 	}, ":")
-	nameRNG := resolve.RNGFromString("name:" + seed + ":" + scope)
+	nameRNG := seedhash.Rand("name:" + seed + ":" + scope)
 	return fmt.Sprintf("%s [%s %d] - %s",
 		seed,
 		gameType,
