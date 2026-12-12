@@ -258,7 +258,10 @@ func (t *tiling) split(r int, rng *rand.Rand) {
 	t.regions = append(t.regions, piece)
 }
 
-const removalSearchBudget = 20
+// removalSearchBudget caps the search nodes per uniqueness check. Nearly every
+// check that proves a clue removable finishes within 8 nodes; the rest of a
+// larger budget went to searches that end up keeping the clue anyway.
+const removalSearchBudget = 10
 
 func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand, visit func(remaining int) (keep, more bool)) {
 	width := len(givens[0])
@@ -278,13 +281,13 @@ func removeClues(givens grid, maxRegion int, givenRatio float64, rng *rand.Rand,
 		cells[i], cells[j] = cells[j], cells[i]
 	})
 
-	s := newLogicBoard(width, height)
+	checker := newUniquenessChecker(givens, maxRegion, cells)
 	remaining := len(cells)
-	for _, cell := range cells {
+	for k, cell := range cells {
 		if remaining <= target {
 			break
 		}
-		if !s.keepsUnique(givens, maxRegion, cell, givens[cell.y][cell.x], removalSearchBudget) {
+		if !checker.check(givens, k, removalSearchBudget) {
 			continue
 		}
 		value := givens[cell.y][cell.x]
