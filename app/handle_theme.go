@@ -8,9 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func (m model) handleThemeEnter() (model, tea.Cmd) {
-	m.theme.previous = m.cfg.Theme
-
+// newThemeState builds the theme picker with the cursor on the saved theme.
+func newThemeState(previous string, width, height int) themeState {
 	names := theme.ThemeNames()
 	items := make([]list.Item, len(names))
 	for i, n := range names {
@@ -24,42 +23,48 @@ func (m model) handleThemeEnter() (model, tea.Cmd) {
 	}
 
 	const maxVisibleItems = 8
-	listH := min(m.height, maxVisibleItems*3)
-	listW := min(m.width, theme.MaxNameLen+4)
+	listH := min(height, maxVisibleItems*3)
+	listW := min(width, theme.MaxNameLen+4)
 
-	m.theme.list = ui.InitThemeList(items, listW, listH)
-	for i, item := range items {
-		if mi, ok := item.(ui.MenuItem); ok && mi.ItemTitle == m.theme.previous {
-			m.theme.list.Select(i)
+	t := themeState{previous: previous, list: ui.InitThemeList(items, listW, listH)}
+	t.list.Select(0)
+	for i, n := range names {
+		if n == previous {
+			t.list.Select(i)
 			break
 		}
 	}
-	if m.theme.previous == "" {
-		m.theme.list.Select(0)
-	}
-
-	m.state = themeSelectView
-	m = m.clearNotice()
-	m = m.initScreen(themeSelectView)
-	return m, nil
+	return t
 }
 
-func (m model) handleThemeConfirm() (model, tea.Cmd) {
-	item, ok := m.theme.list.SelectedItem().(ui.MenuItem)
-	if !ok {
-		return m, nil
-	}
+type confirmThemeAction struct {
+	name string
+}
 
-	themeName := item.ItemTitle
+func (a confirmThemeAction) applyToModel(m model) (model, tea.Cmd) {
+	themeName := a.name
 	if themeName == theme.DefaultThemeName {
 		themeName = ""
 	}
 
-	_ = theme.Apply(item.ItemTitle)
+	_ = theme.Apply(a.name)
 	m.cfg.Theme = themeName
 	if err := m.cfg.Save(m.configPath); err != nil {
 		m = m.setErrorf("Theme changed, but saving config failed: %v", err)
 	}
 
 	return m.showScreen(mainMenuView), nil
+}
+
+type previewThemeAction struct {
+	name string
+}
+
+func (a previewThemeAction) applyToModel(m model) (model, tea.Cmd) {
+	_ = theme.Apply(a.name)
+	if ts, ok := m.screens[themeSelectView].(themeSelectScreen); ok {
+		ui.UpdateThemeListStyles(&ts.theme.list)
+		m.screens[themeSelectView] = ts
+	}
+	return m, nil
 }

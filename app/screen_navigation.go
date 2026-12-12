@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/FelineStateMachine/puzzletea/ui"
 
 	"charm.land/bubbles/v2/key"
@@ -21,6 +23,13 @@ func (s weeklyScreen) Resize(width, height int) screenModel {
 	return s
 }
 
+// refresh reloads the shown week, so a game just played shows its status.
+func (s weeklyScreen) refresh(m model) (screenModel, error) {
+	w, err := m.loadWeekly(s.weekly.cursor)
+	s.weekly = w
+	return s, err
+}
+
 func (s weeklyScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if ok {
@@ -28,11 +37,15 @@ func (s weeklyScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
 		case key.Matches(keyMsg, rootKeys.Escape):
 			return s, nil, backAction{target: mainMenuView}
 		case key.Matches(keyMsg, rootKeys.Enter):
-			return s, nil, weeklyEnterAction{weekly: s.weekly}
+			idx := s.weekly.table.Cursor()
+			if idx < 0 || idx >= len(s.weekly.rows) {
+				return s, nil, nil
+			}
+			return s, nil, openWeeklyRowAction{row: s.weekly.rows[idx]}
 		case keyMsg.String() == "left" || keyMsg.String() == "h":
-			return s, nil, weeklyShiftAction{delta: -1, weekly: s.weekly}
+			return s, nil, showWeekAction{cursor: shiftWeekCursor(s.weekly.cursor, -1)}
 		case keyMsg.String() == "right" || keyMsg.String() == "l":
-			return s, nil, weeklyShiftAction{delta: 1, weekly: s.weekly}
+			return s, nil, showWeekAction{cursor: shiftWeekCursor(s.weekly.cursor, 1)}
 		}
 	}
 
@@ -43,4 +56,20 @@ func (s weeklyScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
 
 func (s weeklyScreen) View(notice noticeState) string {
 	return centerContentWithNotice(s.width, s.height, notice, weeklyViewContent(s.weekly))
+}
+
+type showWeekAction struct {
+	cursor time.Time
+}
+
+func (a showWeekAction) applyToModel(m model) (model, tea.Cmd) {
+	return m.showWeek(a.cursor), nil
+}
+
+type openWeeklyRowAction struct {
+	row weeklyRow
+}
+
+func (a openWeeklyRowAction) applyToModel(m model) (model, tea.Cmd) {
+	return m.openWeeklyRow(a.row)
 }

@@ -634,14 +634,12 @@ type createBackAction struct {
 }
 
 func (a createBackAction) applyToModel(m model) (model, tea.Cmd) {
-	m.create = a.create
-	m = m.persistCreatePresetIfValid()
+	m = m.persistCreatePresetIfValid(a.create)
 	return m.showScreen(mainMenuView), nil
 }
 
 func (a createGenerateAction) applyToModel(m model) (model, tea.Cmd) {
-	m.create = a.create
-	return m.handleCreateGenerate()
+	return m.generateFromCreate(a.create, createView)
 }
 
 func normalizedCreateSeed(value string) string {

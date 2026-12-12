@@ -1,26 +1,32 @@
 package app
 
 import (
+	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/theme"
 	"github.com/FelineStateMachine/puzzletea/ui"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 )
 
 type helpSelectScreen struct {
 	width  int
 	height int
-	help   helpState
+	list   list.Model
+}
+
+func newHelpSelectScreen() helpSelectScreen {
+	return helpSelectScreen{list: ui.InitList(gameCategoryItems, "How to Play")}
 }
 
 func (s helpSelectScreen) Resize(width, height int) screenModel {
 	s.width = width
 	s.height = height
-	listWidth, listHeight := helpSelectListSize(width, height, s.help.selectList)
-	s.help.selectList.SetSize(listWidth, listHeight)
+	listWidth, listHeight := helpSelectListSize(width, height, s.list)
+	s.list.SetSize(listWidth, listHeight)
 	return s
 }
 
@@ -29,7 +35,7 @@ func (s helpSelectScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenActio
 	if ok {
 		switch {
 		case key.Matches(keyMsg, rootKeys.Enter):
-			entry, _ := selectedCategoryEntry(s.help.selectList.SelectedItem())
+			entry, _ := selectedCategoryEntry(s.list.SelectedItem())
 			return s, nil, helpSelectEnterAction{entry: entry}
 		case key.Matches(keyMsg, rootKeys.Escape):
 			return s, nil, backAction{target: mainMenuView}
@@ -37,34 +43,29 @@ func (s helpSelectScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenActio
 	}
 
 	var cmd tea.Cmd
-	s.help.selectList, cmd = s.help.selectList.Update(msg)
+	s.list, cmd = s.list.Update(msg)
 	return s, cmd, nil
 }
 
 func (s helpSelectScreen) View(notice noticeState) string {
 	return renderPanelView(s.width, s.height, notice,
 		"How to Play",
-		s.help.selectList.View(),
+		s.list.View(),
 		"↑/↓ navigate • enter select • esc back",
 	)
 }
 
 type helpDetailScreen struct {
-	width  int
-	height int
-	help   helpState
+	width    int
+	height   int
+	entry    registry.Entry
+	viewport viewport.Model
 }
 
 func (s helpDetailScreen) Resize(width, height int) screenModel {
-	m := model{
-		width:  width,
-		height: height,
-		help:   s.help,
-	}
-	m = m.updateHelpDetailViewport()
 	s.width = width
 	s.height = height
-	s.help = m.help
+	s.viewport = helpDetailViewport(s.entry, width, height)
 	return s
 }
 
@@ -75,14 +76,14 @@ func (s helpDetailScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenActio
 	}
 
 	var cmd tea.Cmd
-	s.help.viewport, cmd = s.help.viewport.Update(msg)
+	s.viewport, cmd = s.viewport.Update(msg)
 	return s, cmd, nil
 }
 
 func (s helpDetailScreen) View(notice noticeState) string {
 	return renderPanelView(s.width, s.height, notice,
-		s.help.category.Definition.Name+" — Guide",
-		s.help.viewport.View(),
+		s.entry.Definition.Name+" — Guide",
+		s.viewport.View(),
 		"↑/↓ scroll • esc back",
 	)
 }
@@ -94,15 +95,9 @@ type statsScreen struct {
 }
 
 func (s statsScreen) Resize(width, height int) screenModel {
-	m := model{
-		width:  width,
-		height: height,
-		stats:  s.stats,
-	}
-	m = m.updateStatsViewport()
 	s.width = width
 	s.height = height
-	s.stats = m.stats
+	s.stats = s.stats.resized(width, height)
 	return s
 }
 
@@ -147,7 +142,11 @@ func (s themeSelectScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenActi
 		case s.theme.list.SettingFilter() && key.Matches(keyMsg, rootKeys.Enter):
 		case s.theme.list.FilterState() != list.Unfiltered && key.Matches(keyMsg, rootKeys.Escape):
 		case key.Matches(keyMsg, rootKeys.Enter):
-			return s, nil, confirmThemeAction{theme: s.theme}
+			item, ok := s.theme.list.SelectedItem().(ui.MenuItem)
+			if !ok {
+				return s, nil, nil
+			}
+			return s, nil, confirmThemeAction{name: item.ItemTitle}
 		case key.Matches(keyMsg, rootKeys.Escape):
 			return s, nil, backAction{target: mainMenuView}
 		}
@@ -168,26 +167,52 @@ func (s themeSelectScreen) View(notice noticeState) string {
 	return themeSelectViewContent(s.width, s.height, s.theme, notice)
 }
 
-type generatingScreen struct {
+// busyScreen shows a spinner while background work runs. Esc cancels it.
+type busyScreen struct {
 	width   int
 	height  int
 	spinner spinner.Model
+	label   string
+	cancel  screenAction
 }
 
-func (s generatingScreen) Resize(width, height int) screenModel {
+func (s busyScreen) Resize(width, height int) screenModel {
 	s.width = width
 	s.height = height
 	return s
 }
 
-func (s generatingScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
+func (s busyScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
+	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
+		if key.Matches(keyMsg, rootKeys.Escape) {
+			return s, nil, s.cancel
+		}
+		return s, nil, nil
+	}
 	var cmd tea.Cmd
 	s.spinner, cmd = s.spinner.Update(msg)
 	return s, cmd, nil
 }
 
-func (s generatingScreen) View(notice noticeState) string {
-	content := s.spinner.View() + " Generating puzzle..."
+func (s busyScreen) View(notice noticeState) string {
+	content := s.spinner.View() + " " + s.label
 	box := ui.GeneratingFrame().Render(appendNoticeContent(s.width, notice, content))
 	return ui.CenterView(s.width, s.height, box)
+}
+
+// cancelSpawnAction stops puzzle generation and returns to where it started.
+type cancelSpawnAction struct{}
+
+func (a cancelSpawnAction) applyToModel(m model) (model, tea.Cmd) {
+	returnState := m.activeSpawnReturnState()
+	m.cancelActiveSpawn()
+	return m.showScreen(returnState), nil
+}
+
+// cancelExportAction stops a running export and returns to its form.
+type cancelExportAction struct{}
+
+func (a cancelExportAction) applyToModel(m model) (model, tea.Cmd) {
+	m.cancelActiveExport()
+	return m.showScreen(exportView), nil
 }

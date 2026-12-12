@@ -9,20 +9,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestUpdateHelpDetailViewportRendersMarkdown(t *testing.T) {
-	m := model{
-		width:  100,
-		height: 30,
-		help: helpState{
-			category: registry.Entry{
-				Definition: puzzle.Definition{Name: "Nonogram"},
-				Help:       "# Nonogram\n\n- a **bold** clue\n",
-			},
-		},
+func TestHelpDetailViewportRendersMarkdown(t *testing.T) {
+	entry := registry.Entry{
+		Definition: puzzle.Definition{Name: "Nonogram"},
+		Help:       "# Nonogram\n\n- a **bold** clue\n",
 	}
 
-	m = m.updateHelpDetailViewport()
-	got := ansi.Strip(m.help.viewport.View())
+	vp := helpDetailViewport(entry, 100, 30)
+	got := ansi.Strip(vp.View())
 	if !strings.Contains(got, "Nonogram") || !strings.Contains(got, "• a bold clue") {
 		t.Fatalf("help viewport = %q", got)
 	}

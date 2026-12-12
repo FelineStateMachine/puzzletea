@@ -34,7 +34,7 @@ func TestHandleExportEnterLoadsPersistedDefaults(t *testing.T) {
 		height: 30,
 	}
 
-	got, _ := m.handleExportEnter()
+	got, _ := openExportAction{}.applyToModel(m)
 
 	es, ok := got.screens[exportView].(exportScreen)
 	if !ok {
@@ -59,13 +59,13 @@ func TestHandleExportCompleteSuccessShowsSuccessNotice(t *testing.T) {
 	t.Chdir(tmp)
 
 	m := model{
-		state:  exportRunningView,
+		state:  exportingView,
 		width:  100,
 		height: 30,
 		screens: map[viewState]screenModel{
 			exportView: exportScreen{
 				jobID:  7,
-				export: exportModel{values: exportValuesFromSpec(packexport.DefaultSpec(tmp)), cards: buildExportCardsFromSpec(packexport.DefaultSpec(tmp))},
+				export: buildInitialExportState(exportValuesFromSpec(packexport.DefaultSpec(tmp)), buildExportCardsFromSpec(packexport.DefaultSpec(tmp)), 100),
 			},
 		},
 	}
@@ -98,13 +98,13 @@ func TestHandleExportCompleteSuccessIncludesJSONLWhenPresent(t *testing.T) {
 
 	jsonlPath := filepath.Join(tmp, "sample.jsonl")
 	m := model{
-		state:  exportRunningView,
+		state:  exportingView,
 		width:  100,
 		height: 30,
 		screens: map[viewState]screenModel{
 			exportView: exportScreen{
 				jobID:  8,
-				export: exportModel{values: exportValuesFromSpec(packexport.DefaultSpec(tmp)), cards: buildExportCardsFromSpec(packexport.DefaultSpec(tmp))},
+				export: buildInitialExportState(exportValuesFromSpec(packexport.DefaultSpec(tmp)), buildExportCardsFromSpec(packexport.DefaultSpec(tmp)), 100),
 			},
 		},
 	}
@@ -128,13 +128,13 @@ func TestHandleExportCompleteFailureShowsErrorNotice(t *testing.T) {
 	t.Chdir(tmp)
 
 	m := model{
-		state:  exportRunningView,
+		state:  exportingView,
 		width:  100,
 		height: 30,
 		screens: map[viewState]screenModel{
 			exportView: exportScreen{
 				jobID:  9,
-				export: exportModel{values: exportValuesFromSpec(packexport.DefaultSpec(tmp)), cards: buildExportCardsFromSpec(packexport.DefaultSpec(tmp))},
+				export: buildInitialExportState(exportValuesFromSpec(packexport.DefaultSpec(tmp)), buildExportCardsFromSpec(packexport.DefaultSpec(tmp)), 100),
 			},
 		},
 	}
@@ -537,5 +537,37 @@ func TestExportClickHitsSubmitWithNoticeShown(t *testing.T) {
 	click := tea.MouseClickMsg{X: contentX + metrics.Width - buttonWidth + 1, Y: contentY + metrics.SettingsHeight}
 	if _, handled := state.handleMouseClick(click, screenWidth, screenHeight, contentWidth, contentHeight); !handled || state.focus != exportFocusSubmit {
 		t.Fatalf("click on the drawn Export button missed (handled = %v, focus = %v)", handled, state.focus)
+	}
+}
+
+func TestExportEscapeWhileRunningReturnsToKeptForm(t *testing.T) {
+	tmp := t.TempDir()
+	t.Chdir(tmp)
+
+	m := model{width: 100, height: 30, cfg: config.Default()}
+	m, _ = openExportAction{}.applyToModel(m)
+	es, _ := m.activeExportScreen()
+	es.export.values.Title = "Kept Title"
+	m.screens[exportView] = es
+
+	_ = m.startExport(packexport.DefaultSpec(tmp))
+	if m.state != exportingView {
+		t.Fatalf("state = %d, want %d (exportingView)", m.state, exportingView)
+	}
+
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	got := next.(model)
+	if got.state != exportView {
+		t.Fatalf("state = %d, want %d (exportView)", got.state, exportView)
+	}
+	es, _ = got.activeExportScreen()
+	if es.running || es.cancel != nil {
+		t.Fatal("expected export to be canceled")
+	}
+
+	got, _ = openExportAction{}.applyToModel(got.showScreen(mainMenuView))
+	es, _ = got.activeExportScreen()
+	if es.export.values.Title != "Kept Title" {
+		t.Fatalf("title = %q, want the form kept across visits", es.export.values.Title)
 	}
 }

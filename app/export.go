@@ -16,7 +16,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/ui"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -232,53 +231,9 @@ func (s exportScreen) View(notice noticeState) string {
 	)
 }
 
-type exportRunningScreen struct {
-	width   int
-	height  int
-	spinner spinner.Model
-}
-
-func (s exportRunningScreen) Resize(width, height int) screenModel {
-	s.width = width
-	s.height = height
-	return s
-}
-
-func (s exportRunningScreen) Update(msg tea.Msg) (screenModel, tea.Cmd, screenAction) {
-	var cmd tea.Cmd
-	s.spinner, cmd = s.spinner.Update(msg)
-	return s, cmd, nil
-}
-
-func (s exportRunningScreen) View(notice noticeState) string {
-	content := s.spinner.View() + " Exporting puzzle pack..."
-	box := ui.GeneratingFrame().Render(appendNoticeContent(s.width, notice, content))
-	return ui.CenterView(s.width, s.height, box)
-}
-
 func (m model) activeExportScreen() (exportScreen, bool) {
 	s, ok := m.screens[exportView].(exportScreen)
 	return s, ok
-}
-
-func (m model) handleExportEnter() (model, tea.Cmd) {
-	if m.screens == nil {
-		m.screens = make(map[viewState]screenModel)
-	}
-	if _, exists := m.screens[exportView]; !exists {
-		spec := m.initialExportSpec()
-		es := exportScreen{
-			width:  m.width,
-			height: m.height,
-			export: buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), m.width),
-		}
-		m.screens[exportView] = es.Resize(m.width, m.height)
-	} else {
-		m.screens[exportView] = m.screens[exportView].Resize(m.width, m.height)
-	}
-	m.state = exportView
-	m = m.clearNotice()
-	return m, nil
 }
 
 func (m model) handleExportSubmit() (model, tea.Cmd) {
@@ -314,7 +269,7 @@ func (m model) handleExportComplete(msg exportCompleteMsg) (model, tea.Cmd) {
 	}
 	es.running = false
 	m.screens[exportView] = es
-	m.state = exportView
+	m = m.showScreen(exportView)
 
 	if msg.err != nil {
 		return m.setErrorf("Export failed: %v", msg.err), nil
@@ -352,9 +307,7 @@ func (m *model) startExport(spec packexport.Spec) tea.Cmd {
 	es.cancel = cancel
 	es.running = true
 	m.screens[exportView] = es
-	m.state = exportRunningView
-	*m = m.clearNotice()
-	*m = m.initScreen(exportRunningView)
+	*m = m.openScreen(exportingView)
 	return tea.Batch(m.spinner.Tick, exportCmd(ctx, jobID, spec))
 }
 

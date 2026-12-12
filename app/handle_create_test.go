@@ -25,9 +25,9 @@ func (createTestEloSpawner) SpawnElo(string, difficulty.Elo) (game.Gamer, diffic
 }
 
 func TestCreateGenerateBlocksWithoutSelection(t *testing.T) {
-	m := model{create: createTestState(nil, 1200), store: openAppTestStore(t), cfg: config.Default()}
+	m := model{store: openAppTestStore(t), cfg: config.Default()}
 
-	got, _ := m.handleCreateGenerate()
+	got, _ := m.generateFromCreate(createTestState(nil, 1200), createView)
 	if got.notice.message == "" {
 		t.Fatal("expected notice for empty selection")
 	}
@@ -37,9 +37,9 @@ func TestCreateGenerateUsesSingleSelectedLeafAndSeed(t *testing.T) {
 	s := openAppTestStore(t)
 	state := createTestState([]createLeaf{createTestLeaf("a", "Alpha", "Tiny")}, 1300)
 	state.seedInput.SetValue("daily create seed")
-	m := model{create: state, store: s, cfg: config.Default()}
+	m := model{store: s, cfg: config.Default()}
 
-	got, cmd := m.handleCreateGenerate()
+	got, cmd := m.generateFromCreate(state, createView)
 	if cmd == nil {
 		t.Fatal("expected generation command")
 	}
@@ -62,9 +62,8 @@ func TestCreateGenerateMultipleSelectionIgnoresSeedAndUsesInjectedRandomChoice(t
 	}, 1300)
 	state.seedInput.SetValue("ignored")
 	m := model{
-		create: state,
-		store:  s,
-		cfg:    config.Default(),
+		store: s,
+		cfg:   config.Default(),
 		createRandIndex: func(n int) int {
 			if n != 2 {
 				t.Fatalf("random choice bound = %d, want 2", n)
@@ -73,7 +72,7 @@ func TestCreateGenerateMultipleSelectionIgnoresSeedAndUsesInjectedRandomChoice(t
 		},
 	}
 
-	got, cmd := m.handleCreateGenerate()
+	got, cmd := m.generateFromCreate(state, createView)
 	if cmd == nil {
 		t.Fatal("expected generation command")
 	}
@@ -107,9 +106,9 @@ func TestCreateGenerateSeededSingleLeafResumesExistingRecord(t *testing.T) {
 	if err := s.CreateGame(rec); err != nil {
 		t.Fatal(err)
 	}
-	m := model{create: state, store: s, cfg: config.Default()}
+	m := model{store: s, cfg: config.Default()}
 
-	got, cmd := m.handleCreateGenerate()
+	got, cmd := m.generateFromCreate(state, createView)
 	if cmd != nil {
 		t.Fatal("expected resume without generation command")
 	}

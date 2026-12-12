@@ -30,7 +30,7 @@ func TestCreateViewRequestsMouseCellMotion(t *testing.T) {
 		width:  100,
 		height: 30,
 	}
-	m = m.initScreen(createView)
+	m = m.loadScreen(createView)
 
 	v := m.View()
 	if v.MouseMode != tea.MouseModeCellMotion {
@@ -48,7 +48,7 @@ func TestHomeViewIncludesNotice(t *testing.T) {
 		height: 24,
 		notice: noticeState{level: noticeLevelError, message: "Could not load puzzle"},
 	}
-	m = m.refreshHome()
+	m = m.loadScreen(mainMenuView)
 
 	if got := m.viewContent(); !strings.Contains(got, "Could not load puzzle") {
 		t.Fatalf("viewContent() missing notice, got %q", got)
@@ -70,7 +70,7 @@ func TestContinueViewStaysAtNaturalTableWidth(t *testing.T) {
 	m, _ = openContinueAction{}.applyToModel(m)
 
 	wide := ui.NewSavedTableLayout(1000).Width()
-	if got := m.cont.table.Width(); got != wide {
+	if got := m.screens[continueView].(continueScreen).cont.table.Width(); got != wide {
 		t.Fatalf("continue table width = %d, want %d", got, wide)
 	}
 }

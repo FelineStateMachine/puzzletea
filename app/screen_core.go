@@ -1,11 +1,11 @@
 package app
 
 import (
-	"github.com/FelineStateMachine/puzzletea/config"
+	"strings"
+
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/store"
 	"github.com/FelineStateMachine/puzzletea/theme"
-	"github.com/FelineStateMachine/puzzletea/ui"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -17,7 +17,7 @@ type screenAction interface {
 type openStatsAction struct{}
 
 func (a openStatsAction) applyToModel(m model) (model, tea.Cmd) {
-	return m.handleStatsEnter()
+	return m.openScreen(statsView), nil
 }
 
 type quitAction struct{}
@@ -29,23 +29,13 @@ func (a quitAction) applyToModel(m model) (model, tea.Cmd) {
 type openCreateAction struct{}
 
 func (a openCreateAction) applyToModel(m model) (model, tea.Cmd) {
-	createCfg := config.CreateConfig{}
-	if m.cfg != nil {
-		createCfg = m.cfg.Create
-	}
-	m.create = newCreateState(createCfg, m.width)
-	m.state = createView
-	m = m.clearNotice()
-	return m.initScreen(createView), nil
+	return m.openScreen(createView), nil
 }
 
 type openContinueAction struct{}
 
 func (a openContinueAction) applyToModel(m model) (model, tea.Cmd) {
-	m.cont = newContinueState(m.listSavedGames(), m.width, m.height)
-	m.state = continueView
-	m = m.clearNotice()
-	return m.initScreen(continueView), nil
+	return m.openScreen(continueView), nil
 }
 
 type openDailyAction struct{}
@@ -54,16 +44,17 @@ func (a openDailyAction) applyToModel(m model) (model, tea.Cmd) {
 	return m.handleDailyPuzzle()
 }
 
+// openExportAction returns to the export form, keeping what was filled in.
 type openExportAction struct{}
 
 func (a openExportAction) applyToModel(m model) (model, tea.Cmd) {
-	return m.handleExportEnter()
+	return m.clearNotice().showScreen(exportView), nil
 }
 
 type openWeeklyAction struct{}
 
 func (a openWeeklyAction) applyToModel(m model) (model, tea.Cmd) {
-	return m.enterWeeklyView()
+	return m.openScreen(weeklyView), nil
 }
 
 type backAction struct {
@@ -71,12 +62,8 @@ type backAction struct {
 }
 
 func (a backAction) applyToModel(m model) (model, tea.Cmd) {
-	if m.state == themeSelectView {
-		previous := m.theme.previous
-		if ts, ok := m.screens[themeSelectView].(themeSelectScreen); ok {
-			previous = ts.theme.previous
-		}
-		_ = theme.Apply(previous)
+	if ts, ok := m.screens[themeSelectView].(themeSelectScreen); ok && m.state == themeSelectView {
+		_ = theme.Apply(ts.theme.previous)
 	}
 	return m.showScreen(a.target), nil
 }
@@ -86,32 +73,8 @@ type continueEnterAction struct {
 }
 
 func (a continueEnterAction) applyToModel(m model) (model, tea.Cmd) {
-	if screen, ok := m.screens[continueView].(continueScreen); ok {
-		m.cont = screen.cont
-	}
 	m, _ = m.importAndActivateRecordWithOptions(a.record, gameOpenOptions{returnState: continueView})
 	return m, nil
-}
-
-type weeklyShiftAction struct {
-	delta  int
-	weekly weeklyState
-}
-
-func (a weeklyShiftAction) applyToModel(m model) (model, tea.Cmd) {
-	m.weekly = a.weekly
-	m = m.moveWeeklyWeek(a.delta)
-	m = m.initScreen(weeklyView)
-	return m, nil
-}
-
-type weeklyEnterAction struct {
-	weekly weeklyState
-}
-
-func (a weeklyEnterAction) applyToModel(m model) (model, tea.Cmd) {
-	m.weekly = a.weekly
-	return m.handleWeeklyEnter()
 }
 
 type helpSelectEnterAction struct {
@@ -119,48 +82,29 @@ type helpSelectEnterAction struct {
 }
 
 func (a helpSelectEnterAction) applyToModel(m model) (model, tea.Cmd) {
-	m.help.category = a.entry
-	return m.handleHelpSelectEnter()
+	if a.entry.Definition.Name == "" {
+		return m, nil
+	}
+	return m.enterScreen(helpDetailView, helpDetailScreen{entry: a.entry}), nil
 }
 
 type openThemeSelectAction struct{}
 
 func (a openThemeSelectAction) applyToModel(m model) (model, tea.Cmd) {
-	return m.handleThemeEnter()
+	return m.openScreen(themeSelectView), nil
 }
 
 type openHelpSelectAction struct{}
 
 func (a openHelpSelectAction) applyToModel(m model) (model, tea.Cmd) {
-	m.help.selectList = ui.InitList(gameCategoryItems, "How to Play")
-	m.state = helpSelectView
-	m = m.clearNotice()
-	return m.initScreen(helpSelectView), nil
-}
-
-type previewThemeAction struct {
-	name string
-}
-
-func (a previewThemeAction) applyToModel(m model) (model, tea.Cmd) {
-	_ = theme.Apply(a.name)
-	if ts, ok := m.screens[themeSelectView].(themeSelectScreen); ok {
-		ui.UpdateThemeListStyles(&ts.theme.list)
-		m.screens[themeSelectView] = ts
-	}
-	return m, nil
-}
-
-type confirmThemeAction struct {
-	theme themeState
-}
-
-func (a confirmThemeAction) applyToModel(m model) (model, tea.Cmd) {
-	m.theme = a.theme
-	return m.handleThemeConfirm()
+	return m.openScreen(helpSelectView), nil
 }
 
 type exportSubmitAction struct{}
+
+func (a exportSubmitAction) applyToModel(m model) (model, tea.Cmd) {
+	return m.handleExportSubmit()
+}
 
 type screenModel interface {
 	Resize(width, height int) screenModel
@@ -174,38 +118,56 @@ type noticeAwareScreen interface {
 	WithNotice(notice noticeState) screenModel
 }
 
-type screenFactory func(m model) screenModel
+// refreshableScreen shows live data. Returning to it reloads that data while
+// keeping the player's place.
+type refreshableScreen interface {
+	refresh(m model) (screenModel, error)
+}
 
+// screenFactory builds a screen from scratch. A screen that fails to load
+// returns nil, or a usable screen alongside the error.
+type screenFactory func(m model) (screenModel, error)
+
+// screenRegistry lists every screen that can be opened without arguments.
+// model.screens owns each screen's state once it is built.
 var screenRegistry = map[viewState]screenFactory{
-	mainMenuView: func(m model) screenModel {
-		return homeScreen{width: m.width, height: m.height, menu: m.nav.home}
+	mainMenuView: func(m model) (screenModel, error) {
+		return homeScreen{menu: m.buildHomeMenu()}, nil
 	},
-	createView: func(m model) screenModel {
-		return createScreen{width: m.width, height: m.height, create: m.create}
+	createView: func(m model) (screenModel, error) {
+		return createScreen{create: newCreateState(m.createConfig(), m.width)}, nil
 	},
-	continueView: func(m model) screenModel {
-		return continueScreen{width: m.width, height: m.height, cont: m.cont}
+	continueView: func(m model) (screenModel, error) {
+		return continueScreen{cont: newContinueState(m.listSavedGames(), m.width, m.height)}, nil
 	},
-	weeklyView: func(m model) screenModel {
-		return weeklyScreen{width: m.width, height: m.height, weekly: m.weekly}
+	weeklyView: func(m model) (screenModel, error) {
+		w, err := m.loadWeekly(currentWeekCursor())
+		return weeklyScreen{weekly: w}, err
 	},
-	helpSelectView: func(m model) screenModel {
-		return helpSelectScreen{width: m.width, height: m.height, help: m.help}
+	helpSelectView: func(m model) (screenModel, error) {
+		return newHelpSelectScreen(), nil
 	},
-	helpDetailView: func(m model) screenModel {
-		return helpDetailScreen{width: m.width, height: m.height, help: m.help}
+	statsView: func(m model) (screenModel, error) {
+		s, err := m.loadStats()
+		if err != nil {
+			return nil, err
+		}
+		return statsScreen{stats: s}, nil
 	},
-	statsView: func(m model) screenModel {
-		return statsScreen{width: m.width, height: m.height, stats: m.stats}
+	themeSelectView: func(m model) (screenModel, error) {
+		return themeSelectScreen{theme: newThemeState(m.cfg.Theme, m.width, m.height)}, nil
 	},
-	themeSelectView: func(m model) screenModel {
-		return themeSelectScreen{width: m.width, height: m.height, theme: m.theme}
+	exportView: func(m model) (screenModel, error) {
+		spec := m.initialExportSpec()
+		return exportScreen{
+			export: buildInitialExportState(exportValuesFromSpec(spec), buildExportCardsFromSpec(spec), m.width),
+		}, nil
 	},
-	generatingView: func(m model) screenModel {
-		return generatingScreen{width: m.width, height: m.height, spinner: m.spinner}
+	generatingView: func(m model) (screenModel, error) {
+		return busyScreen{spinner: m.spinner, label: "Generating puzzle...", cancel: cancelSpawnAction{}}, nil
 	},
-	exportRunningView: func(m model) screenModel {
-		return exportRunningScreen{width: m.width, height: m.height, spinner: m.spinner}
+	exportingView: func(m model) (screenModel, error) {
+		return busyScreen{spinner: m.spinner, label: "Exporting puzzle pack...", cancel: cancelExportAction{}}, nil
 	},
 }
 
@@ -213,14 +175,68 @@ func (m model) activeScreen() screenModel {
 	return m.screens[m.state]
 }
 
-func (m model) initScreen(state viewState) model {
-	factory, ok := screenRegistry[state]
-	if !ok {
-		return m
-	}
+// putScreen stores a screen sized to the window without switching to it.
+func (m model) putScreen(state viewState, screen screenModel) model {
 	if m.screens == nil {
 		m.screens = make(map[viewState]screenModel)
 	}
-	m.screens[state] = factory(m).Resize(m.width, m.height)
+	m.screens[state] = screen.Resize(m.width, m.height)
 	return m
+}
+
+// enterScreen stores a screen and switches to it.
+func (m model) enterScreen(state viewState, screen screenModel) model {
+	m = m.putScreen(state, screen)
+	m.state = state
+	return m
+}
+
+// loadScreen makes the screen for state current without switching to it: a
+// missing screen is built, a live one is refreshed, and any other is resized.
+func (m model) loadScreen(state viewState) model {
+	screen, exists := m.screens[state]
+	var err error
+	switch {
+	case !exists:
+		factory, ok := screenRegistry[state]
+		if !ok {
+			return m
+		}
+		screen, err = factory(m)
+	default:
+		if live, ok := screen.(refreshableScreen); ok {
+			screen, err = live.refresh(m)
+		}
+	}
+	if err != nil {
+		m = m.setErrorf("%s", capitalize(err.Error()))
+	}
+	if screen == nil {
+		return m
+	}
+	return m.putScreen(state, screen)
+}
+
+// showScreen switches to a screen, keeping its state. A screen that cannot
+// be loaded leaves the current one in place.
+func (m model) showScreen(target viewState) model {
+	m = m.loadScreen(target)
+	if _, ok := m.screens[target]; ok {
+		m.state = target
+	}
+	return m
+}
+
+// openScreen switches to a freshly built screen, dropping any earlier state.
+func (m model) openScreen(target viewState) model {
+	m = m.clearNotice()
+	delete(m.screens, target)
+	return m.showScreen(target)
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
