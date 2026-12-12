@@ -48,6 +48,10 @@ picks a row of the difficulty bands table, then tunes the puzzle within it.
 Puzzles are rated by the techniques a player needs: pairs, sandwiches,
 balance counting, line analysis, the duplicate-line rule and, at the top,
 contradiction steps.
+When tuning clue by clue misses because the puzzle needs the wrong
+technique, the generator carves the same solution again, keeping only
+removals the logic solver can finish with techniques one step easier (or
+harder), and keeps the point of that carve closest to the target.
 The default is 1600.
 
 ## Quick Start

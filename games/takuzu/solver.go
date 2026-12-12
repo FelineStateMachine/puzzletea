@@ -389,6 +389,14 @@ func (p *PairSolver) AddLogicMetrics(g [][]rune, metrics difficulty.Metrics) {
 	addLogicMetrics(metrics, p.s.gradeLogic(grid(g)))
 }
 
+// LogicSolves reports whether the human techniques, signs included, finish
+// g without needing a technique harder than hardest, which is a
+// hardest_technique metric value.
+func (p *PairSolver) LogicSolves(g [][]rune, hardest int) bool {
+	grade := p.s.gradeLogic(grid(g))
+	return grade.Solved && int(grade.Hardest) <= hardest
+}
+
 // randomSolution fills st with a random solution by depth-first search. It
 // gives up, returning false, once *budget nodes are spent.
 func (s *lineSolver) randomSolution(st *solverState, rng *rand.Rand, budget *int) bool {
