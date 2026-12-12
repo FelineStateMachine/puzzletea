@@ -55,6 +55,10 @@ SELECT
 FROM games
 GROUP BY game_type;`
 
+const createGamesIndexesSQL = `
+CREATE INDEX IF NOT EXISTS idx_games_updated_at ON games(updated_at);
+CREATE INDEX IF NOT EXISTS idx_games_weekly ON games(run_kind, week_year, week_number, week_index);`
+
 const createModeStatsViewSQL = `
 CREATE VIEW IF NOT EXISTS mode_stats AS
 SELECT
@@ -65,7 +69,11 @@ SELECT
                        AND run_kind = 'daily')            AS daily_victories,
     CAST(ROUND(AVG(COALESCE(actual_difficulty_elo, target_difficulty_elo))
         FILTER (WHERE status = 'completed'
-                  AND COALESCE(actual_difficulty_elo, target_difficulty_elo) IS NOT NULL)) AS INTEGER) AS difficulty_elo
+                  AND COALESCE(actual_difficulty_elo, target_difficulty_elo) IS NOT NULL)) AS INTEGER) AS difficulty_elo,
+    COALESCE(SUM(week_index / 10)
+        FILTER (WHERE status = 'completed'
+                  AND run_kind = 'weekly'
+                  AND week_index >= 10), 0)               AS weekly_bonus_xp
 FROM games
 GROUP BY game_type, COALESCE(NULLIF(variant, ''), mode);`
 
@@ -174,14 +182,15 @@ func Open(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("creating db directory: %w", err)
 	}
 
-	db, err := sql.Open("sqlite", dbPath)
+	// Pragmas in the DSN apply to every pooled connection. The busy timeout
+	// lets the CLI and the TUI share one database without SQLITE_BUSY errors.
+	db, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, fmt.Errorf("opening database: %w", err)
 	}
-
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+	if err := db.Ping(); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("enabling WAL mode: %w", err)
+		return nil, fmt.Errorf("opening database: %w", err)
 	}
 
 	if err := runMigrations(db); err != nil {
