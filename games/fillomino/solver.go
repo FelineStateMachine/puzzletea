@@ -35,19 +35,25 @@ func validateGridState(g grid) validationResult {
 		visited[y] = make([]bool, width)
 	}
 
+	// Decide completeness first: a region's exact size only matters once no
+	// cell anywhere is left blank.
 	complete := true
 	for y := range height {
 		for x := range width {
 			if g[y][x] == 0 {
 				complete = false
-				continue
 			}
-			if visited[y][x] {
+		}
+	}
+
+	for y := range height {
+		for x := range width {
+			if g[y][x] == 0 || visited[y][x] {
 				continue
 			}
 
 			comp := buildComponent(g, point{x: x, y: y}, visited)
-			markComponentConflicts(comp, complete, conflicts)
+			markComponentConflicts(g, comp, complete, conflicts)
 		}
 	}
 
@@ -97,7 +103,7 @@ func buildComponent(g grid, start point, visited [][]bool) component {
 	return comp
 }
 
-func markComponentConflicts(comp component, assumeComplete bool, conflicts [][]bool) {
+func markComponentConflicts(g grid, comp component, assumeComplete bool, conflicts [][]bool) {
 	size := len(comp.cells)
 	value := comp.value
 	if value <= 0 {
@@ -107,7 +113,7 @@ func markComponentConflicts(comp component, assumeComplete bool, conflicts [][]b
 		return
 	}
 
-	if size > value || size+len(comp.frontier) < value {
+	if size > value || reachableSize(g, comp, value) < value {
 		for _, cell := range comp.cells {
 			conflicts[cell.y][cell.x] = true
 		}
@@ -122,6 +128,41 @@ func markComponentConflicts(comp component, assumeComplete bool, conflicts [][]b
 			conflicts[cell.y][cell.x] = true
 		}
 	}
+}
+
+// reachableSize counts the cells the region could still grow into: itself
+// plus every blank or same-valued cell connected to it, up to limit.
+func reachableSize(g grid, comp component, limit int) int {
+	if len(comp.frontier) == 0 || len(comp.cells)+len(comp.frontier) >= limit {
+		return len(comp.cells) + len(comp.frontier)
+	}
+	width, height := len(g[0]), len(g)
+	seen := make(map[point]struct{}, len(comp.cells)+len(comp.frontier))
+	for _, cell := range comp.cells {
+		seen[cell] = struct{}{}
+	}
+	queue := make([]point, 0, len(comp.frontier))
+	for cell := range comp.frontier {
+		seen[cell] = struct{}{}
+		queue = append(queue, cell)
+	}
+	count := len(seen)
+	for len(queue) > 0 && count < limit {
+		curr := queue[0]
+		queue = queue[1:]
+		for _, next := range orthogonalNeighbors(curr, width, height) {
+			if _, ok := seen[next]; ok {
+				continue
+			}
+			if v := g[next.y][next.x]; v != 0 && v != comp.value {
+				continue
+			}
+			seen[next] = struct{}{}
+			count++
+			queue = append(queue, next)
+		}
+	}
+	return count
 }
 
 func orthogonalNeighbors(p point, width, height int) []point {

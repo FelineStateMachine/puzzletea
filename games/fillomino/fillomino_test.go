@@ -559,3 +559,22 @@ func fillominoCellScreenCoords(m *Model, col, row int) (int, int) {
 	ox, oy := m.gridOrigin()
 	return ox + col*(cellWidth+1), oy + row*2
 }
+
+func TestValidateGridStateNoFalseConflictsWhileIncomplete(t *testing.T) {
+	tests := map[string]grid{
+		// The 1 region is complete, but the 2 before the first blank is not.
+		"region before the first blank": {{2, 1, 0}, {0, 0, 0}},
+		// A corner 5 on an empty board can still grow through blank cells.
+		"corner five on an empty board": {{5, 0, 0}, {0, 0, 0}, {0, 0, 0}},
+	}
+	for name, g := range tests {
+		if hasConflicts(validateGridState(g).conflicts) {
+			t.Errorf("%s: got conflicts %v", name, validateGridState(g).conflicts)
+		}
+	}
+
+	walled := grid{{3, 1, 0}, {1, 0, 0}}
+	if !validateGridState(walled).conflicts[0][0] {
+		t.Error("a 3 walled in by 1s should conflict")
+	}
+}
