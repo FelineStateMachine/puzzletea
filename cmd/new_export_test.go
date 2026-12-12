@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	"github.com/FelineStateMachine/puzzletea/game"
 
 	"github.com/spf13/cobra"
 )
@@ -261,4 +265,36 @@ func newExportTestCmd(t *testing.T, exportChanged bool) (*cobra.Command, *bytes.
 		}
 	}
 	return cmd, &out
+}
+
+func TestSpawnExportPuzzleRetriesWithFreshSeed(t *testing.T) {
+	var seeds []string
+	entry := exportModeEntry{elo: game.EloFunc(func(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+		seeds = append(seeds, seed)
+		if len(seeds) < exportSpawnAttempts {
+			return nil, difficulty.Report{}, errors.New("unlucky")
+		}
+		return nil, difficulty.Report{TargetElo: elo}, nil
+	})}
+
+	elo := difficulty.Elo(1200)
+	_, report, err := spawnExportPuzzleWithRetries(entry, nil, "s", &elo)
+	if err != nil {
+		t.Fatalf("expected retry to succeed, got %v", err)
+	}
+	if report.TargetElo != elo {
+		t.Fatalf("report target = %d, want %d", report.TargetElo, elo)
+	}
+	if want := []string{"s", "s:retry1", "s:retry2"}; strings.Join(seeds, ",") != strings.Join(want, ",") {
+		t.Fatalf("seeds = %v, want %v", seeds, want)
+	}
+
+	seeds = nil
+	entry.elo = game.EloFunc(func(context.Context, string, difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+		seeds = append(seeds, "")
+		return nil, difficulty.Report{}, errors.New("always")
+	})
+	if _, _, err := spawnExportPuzzleWithRetries(entry, nil, "s", &elo); err == nil || len(seeds) != exportSpawnAttempts {
+		t.Fatalf("expected failure after %d attempts, got err=%v attempts=%d", exportSpawnAttempts, err, len(seeds))
+	}
 }

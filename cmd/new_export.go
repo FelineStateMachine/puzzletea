@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
@@ -152,7 +153,7 @@ func buildExportRecords(
 		}
 
 		eloSeed := scopedExportEloSeed(seed, generatedAt, gameType, entry.mode, i+1)
-		puzzle, report, err := spawnExportPuzzle(entry, rng, eloSeed, targetElo)
+		puzzle, report, err := spawnExportPuzzleWithRetries(entry, rng, eloSeed, targetElo)
 		if err != nil {
 			return nil, fmt.Errorf("generate puzzle %d: %w", i+1, err)
 		}
@@ -197,6 +198,26 @@ func scopedExportEloSeed(seed string, generatedAt time.Time, gameType, mode stri
 		base = generatedAt.Format(time.RFC3339Nano)
 	}
 	return fmt.Sprintf("export:%s:%s:%s:%d", base, gameType, mode, index)
+}
+
+// exportSpawnAttempts bounds how many seeds one puzzle slot tries, so a
+// single unlucky generation does not abort the whole batch.
+const exportSpawnAttempts = 3
+
+func spawnExportPuzzleWithRetries(entry exportModeEntry, rng *rand.Rand, seed string, targetElo *difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+	var errs []error
+	for attempt := range exportSpawnAttempts {
+		attemptSeed := seed
+		if attempt > 0 {
+			attemptSeed = fmt.Sprintf("%s:retry%d", seed, attempt)
+		}
+		g, report, err := spawnExportPuzzle(entry, rng, attemptSeed, targetElo)
+		if err == nil {
+			return g, report, nil
+		}
+		errs = append(errs, err)
+	}
+	return nil, difficulty.Report{}, fmt.Errorf("%d attempts failed: %w", exportSpawnAttempts, errors.Join(errs...))
 }
 
 func spawnExportPuzzle(entry exportModeEntry, rng *rand.Rand, seed string, targetElo *difficulty.Elo) (game.Gamer, difficulty.Report, error) {
