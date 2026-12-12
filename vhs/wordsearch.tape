@@ -16,47 +16,51 @@ Sleep 500ms
 Enter
 Sleep 2s
 
-# Navigate through the grid
-Down
-Down
-Right
-Right
-Right
-Sleep 500ms
+# Find four words. enter marks the first letter, arrows stretch the
+# selection, enter again checks it. TestWordSearchTapeFindsWords in
+# vhs/tapes_test.go replays these presses.
 
-# Select start of a word
-Enter
-Sleep 500ms
-
-# Extend selection to the right
+# FIREPLACE, left to right
+Down@120ms 3
 Right
-Right
-Right
-Sleep 500ms
-
-# Confirm end of selection
-Enter
-Sleep 500ms
-
-# Navigate elsewhere
-Down
-Down
-Sleep 300ms
-
-# Start another selection
+Sleep 400ms
 Enter
 Sleep 300ms
+Right@110ms 8
+Sleep 400ms
+Enter
+Sleep 900ms
 
-# Extend diagonally
-Right
-Down
-Right
-Down
+# FIRMWARE, written backwards
+Up
+Left
+Sleep 400ms
+Enter
 Sleep 300ms
+Left@110ms 7
+Sleep 400ms
+Enter
+Sleep 900ms
 
-# Cancel the selection
-Backspace
-Sleep 500ms
+# STATIONS, reading upward: select it top to bottom
+Left
+Sleep 400ms
+Enter
+Sleep 300ms
+Down@110ms 7
+Sleep 400ms
+Enter
+Sleep 900ms
+
+# INTERVALS, straight down
+Right
+Sleep 400ms
+Enter
+Sleep 300ms
+Down@110ms 8
+Sleep 400ms
+Enter
+Sleep 1.5s
 
 # Finish on the full controls list
 Ctrl+H
