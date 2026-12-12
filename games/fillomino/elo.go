@@ -25,6 +25,9 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 			break
 		}
 	}
+	if search.found && !search.within() && ctx.Err() == nil {
+		search.climb(difficulty.EloRNG("fillomino", difficulty.CandidateSeed(seed, -1), elo))
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, difficulty.Report{}, err
 	}
@@ -49,16 +52,67 @@ type fillominoSearch struct {
 	report difficulty.Report
 	found  bool
 	grades int
+
+	lastReport difficulty.Report
 }
 
 func (s *fillominoSearch) done() bool {
 	return s.grades >= fillominoMaxGrades || difficulty.Within(s.report, s.target, fillominoEloTolerance) || s.ctx.Err() != nil
 }
 
+func (s *fillominoSearch) within() bool {
+	return difficulty.Within(s.report, s.target, fillominoEloTolerance)
+}
+
+// climb fine-tunes the closest puzzle when the dig missed: one clue removal
+// near the top band can move the grade by a lot, but each blank cell's clue
+// restores a different amount, so stepping back and forth one clue at a time
+// lands closer. Restoring a clue always keeps the solution unique; removing
+// one is checked first.
+func (s *fillominoSearch) climb(rng *rand.Rand) {
+	solution := s.best.Solution
+	current, currentReport := cloneGrid(s.best.Givens), s.report
+	board := newLogicBoard(s.mode.Size, s.mode.Size)
+	var cells []point
+	for range fillominoClimbGrades {
+		if s.within() || s.ctx.Err() != nil {
+			return
+		}
+		harder := currentReport.ActualElo < s.target
+		cells = cells[:0]
+		for y := range current {
+			for x := range current[y] {
+				if (current[y][x] != 0) == harder {
+					cells = append(cells, point{x: x, y: y})
+				}
+			}
+		}
+		if len(cells) == 0 {
+			return
+		}
+		cell := cells[rng.IntN(len(cells))]
+		next := cloneGrid(current)
+		if harder {
+			if !board.keepsUnique(next, s.mode.MaxRegion, cell, next[cell.y][cell.x], removalSearchBudget) {
+				continue
+			}
+			next[cell.y][cell.x] = 0
+		} else {
+			next[cell.y][cell.x] = solution[cell.y][cell.x]
+		}
+		s.consider(next, solution)
+		report := s.lastReport
+		if difficulty.Gap(report, s.target) <= difficulty.Gap(currentReport, s.target)+fillominoClimbSlack {
+			current, currentReport = next, report
+		}
+	}
+}
+
 func (s *fillominoSearch) consider(givens, solution grid) difficulty.Elo {
 	s.grades++
 	puzzle := Puzzle{Width: s.mode.Size, Height: s.mode.Size, Givens: givens, Solution: solution}
 	report := fillominoDifficultyReport(s.target, s.mode, puzzle)
+	s.lastReport = report
 	if difficulty.BetterCandidate(report, s.report, s.target, s.found) {
 		puzzle.Givens = cloneGrid(givens)
 		s.best, s.report, s.found = puzzle, report, true
@@ -114,8 +168,10 @@ const (
 	fillominoGradeLead      = 0.4
 	fillominoSkipShare      = 0.5
 	fillominoMaxReverts     = 2
-	fillominoMaxGrades      = 36
-	fillominoCandidateCount = 6
+	fillominoMaxGrades      = 24
+	fillominoCandidateCount = 4
+	fillominoClimbGrades    = 12
+	fillominoClimbSlack     = 40
 	fillominoEloTolerance   = 20
 	fillominoMinEffort      = 0.6
 	fillominoMaxEffort      = 100

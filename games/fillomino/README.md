@@ -43,8 +43,9 @@ Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
 picks a row of the difficulty bands table. The generator carves a solved grid
 into random polyominoes, growing each region from a seed cell and then merging
 or splitting any two touching regions of the same size, then removes clues one at a time, keeping the puzzle unique, and rates the
-puzzle as it goes. It stops at the first puzzle within 20 Elo of the target,
-or keeps the closest one after a few grids. The default is 1300.
+puzzle as it goes. It stops at the first puzzle within 20 Elo of the target.
+If no grid gets there, it takes the closest puzzle and climbs one clue at a
+time, restoring a clue to make it easier or removing one to make it harder. The default is 1300.
 
 A puzzle's rating comes from how much reasoning a human-style solver needs to
 finish it. The solver always uses the easiest rule that makes progress: rule
