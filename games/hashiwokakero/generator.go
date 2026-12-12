@@ -300,10 +300,16 @@ const maxRepairSteps = 40
 // repairAmbiguity reports false when a solver run exceeded its node budget,
 // so the caller drops the board rather than spend seconds proving it.
 func repairAmbiguity(p *Puzzle, rng *rand.Rand) bool {
+	// A repair only changes bridge counts, never where islands sit, so the
+	// solver's edges and crossings carry over between steps.
+	s := newHashiSolver(*p)
+	s.maxNodes = generatorNodeLimit
+	intended := make([]int8, len(s.edges))
 	for range maxRepairSteps {
-		s := newHashiSolver(*p)
-		s.maxNodes = generatorNodeLimit
-		intended := make([]int8, len(s.edges))
+		for i, isl := range p.Islands {
+			s.required[i] = isl.Required
+		}
+		clear(intended)
 		for e, edge := range s.edges {
 			if b := p.GetBridge(p.Islands[edge.a].ID, p.Islands[edge.b].ID); b != nil {
 				intended[e] = int8(b.Count)
