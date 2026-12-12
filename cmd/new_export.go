@@ -182,8 +182,8 @@ func buildExportRecords(
 				Name:                 namegen.GenerateSeeded(nameRNG),
 				Game:                 gameType,
 				Mode:                 entry.mode,
-				TargetDifficultyElo:  intPtrFromEloReport(report.TargetElo, report.Confidence),
-				ActualDifficultyElo:  intPtrFromEloReport(report.ActualElo, report.Confidence),
+				TargetDifficultyElo:  pdfexport.EloPtr(report.TargetElo, report.Confidence),
+				ActualDifficultyElo:  pdfexport.EloPtr(report.ActualElo, report.Confidence),
 				DifficultyConfidence: string(report.Confidence),
 				Save:                 json.RawMessage(save),
 			},
@@ -237,14 +237,6 @@ func spawnExportPuzzle(entry exportModeEntry, rng *rand.Rand, seed string, targe
 		return nil, difficulty.Report{}, err
 	}
 	return g, report, nil
-}
-
-func intPtrFromEloReport(elo difficulty.Elo, confidence difficulty.Confidence) *int {
-	if confidence == "" {
-		return nil
-	}
-	v := int(elo)
-	return &v
 }
 
 func writeExportJSONL(cmd *cobra.Command, path string, records []pdfexport.JSONLRecord) error {

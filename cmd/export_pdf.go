@@ -36,9 +36,9 @@ func init() {
 	exportPDFCmd.Flags().StringVar(&flagPDFTitle, "title", "", "subtitle shown on the title page (and on the outside cover when enabled)")
 	exportPDFCmd.Flags().StringVar(&flagPDFHeader, "header", "", "optional intro paragraph shown on the title page under 'PuzzleTea Puzzle Pack'")
 	exportPDFCmd.Flags().IntVar(&flagPDFVolume, "volume", 1, "volume number shown on the title page (and on the outside cover when enabled) (must be >= 1)")
-	exportPDFCmd.Flags().StringVar(&flagPDFAdvert, "advert", "Find more puzzles at github.com/FelineStateMachine/puzzletea", "advert text shown on the title page")
+	exportPDFCmd.Flags().StringVar(&flagPDFAdvert, "advert", packexport.DefaultAdvert, "advert text shown on the title page")
 	exportPDFCmd.Flags().StringVar(&flagPDFShuffleSeed, "shuffle-seed", "", "seed for deterministic within-band difficulty mixing")
-	exportPDFCmd.Flags().StringVar(&flagPDFSheetLayout, "sheet-layout", "half-letter", "physical PDF layout: half-letter or duplex-booklet (landscape US Letter with two half-letter pages per sheet side; print duplex on short edge). duplex-booklet automatically includes the 4-page cover block")
+	exportPDFCmd.Flags().StringVar(&flagPDFSheetLayout, "sheet-layout", packexport.DefaultSheetLayout, "physical PDF layout: half-letter or duplex-booklet (landscape US Letter with two half-letter pages per sheet side; print duplex on short edge). duplex-booklet automatically includes the 4-page cover block")
 }
 
 func runExportPDF(cmd *cobra.Command, args []string) error {
@@ -49,7 +49,7 @@ func runExportPDF(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	puzzles := flattenPuzzles(docs)
+	puzzles := pdfexport.FlattenPuzzles(docs)
 	if len(puzzles) == 0 {
 		return nil
 	}
@@ -83,24 +83,6 @@ func runExportPDF(cmd *cobra.Command, args []string) error {
 	return err
 }
 
-func flattenPuzzles(docs []pdfexport.PackDocument) []pdfexport.Puzzle {
-	puzzles := []pdfexport.Puzzle{}
-	for _, doc := range docs {
-		puzzles = append(puzzles, doc.Puzzles...)
-	}
-	return puzzles
-}
-
-func defaultPDFTitle(docs []pdfexport.PackDocument) string {
-	if len(docs) == 1 {
-		category := strings.TrimSpace(docs[0].Metadata.Category)
-		if category != "" {
-			return fmt.Sprintf("%s Puzzle Pack", category)
-		}
-	}
-	return "PuzzleTea Mixed Puzzle Pack"
-}
-
 func validatePDFVolume(volume int) error {
 	if volume < 1 {
 		return fmt.Errorf("--volume must be >= 1")
@@ -113,7 +95,7 @@ func buildRenderConfigForPDF(docs []pdfexport.PackDocument, shuffleSeed string, 
 		return pdfexport.RenderConfig{}, err
 	}
 	return packexport.BuildRenderConfig(packexport.RenderOptions{
-		Title:       defaultIfBlank(flagPDFTitle, defaultPDFTitle(docs)),
+		Title:       defaultIfBlank(flagPDFTitle, pdfexport.DefaultTitle(docs)),
 		Header:      flagPDFHeader,
 		Advert:      flagPDFAdvert,
 		Volume:      flagPDFVolume,

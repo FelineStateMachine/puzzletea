@@ -197,11 +197,3 @@ func EncodeJSONL(records []pdfexport.JSONLRecord) ([]byte, error) {
 	}
 	return []byte(b.String()), nil
 }
-
-func flattenPuzzles(docs []pdfexport.PackDocument) []pdfexport.Puzzle {
-	puzzles := []pdfexport.Puzzle{}
-	for _, doc := range docs {
-		puzzles = append(puzzles, doc.Puzzles...)
-	}
-	return puzzles
-}

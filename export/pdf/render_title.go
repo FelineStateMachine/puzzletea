@@ -103,7 +103,9 @@ func summarizeVersions(docs []PackDocument) []string {
 	return versions
 }
 
-func defaultTitle(docs []PackDocument) string {
+// DefaultTitle names a pack: "<Game> Puzzle Pack" for one single-game
+// document, otherwise "PuzzleTea Mixed Puzzle Pack".
+func DefaultTitle(docs []PackDocument) string {
 	if len(docs) == 1 {
 		category := strings.TrimSpace(docs[0].Metadata.Category)
 		if category != "" {
