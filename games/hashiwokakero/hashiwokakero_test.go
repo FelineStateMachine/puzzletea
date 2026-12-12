@@ -1201,3 +1201,15 @@ func TestReset(t *testing.T) {
 		}
 	})
 }
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"island outside": `{"width":3,"height":3,"islands":[{"ID":0,"X":3,"Y":0,"Required":1}]}`,
+		"dangling bridge": `{"width":3,"height":3,"islands":[{"ID":0,"X":0,"Y":0,"Required":1}],` +
+			`"bridges":[{"Island1":0,"Island2":7,"Count":1}]}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
+}

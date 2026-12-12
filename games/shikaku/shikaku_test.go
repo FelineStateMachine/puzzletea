@@ -940,3 +940,15 @@ func cellScreenCoords(m *Model, col, row int) (int, int) {
 	ox, oy := m.gridOrigin()
 	return ox + col*(cellWidth+1), oy + row*2
 }
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"zero size":         `{"width":0,"height":3}`,
+		"clue outside":      `{"width":3,"height":3,"clues":[{"id":0,"x":3,"y":0,"value":2}]}`,
+		"rectangle outside": `{"width":3,"height":3,"rectangles":[{"clue_id":0,"x":2,"y":0,"w":2,"h":1}]}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
+}

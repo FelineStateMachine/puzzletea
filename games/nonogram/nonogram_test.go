@@ -1341,3 +1341,14 @@ func BenchmarkCountSolutionsLarge(b *testing.B) {
 		})
 	}
 }
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"hint count": `{"state":"..\n..","width":2,"height":2,"row-hints":[[0]],"col-hints":[[0],[0]]}`,
+		"short row":  `{"state":"..\n.","width":2,"height":2,"row-hints":[[0],[0]],"col-hints":[[0],[0]]}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
+}

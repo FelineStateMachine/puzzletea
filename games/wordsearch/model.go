@@ -180,7 +180,9 @@ func (m *Model) handleMouseRelease() {
 func (m Model) handleKeyPress(msg tea.KeyPressMsg) (game.Gamer, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.Select):
-		m.handleSelect()
+		if !m.solved {
+			m.handleSelect()
+		}
 	case key.Matches(msg, m.keys.Cancel):
 		m.selection = noSelection
 	default:

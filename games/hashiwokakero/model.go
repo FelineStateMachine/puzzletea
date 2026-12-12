@@ -77,6 +77,9 @@ func (m Model) handleNavMode(msg tea.KeyPressMsg) Model {
 	case key.Matches(msg, m.keys.Right):
 		m = m.moveCursor(1, 0)
 	case key.Matches(msg, m.keys.Select):
+		if m.puzzle.IsSolved() {
+			return m
+		}
 		id := m.cursorIsland
 		m.selectedIsland = &id
 	}
@@ -108,7 +111,7 @@ func (m Model) moveCursor(dx, dy int) Model {
 }
 
 func (m Model) cycleBridge(dx, dy int) Model {
-	if m.selectedIsland == nil {
+	if m.selectedIsland == nil || m.puzzle.IsSolved() {
 		return m
 	}
 
