@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
-	"slices"
 	"sort"
 )
 
@@ -345,10 +344,21 @@ type hitoriSolver struct {
 	steps  int
 	queue  []int
 	vals   []solverState
-	seen   []bool
 	stack  []int
 	shaded bool
 	cuts   cutFinder
+
+	// newBlack lists the cells the last assign shaded; mark and gen stamp
+	// cells for connectedAfter.
+	newBlack []int
+	mark     []int
+	gen      int
+
+	levels [][]solverState
+	depth  int
+
+	// dups[c] lists the other cells in c's row and column holding c's number.
+	dups [][]int
 }
 
 func newHitoriSolver(ctx context.Context, puzzle grid, size int) *hitoriSolver {
@@ -358,14 +368,33 @@ func newHitoriSolver(ctx context.Context, puzzle grid, size int) *hitoriSolver {
 		size:   size,
 		queue:  make([]int, 0, size*size),
 		vals:   make([]solverState, 0, size*size),
-		seen:   make([]bool, size*size),
 		stack:  make([]int, 0, size*size),
+		mark:   make([]int, size*size),
+		dups:   sameNumberCells(puzzle, size),
 	}
+}
+
+func sameNumberCells(puzzle grid, n int) [][]int {
+	dups := make([][]int, n*n)
+	for c := range dups {
+		x, y := c%n, c/n
+		num := puzzle[y][x]
+		for i := range n {
+			if i != x && puzzle[y][i] == num {
+				dups[c] = append(dups[c], y*n+i)
+			}
+			if i != y && puzzle[i][x] == num {
+				dups[c] = append(dups[c], i*n+x)
+			}
+		}
+	}
+	return dups
 }
 
 func (s *hitoriSolver) assign(st []solverState, c int, v solverState) bool {
 	n := s.size
 	s.shaded = false
+	s.newBlack = s.newBlack[:0]
 	queue, vals := append(s.queue[:0], c), append(s.vals[:0], v)
 	for head := 0; head < len(queue); head++ {
 		c, v := queue[head], vals[head]
@@ -377,7 +406,10 @@ func (s *hitoriSolver) assign(st []solverState, c int, v solverState) bool {
 			return false
 		}
 		st[c] = v
-		s.shaded = s.shaded || v == black
+		if v == black {
+			s.shaded = true
+			s.newBlack = append(s.newBlack, c)
+		}
 		x, y := c%n, c/n
 		if v == white {
 			num := s.puzzle[y][x]
@@ -408,61 +440,83 @@ func (s *hitoriSolver) assign(st []solverState, c int, v solverState) bool {
 	return true
 }
 
-func (s *hitoriSolver) connected(st []solverState) bool {
+// connectedAfter reports whether the unshaded cells are still connected
+// after the last assign, given that they were before it. Only the cells it
+// shaded can split them, so it is enough that their unshaded neighbors all
+// meet, and the search stops as soon as they do.
+func (s *hitoriSolver) connectedAfter(st []solverState) bool {
 	n := s.size
+	s.gen++
+	target := s.gen
+	targets := 0
 	start := -1
-	open := 0
-	for c, v := range st {
-		if v != black {
-			open++
-			if start < 0 {
-				start = c
+	for _, b := range s.newBlack {
+		x := b % n
+		for _, nc := range [4]int{b - 1, b + 1, b - n, b + n} {
+			switch {
+			case nc == b-1 && x == 0, nc == b+1 && x == n-1, nc < 0, nc >= n*n:
+				continue
+			}
+			if st[nc] != black && s.mark[nc] != target {
+				s.mark[nc] = target
+				targets++
+				start = nc
 			}
 		}
 	}
-	if start < 0 {
-		return false
+	if targets <= 1 {
+		return targets == 1 || s.anyOpen(st)
 	}
-	seen := s.seen
-	clear(seen)
+	s.gen++
+	visit := s.gen
 	stack := append(s.stack[:0], start)
-	seen[start] = true
-	reached := 0
+	s.mark[start] = visit
+	targets--
 	for len(stack) > 0 {
 		c := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		reached++
-		x, y := c%n, c/n
-		for _, d := range [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
-			nx, ny := x+d[0], y+d[1]
-			if nx < 0 || ny < 0 || nx >= n || ny >= n {
+		x := c % n
+		for _, nc := range [4]int{c - 1, c + 1, c - n, c + n} {
+			switch {
+			case nc == c-1 && x == 0, nc == c+1 && x == n-1, nc < 0, nc >= n*n:
 				continue
 			}
-			nc := ny*n + nx
-			if !seen[nc] && st[nc] != black {
-				seen[nc] = true
-				stack = append(stack, nc)
+			if st[nc] == black || s.mark[nc] == visit {
+				continue
 			}
+			if s.mark[nc] == target {
+				targets--
+				if targets == 0 {
+					s.stack = stack
+					return true
+				}
+			}
+			s.mark[nc] = visit
+			stack = append(stack, nc)
 		}
 	}
-	return reached == open
+	s.stack = stack
+	return false
+}
+
+func (s *hitoriSolver) anyOpen(st []solverState) bool {
+	for _, v := range st {
+		if v != black {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *hitoriSolver) branchCell(st []solverState) (int, int) {
-	n := s.size
 	best, bestScore := -1, -1
 	for c, v := range st {
 		if v != unknown {
 			continue
 		}
-		x, y := c%n, c/n
-		num := s.puzzle[y][x]
 		score := 0
-		for i := range n {
-			if i != x && s.puzzle[y][i] == num && st[y*n+i] != black {
-				score++
-			}
-			if i != y && s.puzzle[i][x] == num && st[i*n+x] != black {
+		for _, d := range s.dups[c] {
+			if st[d] != black {
 				score++
 			}
 		}
@@ -511,13 +565,20 @@ func (s *hitoriSolver) count(st []solverState, limit int) int {
 	if score == 0 {
 		return s.countFree(st, limit)
 	}
+	// Each depth reuses one buffer for its children.
+	if len(s.levels) <= s.depth {
+		s.levels = append(s.levels, make([]solverState, len(st)))
+	}
+	next := s.levels[s.depth]
 	total := 0
 	for _, v := range [2]solverState{black, white} {
-		next := slices.Clone(st)
-		if !s.assign(next, c, v) || (s.shaded && !s.connected(next)) {
+		copy(next, st)
+		if !s.assign(next, c, v) || (s.shaded && !s.connectedAfter(next)) {
 			continue
 		}
+		s.depth++
 		got := s.count(next, limit-total)
+		s.depth--
 		if got < 0 {
 			return got
 		}
