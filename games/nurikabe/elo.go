@@ -48,7 +48,7 @@ func nurikabeCandidateCount(mode NurikabeMode, elo difficulty.Elo) int {
 }
 
 const (
-	nurikabeCandidateScale = 2
+	nurikabeCandidateScale = 3
 	nurikabeEloTolerance   = 10
 )
 
