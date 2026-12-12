@@ -1,5 +1,33 @@
 package netwalk
 
+import "math/bits"
+
+// maskSet is a cell's domain: bit m is set when connection mask m is still a
+// possible orientation for the tile. Domains live in a flat slice indexed by
+// y*size+x, so pruning is a handful of bitwise ops per cell.
+type maskSet uint16
+
+// withDir[i] holds every connection mask that opens toward directions[i].
+var withDir = func() [4]maskSet {
+	var sets [4]maskSet
+	for i, dir := range directions {
+		for m := range 16 {
+			if directionMask(m)&dir.bit != 0 {
+				sets[i] |= 1 << m
+			}
+		}
+	}
+	return sets
+}()
+
+// oppositeDir[i] is the index of the direction opposite directions[i].
+var oppositeDir = [4]int{2, 3, 0, 1}
+
+func (s maskSet) size() int { return bits.OnesCount16(uint16(s)) }
+
+// only returns the single mask in a one-element set.
+func (s maskSet) only() directionMask { return directionMask(bits.TrailingZeros16(uint16(s))) }
+
 type deductionResult struct {
 	unresolved     int
 	passes         int
@@ -10,13 +38,11 @@ func deducePuzzle(p Puzzle) deductionResult {
 	domains := initialDomains(p)
 
 	var result deductionResult
-	for y := range p.Size {
-		for x := range p.Size {
-			result.initialChoices += len(domains[y][x])
-		}
+	for _, d := range domains {
+		result.initialChoices += d.size()
 	}
 
-	previous := newDomainGrid(p.Size)
+	previous := make([]maskSet, len(domains))
 	for {
 		changed, _ := pruneDomains(p, previous, domains)
 		if !changed {
@@ -25,20 +51,17 @@ func deducePuzzle(p Puzzle) deductionResult {
 		result.passes++
 	}
 
-	for y := range p.Size {
-		for x := range p.Size {
-			if len(domains[y][x]) > 1 {
-				result.unresolved++
-			}
+	for _, d := range domains {
+		if d.size() > 1 {
+			result.unresolved++
 		}
 	}
 	return result
 }
 
-func initialDomains(p Puzzle) [][][]directionMask {
-	domains := make([][][]directionMask, p.Size)
+func initialDomains(p Puzzle) []maskSet {
+	domains := make([]maskSet, p.Size*p.Size)
 	for y := range p.Size {
-		domains[y] = make([][]directionMask, p.Size)
 		for x := range p.Size {
 			t := p.Tiles[y][x]
 			if !isActive(t) {
@@ -50,42 +73,35 @@ func initialDomains(p Puzzle) [][][]directionMask {
 					blocked |= dir.bit
 				}
 			}
-			options := make([]directionMask, 0, 4)
-			for _, rot := range uniqueRotations(t.BaseMask) {
-				mask := rotateMask(t.BaseMask, rot)
-				if mask&blocked == 0 {
-					options = append(options, mask)
+			var options maskSet
+			for rot := range uint8(4) {
+				if mask := rotateMask(t.BaseMask, rot); mask&blocked == 0 {
+					options |= 1 << mask
 				}
 			}
-			domains[y][x] = options
+			domains[y*p.Size+x] = options
 		}
 	}
 	return domains
 }
 
-func newDomainGrid(size int) [][][]directionMask {
-	grid := make([][][]directionMask, size)
-	for y := range size {
-		grid[y] = make([][]directionMask, size)
-	}
-	return grid
-}
-
-func pruneDomains(p Puzzle, previous, domains [][][]directionMask) (changed, ok bool) {
-	for y := range p.Size {
-		for x := range p.Size {
-			previous[y][x] = append(previous[y][x][:0], domains[y][x]...)
-		}
-	}
+// pruneDomains runs one synchronous pass: every open cell is filtered against
+// its neighbors' domains as they stood at the start of the pass, so the pass
+// count stays a stable difficulty signal.
+func pruneDomains(p Puzzle, previous, domains []maskSet) (changed, ok bool) {
+	copy(previous, domains)
 	ok = true
 	for y := range p.Size {
 		for x := range p.Size {
-			if len(domains[y][x]) < 2 {
+			i := y*p.Size + x
+			if domains[i].size() < 2 {
 				continue
 			}
-			if pruneDomain(p, previous, domains, x, y) {
+			kept := pruneDomain(p, previous, domains[i], x, y)
+			if kept != domains[i] {
+				domains[i] = kept
 				changed = true
-				if len(domains[y][x]) == 0 {
+				if kept == 0 {
 					ok = false
 				}
 			}
@@ -94,41 +110,21 @@ func pruneDomains(p Puzzle, previous, domains [][][]directionMask) (changed, ok 
 	return changed, ok
 }
 
-func pruneDomain(p Puzzle, previous, domains [][][]directionMask, x, y int) bool {
-	var supported [4][2]bool
+func pruneDomain(p Puzzle, previous []maskSet, domain maskSet, x, y int) maskSet {
 	for i, dir := range directions {
 		nx, ny := x+dir.dx, y+dir.dy
 		if !p.activeAt(nx, ny) {
-			supported[i][0] = true
+			domain &^= withDir[i]
 			continue
 		}
-		for _, mask := range previous[ny][nx] {
-			if mask&dir.opp != 0 {
-				supported[i][1] = true
-			} else {
-				supported[i][0] = true
-			}
+		neighbor := previous[ny*p.Size+nx]
+		facing := withDir[oppositeDir[i]]
+		if neighbor&facing == 0 {
+			domain &^= withDir[i]
+		}
+		if neighbor&^facing == 0 {
+			domain &= withDir[i]
 		}
 	}
-
-	kept := domains[y][x][:0]
-	for _, mask := range domains[y][x] {
-		ok := true
-		for i, dir := range directions {
-			uses := 0
-			if mask&dir.bit != 0 {
-				uses = 1
-			}
-			if !supported[i][uses] {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			kept = append(kept, mask)
-		}
-	}
-	changed := len(kept) != len(domains[y][x])
-	domains[y][x] = kept
-	return changed
+	return domain
 }
