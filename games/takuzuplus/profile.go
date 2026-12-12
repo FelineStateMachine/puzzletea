@@ -190,7 +190,7 @@ func analyzeRelations(rels relations, provided [][]bool, size int) relationMetri
 		metrics.RegionMask |= relationRegionBit(size, pos)
 	}
 
-	for y, row := range rels.horizontal {
+	for y, row := range rels.Horizontal {
 		for x, rel := range row {
 			if rel == relationNone {
 				continue
@@ -209,7 +209,7 @@ func analyzeRelations(rels relations, provided [][]bool, size int) relationMetri
 		}
 	}
 
-	for y, row := range rels.vertical {
+	for y, row := range rels.Vertical {
 		for x, rel := range row {
 			if rel == relationNone {
 				continue
