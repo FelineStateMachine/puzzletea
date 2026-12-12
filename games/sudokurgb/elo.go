@@ -186,7 +186,11 @@ func scoreGrid(target difficulty.Elo, g *grid, clues, solutions int) difficulty.
 		"unknown_count":  float64(cellCount - clues),
 		"solution_count": float64(solutions),
 	}
-	addLogicMetrics(metrics, gradeLogic(g))
+	grade := gradeLogic(g)
+	addLogicMetrics(metrics, grade)
+	if grade.OptionSteps > 0 {
+		metrics["simple_share"] = grade.SimpleShare / float64(grade.OptionSteps)
+	}
 
 	confidence := difficulty.ConfidenceHigh
 	if solutions != 1 {
@@ -229,8 +233,27 @@ func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
 			technique = techniqueWeight[hardest]
 		}
 	}
-	score := 0.82*difficulty.Normalize(metrics["unknown_count"], 21, 57) +
+	score := unknownWeight*difficulty.Normalize(metrics["unknown_count"], 21, 57) +
+		scarcityWeight*simpleScarcity(metrics) +
 		0.10*technique +
 		0.08*difficulty.Normalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(30))
 	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
+}
+
+// Pelánek (2014) finds the clue count a weak predictor of solving time next
+// to how many simple steps are open at once, so the clue count carries only
+// part of the weight it had.
+const (
+	unknownWeight  = 0.50
+	scarcityWeight = 0.32
+)
+
+// simpleScarcity is 0 when nearly every open cell can be settled by a single
+// or quota fill and 1 when a sixth or fewer can, on a log scale.
+func simpleScarcity(metrics difficulty.Metrics) float64 {
+	share, ok := metrics["simple_share"]
+	if !ok || share <= 0 {
+		return 1
+	}
+	return difficulty.Normalize(-math.Log10(share), 0.02, 0.8)
 }
