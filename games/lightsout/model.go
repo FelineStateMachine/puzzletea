@@ -46,10 +46,6 @@ func newFromGrid(w, h int, grid [][]bool) Model {
 	}
 }
 
-func (m Model) Init() tea.Cmd {
-	return nil
-}
-
 func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:

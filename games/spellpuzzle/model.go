@@ -94,10 +94,6 @@ func (m *Model) rebuildDerivedState() {
 	m.normalizeBankState()
 }
 
-func (m Model) Init() tea.Cmd {
-	return nil
-}
-
 func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch typed := msg.(type) {
 	case game.HelpToggleMsg:

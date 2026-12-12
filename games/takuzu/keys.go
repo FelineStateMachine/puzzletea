@@ -40,10 +40,3 @@ func (m *Model) updateKeyBindings() {
 	m.keys.PlaceOne.SetEnabled(!onProvided && !solved)
 	m.keys.Clear.SetEnabled(!onProvided && !solved)
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.PlaceZero, m.keys.PlaceOne, m.keys.Clear},
-	}
-}

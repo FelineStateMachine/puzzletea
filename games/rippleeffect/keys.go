@@ -34,10 +34,3 @@ func (m *Model) updateKeyBindings() {
 	m.keys.FillValue.SetEnabled(enabled)
 	m.keys.Clear.SetEnabled(enabled)
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.FillValue, m.keys.Clear},
-	}
-}

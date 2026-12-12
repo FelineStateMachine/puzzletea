@@ -39,10 +39,3 @@ func (m *Model) updateKeyBindings() {
 	m.keys.SetIsland.SetEnabled(!locked)
 	m.keys.Clear.SetEnabled(!locked)
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.SetSea, m.keys.SetIsland, m.keys.Clear},
-	}
-}
