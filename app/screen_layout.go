@@ -1,15 +1,13 @@
 package app
 
 import (
-	"log"
-
 	"github.com/FelineStateMachine/puzzletea/stats"
 	"github.com/FelineStateMachine/puzzletea/theme"
 	"github.com/FelineStateMachine/puzzletea/ui"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/viewport"
-	"github.com/charmbracelet/glamour"
+	"github.com/FelineStateMachine/puzzletea/internal/markdown"
 )
 
 const (
@@ -43,35 +41,7 @@ func statsViewportSize(width, height int, cards []stats.Card) (int, int) {
 
 func (m model) updateHelpDetailViewport() model {
 	helpWidth, helpHeight := helpViewportSize(m.width, m.height)
-	palette := theme.Current()
-	themeKey := helpMarkdownThemeKey(palette)
-	if m.help.renderer == nil || m.help.rendererWidth != helpWidth || m.help.rendererTheme != themeKey {
-		renderer, err := glamour.NewTermRenderer(
-			glamour.WithStyles(helpMarkdownStyle(palette)),
-			glamour.WithWordWrap(helpWidth),
-			glamour.WithChromaFormatter("terminal16m"),
-		)
-		if err != nil {
-			log.Printf("failed to create help renderer: %v", err)
-			m.help.renderer = nil
-			m.help.rendererWidth = 0
-			m.help.rendererTheme = ""
-		} else {
-			m.help.renderer = renderer
-			m.help.rendererWidth = helpWidth
-			m.help.rendererTheme = themeKey
-		}
-	}
-
-	rendered := m.help.category.Help
-	if m.help.renderer != nil {
-		out, err := m.help.renderer.Render(m.help.category.Help)
-		if err != nil {
-			log.Printf("failed to render help: %v", err)
-		} else {
-			rendered = out
-		}
-	}
+	rendered := markdown.Render(m.help.category.Help, helpWidth, theme.Current())
 
 	m.help.viewport = viewport.New(
 		viewport.WithWidth(helpWidth),
