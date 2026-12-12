@@ -16,7 +16,8 @@ func generateLineSolvableContext(ctx context.Context, mode NonogramMode, rng *ra
 		if ctx.Err() != nil {
 			return nil, Hints{}, lineGrade{}
 		}
-		density := lerp(mode.Density, lineSolvableDensityTarget, float64(attempt)*0.02)
+		// Ease toward the target over 50 attempts, then hold there.
+		density := lerp(mode.Density, lineSolvableDensityTarget, min(1, float64(attempt)*0.02))
 		s := generateRandomStateSeeded(mode.Height, mode.Width, density, rng)
 		g := newGrid(s)
 		hints := generateTomography(g)

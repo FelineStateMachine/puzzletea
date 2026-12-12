@@ -225,9 +225,18 @@ func takuzuPlusDifficultyMetrics(
 		"horizontal_clues":   float64(relationMetrics.HorizontalCount),
 		"vertical_clues":     float64(relationMetrics.VerticalCount),
 		"occupied_regions":   float64(relationMetrics.OccupiedRegions),
-		"min_relation_gap":   float64(relationMetrics.MinExistingGap),
+		"min_relation_gap":   float64(minRelationGapMetric(relationMetrics)),
 		"one_endpoint_clues": float64(relationMetrics.EndpointCounts[endpointOneProvided]),
 	}
+}
+
+// minRelationGapMetric reports 0 when fewer than two relations exist, since
+// MinExistingGap then holds an "unset" sentinel near math.MaxInt.
+func minRelationGapMetric(m relationMetrics) int {
+	if m.Total < 2 {
+		return 0
+	}
+	return m.MinExistingGap
 }
 
 func takuzuPlusActualElo(metrics difficulty.Metrics) difficulty.Elo {
