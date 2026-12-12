@@ -46,7 +46,8 @@ cell is filled and all four rules are satisfied.
 Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
 picks a row of the difficulty bands table, then tunes the puzzle within it.
 Puzzles are rated by the techniques a player needs, as in Takuzu, plus
-reading `=` and `×` signs.
+reading `=` and `×` signs. Tuning works as in Takuzu, including the
+re-carve when a puzzle needs the wrong technique.
 The default is 1600.
 
 ## Quick Start
