@@ -5,6 +5,7 @@ import (
 
 	"codeberg.org/go-pdf/fpdf"
 	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
+	"github.com/FelineStateMachine/puzzletea/game"
 )
 
 type printData struct {
@@ -27,7 +28,7 @@ func BuildPrintable(save []byte) (pdfexport.Printable, error) {
 	if err != nil {
 		return nil, err
 	}
-	provided := deserializeProvided(exported.Provided, exported.Width, exported.Height)
+	provided := game.DecodeMask(exported.Provided, exported.Width, exported.Height)
 	for y := range givens {
 		for x := range givens[y] {
 			if !provided[y][x] {

@@ -37,10 +37,9 @@ func testMouseModel4() Model {
 			{false, false, false, false},
 			{true, false, false, true},
 		},
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 }
 

@@ -990,8 +990,7 @@ func buildMouseTestModel(t *testing.T, width, height int) Model {
 		t.Fatal(err)
 	}
 	m := g.(Model)
-	m.termWidth = 120
-	m.termHeight = 40
+	m.origin.Resize(120, 40)
 	return m
 }
 
@@ -1156,8 +1155,7 @@ func TestScreenToGrid(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := g.(Model)
-		m.termWidth = 80
-		m.termHeight = 40
+		m.origin.Resize(80, 40)
 		return m
 	}
 
@@ -1247,16 +1245,14 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	}
 
 	m := g.(Model)
-	m.originValid = true
-	m.originX = 3
-	m.originY = 4
+	m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 3, 4)
 
 	next, _ := m.Update(game.HelpToggleMsg{Show: true})
 	got := next.(Model)
 	if !got.showFullHelp {
 		t.Fatal("expected showFullHelp to be true")
 	}
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected origin cache to be invalidated")
 	}
 }

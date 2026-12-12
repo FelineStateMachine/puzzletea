@@ -29,10 +29,7 @@ var DefaultKeyMap = KeyMap{
 }
 
 func (m *Model) updateKeyBindings() {
-	m.keys.Up.SetEnabled(m.cursor.Y > 0)
-	m.keys.Down.SetEnabled(m.cursor.Y < m.size-1)
-	m.keys.Left.SetEnabled(m.cursor.X > 0)
-	m.keys.Right.SetEnabled(m.cursor.X < m.size-1)
+	m.keys.LimitTo(m.cursor, m.size-1, m.size-1)
 
 	onProvided := m.provided[m.cursor.Y][m.cursor.X]
 	solved := m.solved

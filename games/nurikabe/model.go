@@ -23,9 +23,7 @@ type Model struct {
 	dragging   bool
 	dragTarget cellState
 
-	termWidth, termHeight int
-	originX, originY      int
-	originValid           bool
+	origin game.GridOrigin
 
 	lastMouseX, lastMouseY int
 	lastMouseBtn           string
@@ -71,12 +69,10 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 
 	case tea.KeyPressMsg:
 		switch {
@@ -166,7 +162,7 @@ func (m *Model) afterBoardChange() {
 	wasSolved := m.solved
 	m.recomputeDerivedState()
 	if wasSolved != m.solved {
-		m.originValid = false
+		m.origin.Invalidate()
 	}
 }
 
@@ -216,7 +212,7 @@ func (m Model) Reset() game.Gamer {
 	m.dragging = false
 	m.dragTarget = unknownCell
 	m.recomputeDerivedState()
-	m.originValid = false
+	m.origin.Invalidate()
 	return m
 }
 
@@ -259,7 +255,7 @@ func (m Model) GetDebugInfo() string {
 		{"Clues", fmt.Sprintf("%d", countClues(m.clues))},
 		{"Cells", fmt.Sprintf("unknown=%d sea=%d island=%d", unknownCount, seaCount, islandCount)},
 		{"Conflicts", fmt.Sprintf("%d", conflictCount)},
-		{"Term Size", fmt.Sprintf("%d x %d", m.termWidth, m.termHeight)},
+		{"Term Size", fmt.Sprintf("%d x %d", m.origin.Width(), m.origin.Height())},
 		{"Grid Origin", fmt.Sprintf("(%d, %d)", ox, oy)},
 		{"Last Mouse", fmt.Sprintf("screen=(%d, %d) btn=%s grid=%s", m.lastMouseX, m.lastMouseY, m.lastMouseBtn, hit)},
 		{"Drag", fmt.Sprintf("active=%v target=%q", m.dragging, rune(m.dragTarget))},

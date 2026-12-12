@@ -5,6 +5,7 @@ import (
 
 	"codeberg.org/go-pdf/fpdf"
 	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
+	"github.com/FelineStateMachine/puzzletea/game"
 )
 
 var defaultTakuzuRules = []string{
@@ -42,7 +43,7 @@ func BuildPrintable(save []byte) (pdfexport.Printable, error) {
 // open cell.
 func PrintGivens(size int, state, provided string) [][]string {
 	rows := pdfexport.SplitLines(state)
-	mask := deserializeProvided(provided, size)
+	mask := game.DecodeMask(provided, size, size)
 	givens := make([][]string, size)
 	for y := range givens {
 		givens[y] = make([]string, size)

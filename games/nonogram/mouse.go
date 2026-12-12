@@ -3,7 +3,7 @@ package nonogram
 import "github.com/FelineStateMachine/puzzletea/game"
 
 func (m *Model) screenToGrid(screenX, screenY int, includeSeparators bool) (col, row int, ok bool) {
-	ox, oy := m.cachedGridOrigin()
+	ox, oy := m.origin.Get(m.gridOrigin)
 	return game.DynamicGridScreenToCell(
 		nonogramMetrics(m.width, m.height),
 		ox,
@@ -14,21 +14,10 @@ func (m *Model) screenToGrid(screenX, screenY int, includeSeparators bool) (col,
 	)
 }
 
-func (m *Model) cachedGridOrigin() (x, y int) {
-	if m.originValid {
-		return m.originX, m.originY
-	}
-
-	x, y = m.gridOrigin()
-	m.originX, m.originY = x, y
-	m.originValid = true
-	return x, y
-}
-
 func (m *Model) gridOrigin() (x, y int) {
 	title := game.TitleBarView("Nonogram", m.modeTitle, m.solved)
 	board := buildBoardBlock(*m)
-	x, y = game.DynamicGridOrigin(m.termWidth, m.termHeight, m.View(), title, board.Block)
+	x, y = game.DynamicGridOrigin(m.origin.Width(), m.origin.Height(), m.View(), title, board.Block)
 	return x + board.HintWidth, y + board.HintHeight
 }
 

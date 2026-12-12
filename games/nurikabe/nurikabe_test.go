@@ -355,9 +355,7 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 		t.Fatalf("New error: %v", err)
 	}
 	m := g.(Model)
-	m.originValid = true
-	m.originX = 5
-	m.originY = 7
+	m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 5, 7)
 
 	next, _ := m.Update(game.HelpToggleMsg{Show: true})
 	got := next.(Model)
@@ -365,7 +363,7 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	if !got.showFullHelp {
 		t.Fatal("expected showFullHelp to be true")
 	}
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected origin cache to be invalidated")
 	}
 }
@@ -382,14 +380,12 @@ func TestWindowSizeInvalidatesOriginCache(t *testing.T) {
 		t.Fatalf("New error: %v", err)
 	}
 	m := g.(Model)
-	m.originValid = true
-	m.originX = 5
-	m.originY = 7
+	m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 5, 7)
 
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	got := next.(Model)
 
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected origin cache to be invalidated")
 	}
 }
@@ -406,10 +402,10 @@ func TestResetInvalidatesOriginCache(t *testing.T) {
 		t.Fatalf("New error: %v", err)
 	}
 	m := g.(Model)
-	m.originValid = true
+	m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 0, 0)
 
 	got := m.Reset().(Model)
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected reset to invalidate origin cache")
 	}
 }
@@ -422,7 +418,7 @@ func TestSolvedStateTransitionInvalidatesOriginCache(t *testing.T) {
 		t.Fatalf("New error: %v", err)
 	}
 	m := g.(Model)
-	m.originValid = true
+	m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 0, 0)
 	m.marks = makeMarksFromClues(p.Clues)
 
 	m.afterBoardChange()
@@ -430,7 +426,7 @@ func TestSolvedStateTransitionInvalidatesOriginCache(t *testing.T) {
 	if !m.solved {
 		t.Fatal("expected puzzle to be solved")
 	}
-	if m.originValid {
+	if m.origin.Valid() {
 		t.Fatal("expected solved transition to invalidate origin cache")
 	}
 }

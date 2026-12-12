@@ -874,8 +874,7 @@ func TestScreenToGrid(t *testing.T) {
 		keys:       DefaultKeyMap,
 		modeTitle:  "Test",
 		foundCells: buildFoundCells(10, 10, nil),
-		termWidth:  120,
-		termHeight: 40,
+		origin:     game.NewGridOrigin(120, 40),
 	}
 
 	ox, oy := m.gridOrigin()
@@ -916,15 +915,13 @@ func TestScreenToGrid(t *testing.T) {
 
 func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	m := Model{
-		width:       10,
-		height:      10,
-		grid:        createEmptyGrid(10, 10),
-		keys:        DefaultKeyMap,
-		modeTitle:   "Test",
-		foundCells:  buildFoundCells(10, 10, nil),
-		originX:     9,
-		originY:     13,
-		originValid: true,
+		width:      10,
+		height:     10,
+		grid:       createEmptyGrid(10, 10),
+		keys:       DefaultKeyMap,
+		modeTitle:  "Test",
+		foundCells: buildFoundCells(10, 10, nil),
+		origin:     game.PinnedGridOrigin(0, 0, 9, 13),
 	}
 
 	next, _ := m.Update(game.HelpToggleMsg{Show: true})
@@ -933,7 +930,7 @@ func TestHelpToggleInvalidatesOriginCache(t *testing.T) {
 	if !got.showFullHelp {
 		t.Fatal("expected showFullHelp to be true")
 	}
-	if got.originValid {
+	if got.origin.Valid() {
 		t.Fatal("expected origin cache to be invalidated")
 	}
 }

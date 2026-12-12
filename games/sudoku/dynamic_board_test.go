@@ -262,32 +262,32 @@ func TestMouseClickMovesCursor(t *testing.T) {
 func TestOriginInvalidation(t *testing.T) {
 	t.Run("help toggle", func(t *testing.T) {
 		m := testDynamicBoardModel()
-		m.originValid = true
+		m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 0, 0)
 
 		next, _ := m.Update(game.HelpToggleMsg{Show: true})
 		got := next.(Model)
-		if got.originValid {
+		if got.origin.Valid() {
 			t.Fatal("expected help toggle to invalidate origin cache")
 		}
 	})
 
 	t.Run("window size", func(t *testing.T) {
 		m := testDynamicBoardModel()
-		m.originValid = true
+		m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 0, 0)
 
 		next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		got := next.(Model)
-		if got.originValid {
+		if got.origin.Valid() {
 			t.Fatal("expected window resize to invalidate origin cache")
 		}
 	})
 
 	t.Run("reset", func(t *testing.T) {
 		m := testDynamicBoardModel()
-		m.originValid = true
+		m.origin = game.PinnedGridOrigin(m.origin.Width(), m.origin.Height(), 0, 0)
 
 		got := m.Reset().(Model)
-		if got.originValid {
+		if got.origin.Valid() {
 			t.Fatal("expected reset to invalidate origin cache")
 		}
 	})
@@ -297,14 +297,14 @@ func TestOriginInvalidation(t *testing.T) {
 		g[0][0].v = 0
 
 		m := Model{
-			grid:        g,
-			conflicts:   computeConflicts(g),
-			keys:        DefaultKeyMap,
-			originValid: true,
+			grid:      g,
+			conflicts: computeConflicts(g),
+			keys:      DefaultKeyMap,
+			origin:    game.PinnedGridOrigin(0, 0, 0, 0),
 		}
 
 		m.updateCell(5)
-		if m.originValid {
+		if m.origin.Valid() {
 			t.Fatal("expected solving move to invalidate origin cache")
 		}
 		if !m.isSolved() {
@@ -316,12 +316,11 @@ func TestOriginInvalidation(t *testing.T) {
 func testDynamicBoardModel() Model {
 	g := emptyGrid()
 	return Model{
-		grid:       g,
-		conflicts:  computeConflicts(g),
-		keys:       DefaultKeyMap,
-		modeTitle:  "Test",
-		termWidth:  120,
-		termHeight: 40,
+		grid:      g,
+		conflicts: computeConflicts(g),
+		keys:      DefaultKeyMap,
+		modeTitle: "Test",
+		origin:    game.NewGridOrigin(120, 40),
 	}
 }
 
