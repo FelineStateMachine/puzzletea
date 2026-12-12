@@ -13,6 +13,11 @@ type hashiSolver struct {
 	incident [][]int
 	found    [][]int8
 	collect  bool
+	// maxNodes caps search nodes per run when positive; aborted reports
+	// that a run hit the cap, so its count is not a proof.
+	maxNodes int
+	nodes    int
+	aborted  bool
 }
 
 type hashiState struct {
@@ -68,6 +73,23 @@ func countHashiSolutions(p Puzzle, limit int) int {
 	return newHashiSolver(p).run(limit)
 }
 
+// generatorNodeLimit caps each solver run during generation. Typical runs
+// need under a thousand nodes; the rare boards that blow past this budget
+// took seconds each and are discarded instead of searched.
+const generatorNodeLimit = 20000
+
+// countHashiSolutionsBounded is countHashiSolutions under generatorNodeLimit.
+// ok is false when the search gave up before proving the count.
+func countHashiSolutionsBounded(p Puzzle, limit int) (count int, ok bool) {
+	if limit <= 0 || len(p.Islands) == 0 {
+		return 0, true
+	}
+	s := newHashiSolver(p)
+	s.maxNodes = generatorNodeLimit
+	count = s.run(limit)
+	return count, !s.aborted
+}
+
 func (s *hashiSolver) solutions(limit int) [][]int8 {
 	s.collect, s.found = true, nil
 	s.run(limit)
@@ -79,6 +101,7 @@ func (s *hashiSolver) run(limit int) int {
 	if limit <= 0 || len(s.required) == 0 {
 		return 0
 	}
+	s.nodes, s.aborted = 0, false
 	st := hashiState{lo: make([]int8, len(s.edges)), hi: make([]int8, len(s.edges))}
 	for i := range st.hi {
 		st.hi[i] = 2
@@ -187,6 +210,11 @@ func (s *hashiSolver) canConnect(st hashiState) bool {
 }
 
 func (s *hashiSolver) count(st hashiState, limit int) int {
+	s.nodes++
+	if s.maxNodes > 0 && s.nodes > s.maxNodes {
+		s.aborted = true
+		return limit
+	}
 	branch := s.pickBranch(st)
 	if branch < 0 {
 		if s.collect {

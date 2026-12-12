@@ -22,7 +22,11 @@ func GeneratePuzzleSeeded(mode HashiMode, rng *rand.Rand) (Puzzle, error) {
 		if p == nil {
 			continue
 		}
-		if countHashiSolutions(*p, 2) == 1 {
+		solutions, proven := countHashiSolutionsBounded(*p, 2)
+		if !proven {
+			continue
+		}
+		if solutions == 1 {
 			return *p, nil
 		}
 		fallback = p
@@ -62,7 +66,9 @@ func tryGenerateSeeded(width, height, islandCount int, rng *rand.Rand) *Puzzle {
 		}
 	}
 
-	repairAmbiguity(p, pairs, rng)
+	if !repairAmbiguity(p, rng) {
+		return nil
+	}
 
 	p.Bridges = nil
 	p.invalidateCache()
@@ -291,29 +297,34 @@ func abs(x int) int {
 
 const maxRepairSteps = 40
 
-func repairAmbiguity(p *Puzzle, pairs []islandPair, rng *rand.Rand) {
+// repairAmbiguity reports false when a solver run exceeded its node budget,
+// so the caller drops the board rather than spend seconds proving it.
+func repairAmbiguity(p *Puzzle, rng *rand.Rand) bool {
 	for range maxRepairSteps {
 		s := newHashiSolver(*p)
+		s.maxNodes = generatorNodeLimit
 		intended := make([]int8, len(s.edges))
 		for e, edge := range s.edges {
 			if b := p.GetBridge(p.Islands[edge.a].ID, p.Islands[edge.b].ID); b != nil {
 				intended[e] = int8(b.Count)
 			}
 		}
+		sols := s.solutions(2)
+		if s.aborted {
+			return false
+		}
 		var other []int8
-		for _, sol := range s.solutions(2) {
+		for _, sol := range sols {
 			if !slices.Equal(sol, intended) {
 				other = sol
 				break
 			}
 		}
-		if other == nil {
-			return
-		}
-		if !applyRepair(p, s, intended, other, rng) {
-			return
+		if other == nil || !applyRepair(p, s, intended, other, rng) {
+			return true
 		}
 	}
+	return true
 }
 
 func applyRepair(p *Puzzle, s *hashiSolver, intended, other []int8, rng *rand.Rand) bool {
