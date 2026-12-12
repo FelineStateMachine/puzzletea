@@ -70,7 +70,7 @@ func bridgeColor(index int) color.Color {
 	return colors[index%len(colors)]
 }
 
-func isHighlightedNeighbor(m Model, islandID int) bool {
+func isHighlightedNeighbor(m *Model, islandID int) bool {
 	sourceID := m.cursorIsland
 	if m.selectedIsland != nil {
 		sourceID = *m.selectedIsland
@@ -87,7 +87,7 @@ func isHighlightedNeighbor(m Model, islandID int) bool {
 	return false
 }
 
-func resolveCellVisual(m Model, x, y int, solved bool) cellVisual {
+func resolveCellVisual(m *Model, x, y int, solved bool) cellVisual {
 	boardBG := boardBackground()
 	cellBG := boardBG
 	if solved {
@@ -188,7 +188,7 @@ func renderCellVisual(visual cellVisual) string {
 	return baseCellStyle(visual.fg, visual.bg, visual.bold).Render(visual.text)
 }
 
-func gridView(m Model, solved bool) string {
+func gridView(m *Model, solved bool) string {
 	return game.RenderDynamicGrid(game.DynamicGridSpec{
 		Width:     m.puzzle.Width,
 		Height:    m.puzzle.Height,
@@ -235,7 +235,7 @@ func verticalBridgeGlyph(count int) string {
 	return "  ┃  "
 }
 
-func horizontalSeparatorBridge(m Model, x, y int) string {
+func horizontalSeparatorBridge(m *Model, x, y int) string {
 	count := horizontalBridgeCountAt(m.puzzle, x, y)
 	if count == 0 {
 		return ""
@@ -246,7 +246,7 @@ func horizontalSeparatorBridge(m Model, x, y int) string {
 	return "━"
 }
 
-func verticalSeparatorBridge(m Model, x, y int) string {
+func verticalSeparatorBridge(m *Model, x, y int) string {
 	count := verticalBridgeCountAt(m.puzzle, x, y)
 	if count == 0 {
 		return ""
@@ -301,11 +301,11 @@ func verticalBridgeCountAt(p Puzzle, x, y int) int {
 	return 0
 }
 
-func bridgeForeground(m Model, bridge game.DynamicGridBridge) color.Color {
+func bridgeForeground(m *Model, bridge game.DynamicGridBridge) color.Color {
 	return bridgeColor(bridgeIndexForDynamicBridge(&m.puzzle, bridge))
 }
 
-func bridgeBold(m Model, bridge game.DynamicGridBridge) bool {
+func bridgeBold(m *Model, bridge game.DynamicGridBridge) bool {
 	return bridgeCountForDynamicBridge(&m.puzzle, bridge) == 2
 }
 

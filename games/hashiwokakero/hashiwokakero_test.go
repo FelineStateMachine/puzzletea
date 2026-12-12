@@ -421,7 +421,7 @@ func TestMouseClickMovesCursorToClickedIsland(t *testing.T) {
 func TestGridViewUsesOnlyOuterBorders(t *testing.T) {
 	m := Model{puzzle: *fourCornerPuzzle(), cursorIsland: 0, keys: DefaultKeyMap}
 
-	lines := strings.Split(ansi.Strip(gridView(m, false)), "\n")
+	lines := strings.Split(ansi.Strip(gridView(&m, false)), "\n")
 	if got, want := len(lines), 9; got != want {
 		t.Fatalf("line count = %d, want %d", got, want)
 	}
@@ -460,13 +460,13 @@ func TestGridViewRendersSingleAndDoubleHorizontalBridgesAcrossSeparators(t *test
 	}
 
 	single := Model{puzzle: makePuzzle(1), cursorIsland: 0, keys: DefaultKeyMap}
-	singleRow := strings.Split(ansi.Strip(gridView(single, false)), "\n")[1]
+	singleRow := strings.Split(ansi.Strip(gridView(&single, false)), "\n")[1]
 	if got := strings.Count(singleRow, "━"); got != 7 {
 		t.Fatalf("single bridge row = %q, want 7 heavy horizontal bridge glyphs including separators", singleRow)
 	}
 
 	double := Model{puzzle: makePuzzle(2), cursorIsland: 0, keys: DefaultKeyMap}
-	doubleRow := strings.Split(ansi.Strip(gridView(double, false)), "\n")[1]
+	doubleRow := strings.Split(ansi.Strip(gridView(&double, false)), "\n")[1]
 	if got := strings.Count(doubleRow, "═"); got != 7 {
 		t.Fatalf("double bridge row = %q, want 7 double-bridge glyphs including separators", doubleRow)
 	}
@@ -484,7 +484,7 @@ func TestGridViewRendersVerticalBridgeInSeparatorRows(t *testing.T) {
 	p.SetBridge(0, 1, 1)
 
 	m := Model{puzzle: p, cursorIsland: 0, keys: DefaultKeyMap}
-	lines := strings.Split(ansi.Strip(gridView(m, false)), "\n")
+	lines := strings.Split(ansi.Strip(gridView(&m, false)), "\n")
 
 	if !strings.Contains(lines[2], "  ┃  ") {
 		t.Fatalf("upper separator row = %q, want vertical bridge glyph", lines[2])
@@ -500,7 +500,7 @@ func TestGridViewRendersVerticalBridgeInSeparatorRows(t *testing.T) {
 func TestResolveCellVisualCursorIsland(t *testing.T) {
 	m := Model{puzzle: *fourCornerPuzzle(), cursorIsland: 0, keys: DefaultKeyMap}
 
-	got := renderCellVisual(resolveCellVisual(m, 0, 0, false))
+	got := renderCellVisual(resolveCellVisual(&m, 0, 0, false))
 	want := renderExpectedIslandCell(game.CursorLeft+"2"+game.CursorRight, game.CursorFG(), game.CursorBG(), true)
 	if got != want {
 		t.Fatalf("cursor island render = %q, want %q", got, want)
@@ -511,7 +511,7 @@ func TestResolveCellVisualSelectedIsland(t *testing.T) {
 	selected := 0
 	m := Model{puzzle: *fourCornerPuzzle(), cursorIsland: 1, selectedIsland: &selected, keys: DefaultKeyMap}
 
-	got := renderCellVisual(resolveCellVisual(m, 0, 0, false))
+	got := renderCellVisual(resolveCellVisual(&m, 0, 0, false))
 	want := renderExpectedIslandCell(" 2 ", theme.TextOnBG(theme.Current().SelectionBG), theme.Current().SelectionBG, true)
 	if got != want {
 		t.Fatalf("selected island render = %q, want %q", got, want)
@@ -530,7 +530,7 @@ func TestResolveCellVisualSatisfiedAndOverfilledIslands(t *testing.T) {
 	satisfied.SetBridge(0, 1, 1)
 	satisfiedModel := Model{puzzle: satisfied, cursorIsland: 1, keys: DefaultKeyMap}
 
-	gotSatisfied := renderCellVisual(resolveCellVisual(satisfiedModel, 0, 0, false))
+	gotSatisfied := renderCellVisual(resolveCellVisual(&satisfiedModel, 0, 0, false))
 	wantSatisfied := renderExpectedIslandCell(" 1 ", theme.TextOnBG(theme.Current().SuccessBG), theme.Current().SuccessBG, true)
 	if gotSatisfied != wantSatisfied {
 		t.Fatalf("satisfied island render = %q, want %q", gotSatisfied, wantSatisfied)
@@ -551,7 +551,7 @@ func TestResolveCellVisualSatisfiedAndOverfilledIslands(t *testing.T) {
 	overfilled.SetBridge(1, 3, 1)
 	overfilledModel := Model{puzzle: overfilled, cursorIsland: 0, keys: DefaultKeyMap}
 
-	gotOverfilled := renderCellVisual(resolveCellVisual(overfilledModel, 2, 1, false))
+	gotOverfilled := renderCellVisual(resolveCellVisual(&overfilledModel, 2, 1, false))
 	wantOverfilled := renderExpectedIslandCell(" 2 ", theme.TextOnBG(theme.Current().ErrorBG), theme.Current().ErrorBG, true)
 	if gotOverfilled != wantOverfilled {
 		t.Fatalf("overfilled island render = %q, want %q", gotOverfilled, wantOverfilled)
@@ -568,8 +568,8 @@ func TestResolveCellVisualSolvedIsland(t *testing.T) {
 	}
 	m := Model{puzzle: p, cursorIsland: 0, keys: DefaultKeyMap}
 
-	unsolved := resolveCellVisual(m, 0, 0, false)
-	solved := resolveCellVisual(m, 0, 0, true)
+	unsolved := resolveCellVisual(&m, 0, 0, false)
+	solved := resolveCellVisual(&m, 0, 0, true)
 
 	if sameColor(unsolved.bg, solved.bg) {
 		t.Fatal("expected solved island background to differ from unsolved island background")
@@ -617,10 +617,10 @@ func TestBridgeForegroundUsesThemePalettePerBridge(t *testing.T) {
 		Cells: [4]image.Point{{X: 2, Y: 0}, {X: 3, Y: 0}},
 	}
 
-	if !sameColor(bridgeForeground(m, leftBridge), bridgeColor(0)) {
+	if !sameColor(bridgeForeground(&m, leftBridge), bridgeColor(0)) {
 		t.Fatal("expected first bridge to use the first palette color")
 	}
-	if !sameColor(bridgeForeground(m, rightBridge), bridgeColor(1)) {
+	if !sameColor(bridgeForeground(&m, rightBridge), bridgeColor(1)) {
 		t.Fatal("expected second bridge to use the second palette color")
 	}
 }

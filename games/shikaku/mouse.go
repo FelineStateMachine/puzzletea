@@ -39,6 +39,6 @@ func (m *Model) cachedGridOrigin() (x, y int) {
 func (m *Model) gridOrigin() (x, y int) {
 	solved := m.puzzle.IsSolved()
 	title := game.TitleBarView("Shikaku", m.modeTitle, solved)
-	grid := gridView(*m, solved)
+	grid := gridView(m, solved)
 	return game.DynamicGridOrigin(m.termWidth, m.termHeight, m.View(), title, grid)
 }
