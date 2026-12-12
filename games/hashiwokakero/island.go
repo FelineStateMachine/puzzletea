@@ -275,6 +275,23 @@ func (p *Puzzle) rebuildCellCache() {
 	p.cellCache = cache
 }
 
+// warmCaches builds every lazy index. Model calls it after each update so
+// View, which runs on a copy of the model, reuses them instead of rebuilding.
+func (p *Puzzle) warmCaches() {
+	if p.posIndex == nil {
+		p.buildPosIndex()
+	}
+	if p.bridgeIndex == nil {
+		p.buildBridgeIndex()
+	}
+	if p.bridgeCounts == nil {
+		p.buildBridgeCounts()
+	}
+	if p.cellCache == nil {
+		p.rebuildCellCache()
+	}
+}
+
 func (p *Puzzle) invalidateCache() {
 	p.cellCache = nil
 	p.posIndex = nil

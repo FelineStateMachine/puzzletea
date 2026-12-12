@@ -38,16 +38,23 @@ const unownedRegionID = -1
 
 // FindClueAt returns the clue at position (x, y), or nil.
 func (p *Puzzle) FindClueAt(x, y int) *Clue {
-	if p.clueIndex == nil {
-		p.clueIndex = make(map[[2]int]int, len(p.Clues))
-		for i, c := range p.Clues {
-			p.clueIndex[[2]int{c.X, c.Y}] = i
-		}
-	}
+	p.ensureClueIndex()
 	if idx, ok := p.clueIndex[[2]int{x, y}]; ok {
 		return &p.Clues[idx]
 	}
 	return nil
+}
+
+// ensureClueIndex builds the clue position index. Clues never move, so once
+// Model builds it during an update, every later copy of the model shares it.
+func (p *Puzzle) ensureClueIndex() {
+	if p.clueIndex != nil {
+		return
+	}
+	p.clueIndex = make(map[[2]int]int, len(p.Clues))
+	for i, c := range p.Clues {
+		p.clueIndex[[2]int{c.X, c.Y}] = i
+	}
 }
 
 // FindClueByID returns the clue with the given ID, or nil.
