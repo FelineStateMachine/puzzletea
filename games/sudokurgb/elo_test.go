@@ -1,6 +1,7 @@
 package sudokurgb
 
 import (
+	"math/rand/v2"
 	"reflect"
 	"testing"
 
@@ -64,5 +65,24 @@ func TestSpawnEloReportPopulated(t *testing.T) {
 		if _, ok := report.Metrics[key]; !ok {
 			t.Fatalf("metric %q missing from %+v", key, report.Metrics)
 		}
+	}
+}
+
+func TestAddClueAndRedigHandleEdgeBoards(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	var solution grid
+	full := make([]cell, 0, cellCount)
+	for y := range gridSize {
+		for x := range gridSize {
+			solution[y][x] = cell{x: x, y: y, v: 1}
+			full = append(full, solution[y][x])
+		}
+	}
+
+	if got := addClue(full, &solution, rng); len(got) != cellCount {
+		t.Fatalf("addClue on a full board returned %d cells, want %d", len(got), cellCount)
+	}
+	if got := redig(nil, 0, &altIndex{solution: &solution}, rng); len(got) != 0 {
+		t.Fatalf("redig on an empty board returned %d cells, want 0", len(got))
 	}
 }
