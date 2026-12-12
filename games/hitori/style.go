@@ -1,8 +1,8 @@
 package hitori
 
 import (
-	"fmt"
 	"image/color"
+	"strconv"
 
 	"charm.land/lipgloss/v2"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -77,7 +77,7 @@ func hitoriBaseVisual(mark cellMark, num rune) cellVisual {
 		}
 	case circled:
 		return cellVisual{
-			text:     fmt.Sprintf("(%c)", num),
+			text:     decorateCell("(", num, ")"),
 			fg:       p.Info,
 			bg:       p.BG,
 			bridgeBG: p.BG,
@@ -85,7 +85,7 @@ func hitoriBaseVisual(mark cellMark, num rune) cellVisual {
 		}
 	default:
 		return cellVisual{
-			text:     fmt.Sprintf(" %c ", num),
+			text:     decorateCell(" ", num, " "),
 			fg:       p.FG,
 			bg:       p.BG,
 			bridgeBG: p.BG,
@@ -135,8 +135,27 @@ func conflictDisplay(mark cellMark, num rune) string {
 	case shaded:
 		return "!█!"
 	default:
-		return fmt.Sprintf("!%c!", num)
+		return decorateCell("!", num, "!")
 	}
+}
+
+// cellLabel renders a cell's number. Boards above 9x9 store 10, 11 and 12
+// as the runes after '9' (':', ';', '<'), so they need converting.
+func cellLabel(num rune) string {
+	if num >= '0' && num <= '9' {
+		return string(num)
+	}
+	return strconv.Itoa(int(num - '0'))
+}
+
+// decorateCell wraps a one-digit label in its marks. A two-digit label
+// fills the cell on its own, and its colors carry the cell state.
+func decorateCell(left string, num rune, right string) string {
+	label := cellLabel(num)
+	if len(label) > 1 {
+		return label
+	}
+	return left + label + right
 }
 
 func renderCellVisual(visual cellVisual) string {

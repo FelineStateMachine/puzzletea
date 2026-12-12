@@ -1171,3 +1171,11 @@ func stateToMarks(st [][]solverState, size int) [][]cellMark {
 	}
 	return marks
 }
+
+func TestCellLabelShowsTwoDigitNumbers(t *testing.T) {
+	for num, want := range map[rune]string{'1': " 1 ", '9': " 9 ", ':': "10", ';': "11", '<': "12"} {
+		if got := decorateCell(" ", num, " "); got != want {
+			t.Errorf("decorateCell(%q) = %q, want %q", num, got, want)
+		}
+	}
+}
