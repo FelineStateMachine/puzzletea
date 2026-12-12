@@ -26,10 +26,3 @@ func (m *Model) updateKeyBindings() {
 	m.keys.Right.SetEnabled(m.cursor.X < m.width-1)
 	m.keys.Toggle.SetEnabled(!m.IsSolved())
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.Toggle},
-	}
-}

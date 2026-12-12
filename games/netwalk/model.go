@@ -35,10 +35,6 @@ func New(mode NetwalkMode, puzzle Puzzle) (game.Gamer, error) {
 	return m, nil
 }
 
-func (m Model) Init() tea.Cmd {
-	return nil
-}
-
 func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:

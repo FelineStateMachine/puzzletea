@@ -5,7 +5,6 @@ import (
 	"context"
 	"math/rand/v2"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
@@ -14,14 +13,12 @@ import (
 // Gamer is the interface that an active game instance must implement.
 type Gamer interface {
 	GetDebugInfo() string
-	GetFullHelp() [][]key.Binding
 
 	GetSave() ([]byte, error)
 	IsSolved() bool
 	Reset() Gamer
 	SetTitle(string) Gamer
 
-	Init() tea.Cmd
 	View() string
 	Update(msg tea.Msg) (Gamer, tea.Cmd)
 }

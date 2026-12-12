@@ -43,10 +43,6 @@ func New(mode TakuzuPlusMode, puzzle grid, provided [][]bool, rels relations) (g
 	return m, nil
 }
 
-func (m Model) Init() tea.Cmd {
-	return nil
-}
-
 func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:

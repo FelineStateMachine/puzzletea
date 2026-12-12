@@ -40,10 +40,3 @@ func (m *Model) updateKeyBindings() {
 	m.keys.CircleCell.SetEnabled(!solved)
 	m.keys.ClearCell.SetEnabled(!solved)
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.ShadeCell, m.keys.CircleCell, m.keys.ClearCell},
-	}
-}
