@@ -186,6 +186,9 @@ func drawWordBank(pdf *fpdf.Fpdf, words []string, x, y, width, height float64, c
 		columns = 1
 	}
 
+	// Wrap with the font the words are drawn in, or bold words overflow
+	// their column.
+	pdf.SetFont(pdfexport.SansFontFamily, "B", pdfexport.PuzzleWordBankHeadSize)
 	colLines := layoutWordBankColumns(pdf, words, columns, colWidth)
 	lineHeight := 4.1
 	maxLines := int((height - (listY - y)) / lineHeight)
