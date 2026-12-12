@@ -3,33 +3,12 @@ package sudokurgb
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
+
+	"github.com/FelineStateMachine/puzzletea/games/sudoku"
 )
 
-type exportCell struct {
-	X int `json:"x"`
-	Y int `json:"y"`
-	V int `json:"v"`
-}
-
-type Save struct {
-	Grid      string       `json:"grid"`
-	Provided  []exportCell `json:"provided"`
-	ModeTitle string       `json:"mode_title,omitempty"`
-}
-
-func gridToString(g grid) string {
-	var b strings.Builder
-	for y := range gridSize {
-		for x := range gridSize {
-			b.WriteByte(byte('0' + g[y][x].v))
-		}
-		if y < gridSize-1 {
-			b.WriteByte('\n')
-		}
-	}
-	return b.String()
-}
+// Save is the Sudoku board save: Sudoku RGB stores the same fields.
+type Save = sudoku.Save
 
 func ImportModel(data []byte) (*Model, error) {
 	var save Save
@@ -43,12 +22,11 @@ func ImportModel(data []byte) (*Model, error) {
 	}
 
 	g := newGrid(provided)
-	rows := strings.Split(save.Grid, "\n")
-	for y := 0; y < gridSize && y < len(rows); y++ {
-		for x := 0; x < gridSize && x < len(rows[y]); x++ {
-			value := int(rows[y][x] - '0')
-			if value >= 1 && value <= valueCount {
-				g[y][x].v = value
+	values := sudoku.DecodeValues(save.Grid, valueCount)
+	for y := range gridSize {
+		for x := range gridSize {
+			if values[y][x] != 0 {
+				g[y][x].v = values[y][x]
 			}
 		}
 	}
@@ -64,12 +42,18 @@ func ImportModel(data []byte) (*Model, error) {
 }
 
 func (m Model) GetSave() ([]byte, error) {
-	provided := make([]exportCell, len(m.provided))
+	provided := make([]sudoku.SaveCell, len(m.provided))
 	for i, c := range m.provided {
-		provided[i] = exportCell{X: c.x, Y: c.y, V: c.v}
+		provided[i] = sudoku.SaveCell{X: c.x, Y: c.y, V: c.v}
+	}
+	var values [gridSize][gridSize]int
+	for y := range gridSize {
+		for x := range gridSize {
+			values[y][x] = m.grid[y][x].v
+		}
 	}
 	save := Save{
-		Grid:      gridToString(m.grid),
+		Grid:      sudoku.EncodeValues(values),
 		Provided:  provided,
 		ModeTitle: m.modeTitle,
 	}

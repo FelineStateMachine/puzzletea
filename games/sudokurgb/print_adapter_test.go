@@ -1,16 +1,20 @@
 package sudokurgb
 
-import "testing"
+import (
+	"testing"
 
-func buildPrintData(t *testing.T, save string) *printData {
+	"github.com/FelineStateMachine/puzzletea/games/sudoku"
+)
+
+func buildPrintData(t *testing.T, save string) *sudoku.PrintData {
 	t.Helper()
 	printable, err := BuildPrintable([]byte(save))
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, ok := printable.(*printData)
+	data, ok := printable.(*sudoku.PrintData)
 	if !ok || data == nil {
-		t.Fatalf("printable = %#v, want *printData", printable)
+		t.Fatalf("printable = %#v, want *sudoku.PrintData", printable)
 	}
 	return data
 }
