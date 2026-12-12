@@ -130,7 +130,7 @@ func TestSpawnEloLandsNearTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d := eloDistance(report.ActualElo, elo); d > 60 {
+			if d := difficulty.Gap(report, elo); d > 60 {
 				t.Fatalf("target %d seed %s: actual %d", elo, seed, report.ActualElo)
 			}
 		}

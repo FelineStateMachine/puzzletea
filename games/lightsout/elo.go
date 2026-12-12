@@ -15,8 +15,11 @@ type eloSpec struct {
 	height int
 }
 
-func (m Mode) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
+		return nil, difficulty.Report{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
@@ -46,7 +49,7 @@ func generateLightsOutEloGrid(spec eloSpec, rng *rand.Rand, target difficulty.El
 		presses := min(cells, aim+i/4)
 		candidate := pressDistinctCells(spec.width, spec.height, presses, rng)
 		report := scoreLightsOutGrid(target, candidate)
-		if best == nil || eloDistance(report.ActualElo, target) < eloDistance(bestReport.ActualElo, target) {
+		if best == nil || difficulty.Gap(report, target) < difficulty.Gap(bestReport, target) {
 			best = candidate
 			bestReport = report
 		}
@@ -147,9 +150,9 @@ func lightsOutMetrics(grid [][]bool) difficulty.Metrics {
 		"height":             float64(height),
 		"cells":              float64(cells),
 		"lights_on":          float64(lightsOn),
-		"light_density":      ratio(lightsOn, cells),
+		"light_density":      difficulty.Ratio(lightsOn, cells),
 		"min_solution_moves": float64(minMoves),
-		"move_density":       ratio(minMoves, cells),
+		"move_density":       difficulty.Ratio(minMoves, cells),
 		"solvable":           solvable,
 		"solution_count":     float64(solutions),
 	}
@@ -202,20 +205,6 @@ func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 		return 0, 0
 	}
 	return best, solutions
-}
-
-func ratio(numerator, denominator int) float64 {
-	if denominator == 0 {
-		return 0
-	}
-	return float64(numerator) / float64(denominator)
-}
-
-func eloDistance(a, b difficulty.Elo) difficulty.Elo {
-	if a > b {
-		return a - b
-	}
-	return b - a
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {

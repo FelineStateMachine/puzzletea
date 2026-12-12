@@ -9,50 +9,51 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func (band eloBand) generateElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+type netwalkCandidate struct {
+	mode   NetwalkMode
+	puzzle Puzzle
+}
+
+var errSolvedScramble = errors.New("unable to generate Elo netwalk")
+
+func (band eloBand) generateElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
 	mode := band.modeForElo(elo)
-	var bestMode NetwalkMode
-	var bestPuzzle Puzzle
-	var bestReport difficulty.Report
-	haveBest := false
-	for candidate := range candidatesPerRequest * difficulty.CandidateCount(elo) {
-		candidateMode := mode
-		candidateMode.FillRatio += candidateFillOffset(candidate)
-		rng := difficulty.EloRNG("netwalk", difficulty.CandidateSeed(seed, candidate), elo)
-		puzzle := buildTreePuzzle(candidateMode.Size, targetActiveFromFillRatio(candidateMode.Size, candidateMode.FillRatio), candidateMode.Profile, rng)
-		scramblePuzzle(&puzzle, rng)
-		if analyzePuzzle(puzzle).solved {
-			continue
-		}
-		report := netwalkDifficultyReport(elo, candidateMode, puzzle)
-		if !difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			continue
-		}
-		if report.Metrics["unresolved_tiles"] > 0 && countSolutions(puzzle, 2) != 1 {
-			continue
-		}
-		bestMode = candidateMode
-		bestPuzzle = puzzle
-		bestReport = report
-		haveBest = true
-		if report.ActualElo == elo {
-			break
-		}
-	}
-	if !haveBest {
-		return nil, difficulty.Report{}, errors.New("unable to generate Elo netwalk")
-	}
-
-	bestReport.Metrics["solution_count"] = 1
-	gamer, err := New(bestMode, bestPuzzle)
+	best, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[netwalkCandidate]{
+		Target: elo,
+		Count:  candidatesPerRequest * difficulty.CandidateCount(elo),
+		Build: func(candidate int) (netwalkCandidate, difficulty.Report, error) {
+			candidateMode := mode
+			candidateMode.FillRatio += candidateFillOffset(candidate)
+			rng := difficulty.EloRNG("netwalk", difficulty.CandidateSeed(seed, candidate), elo)
+			puzzle := buildTreePuzzle(candidateMode.Size, targetActiveFromFillRatio(candidateMode.Size, candidateMode.FillRatio), candidateMode.Profile, rng)
+			scramblePuzzle(&puzzle, rng)
+			if analyzePuzzle(puzzle).solved {
+				return netwalkCandidate{}, difficulty.Report{}, errSolvedScramble
+			}
+			return netwalkCandidate{candidateMode, puzzle}, netwalkDifficultyReport(elo, candidateMode, puzzle), nil
+		},
+		// Only a board that would win needs the costly uniqueness proof.
+		Accept: func(c netwalkCandidate, report difficulty.Report) bool {
+			return report.Metrics["unresolved_tiles"] <= 0 || countSolutions(c.puzzle, 2) == 1
+		},
+		Done: func(best difficulty.Report, _ int) bool {
+			return best.ActualElo == elo
+		},
+	})
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	return gamer, bestReport, nil
+
+	report.Metrics["solution_count"] = 1
+	gamer, err := New(best.mode, best.puzzle)
+	if err != nil {
+		return nil, difficulty.Report{}, err
+	}
+	return gamer, report, nil
 }
 
 func candidateFillOffset(candidate int) float64 {

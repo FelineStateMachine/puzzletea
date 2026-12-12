@@ -35,7 +35,7 @@ func (m Mode) generateElo(ctx context.Context, seed string, elo difficulty.Elo) 
 		if difficulty.BetterCandidate(report, bestReport, elo, i > 0) {
 			best, bestReport = puzzle, report
 		}
-		if bestReport.Confidence == difficulty.ConfidenceHigh && absElo(bestReport.ActualElo-elo) <= rippleEffectEloTolerance {
+		if difficulty.Within(bestReport, elo, rippleEffectEloTolerance) {
 			break
 		}
 	}
@@ -60,13 +60,13 @@ const (
 func (l layout) carveTowardElo(m Mode, target difficulty.Elo, profile generationProfile, rng *rand.Rand) Puzzle {
 	ceiling := int(float64(m.Size*m.Size) * m.GivenRatio)
 	var best grid
-	bestDelta, reverts := -1, 0
+	bestDelta, reverts := difficulty.Elo(-1), 0
 	givens := removeClues(l.geo, l.solution, min(m.MinGivenRatio, m.GivenRatio), profile, rng, func(g grid, remaining int) (bool, bool) {
 		if remaining > ceiling {
 			return true, true
 		}
 		actual := givensElo(l.geo, g)
-		if delta := absElo(actual - target); bestDelta < 0 || delta < bestDelta {
+		if delta := difficulty.AbsElo(actual - target); bestDelta < 0 || delta < bestDelta {
 			best, bestDelta = cloneGrid(g), delta
 		}
 		switch {
@@ -96,10 +96,6 @@ func givensElo(geo *geometry, givens grid) difficulty.Elo {
 	metrics := difficulty.Metrics{}
 	addLogicMetrics(metrics, gradeLogic(geo, givens))
 	return rippleEffectActualElo(metrics)
-}
-
-func absElo(e difficulty.Elo) int {
-	return int(max(e, -e))
 }
 
 func rippleEffectCandidateCount(m Mode, elo difficulty.Elo) int {
@@ -156,18 +152,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func rippleEffectDifficultyMetrics(puzzle Puzzle) difficulty.Metrics {

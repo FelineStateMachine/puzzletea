@@ -9,22 +9,26 @@ import (
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
 	providedCount := providedCountForElo(elo)
-	var best scoredPuzzle
-	for candidate := range candidateCount {
-		count := min(max(providedCount+candidateProvidedOffset(candidate), minProvided), maxProvided)
-		dug := digPuzzle(count, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, candidate), elo))
-		next := scoredPuzzle{dug, scoreDug(elo, dug.cells)}
-		if difficulty.BetterCandidate(next.report, best.report, elo, candidate > 0) {
-			best = next
-		}
+	best, _, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[scoredPuzzle]{
+		Target: elo,
+		Count:  candidateCount,
+		Build: func(candidate int) (scoredPuzzle, difficulty.Report, error) {
+			count := min(max(providedCount+candidateProvidedOffset(candidate), minProvided), maxProvided)
+			dug := digPuzzle(count, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, candidate), elo))
+			report := scoreDug(elo, dug.cells)
+			return scoredPuzzle{dug, report}, report, nil
+		},
+	})
+	if err != nil {
+		return nil, difficulty.Report{}, err
 	}
-	if eloGap(best.report, elo) > climbTolerance {
+	if difficulty.Gap(best.report, elo) > climbTolerance {
 		best = climbTowardElo(elo, best, difficulty.EloRNG("sudokurgb", difficulty.CandidateSeed(seed, -1), elo))
 	}
 	g, err := New(best.cells)
@@ -57,7 +61,7 @@ func climbTowardElo(target difficulty.Elo, start scoredPuzzle, rng *rand.Rand) s
 	best, current := start, start
 	stall := 0
 	for range climbSteps {
-		if eloGap(best.report, target) <= climbTolerance {
+		if difficulty.Gap(best.report, target) <= climbTolerance {
 			break
 		}
 		if stall >= climbStall {
@@ -73,20 +77,16 @@ func climbTowardElo(target difficulty.Elo, start scoredPuzzle, rng *rand.Rand) s
 		}
 		report := scoreDug(target, cells)
 		stall++
-		if eloGap(report, target) > eloGap(current.report, target)+climbSlack {
+		if difficulty.Gap(report, target) > difficulty.Gap(current.report, target)+climbSlack {
 			continue
 		}
 		current.cells, current.report = cells, report
-		if eloGap(report, target) < eloGap(best.report, target) {
+		if difficulty.Gap(report, target) < difficulty.Gap(best.report, target) {
 			best = current
 			stall = 0
 		}
 	}
 	return best
-}
-
-func eloGap(report difficulty.Report, target difficulty.Elo) int {
-	return abs(int(report.ActualElo) - int(target))
 }
 
 func redig(provided []cell, floor int, alts *altIndex, rng *rand.Rand) []cell {
@@ -209,18 +209,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
@@ -235,11 +224,4 @@ func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
 		0.10*technique +
 		0.08*difficulty.Normalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(30))
 	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
-}
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

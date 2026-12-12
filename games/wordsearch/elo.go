@@ -20,53 +20,52 @@ type wordSearchEloSpec struct {
 	allowedDirs []Direction
 }
 
-func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+type wordSearchCandidate struct {
+	spec  wordSearchEloSpec
+	grid  grid
+	words []Word
+}
+
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	var bestSpec wordSearchEloSpec
-	var bestGrid grid
-	var bestWords []Word
-	var bestReport difficulty.Report
-	haveBest := false
-	for candidate := range difficulty.CandidateCount(elo) {
-		spec := wordSearchSpecForElo(wordSearchCandidateElo(elo, candidate))
-		rng := wordSearchEloRNG(difficulty.CandidateSeed(seed, candidate), elo)
-		g, words, stats := generateWordSearchSeededWithStats(
-			spec.width,
-			spec.height,
-			spec.wordCount,
-			spec.minWordLen,
-			spec.maxWordLen,
-			spec.allowedDirs,
-			rng,
-		)
-		report := wordSearchDifficultyReport(elo, spec, g, words, stats)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestSpec = spec
-			bestGrid = g
-			bestWords = words
-			bestReport = report
-			haveBest = true
-		}
-	}
-
-	mode := WordSearchMode{
-		Width:       bestSpec.width,
-		Height:      bestSpec.height,
-		WordCount:   bestSpec.wordCount,
-		MinWordLen:  bestSpec.minWordLen,
-		MaxWordLen:  bestSpec.maxWordLen,
-		AllowedDirs: bestSpec.allowedDirs,
-	}
-
-	gamer, err := New(mode, bestGrid, bestWords)
+	best, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[wordSearchCandidate]{
+		Target: elo,
+		Count:  difficulty.CandidateCount(elo),
+		Build: func(candidate int) (wordSearchCandidate, difficulty.Report, error) {
+			spec := wordSearchSpecForElo(wordSearchCandidateElo(elo, candidate))
+			rng := wordSearchEloRNG(difficulty.CandidateSeed(seed, candidate), elo)
+			g, words, stats := generateWordSearchSeededWithStats(
+				spec.width,
+				spec.height,
+				spec.wordCount,
+				spec.minWordLen,
+				spec.maxWordLen,
+				spec.allowedDirs,
+				rng,
+			)
+			return wordSearchCandidate{spec, g, words}, wordSearchDifficultyReport(elo, spec, g, words, stats), nil
+		},
+	})
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	return gamer, bestReport, nil
+	mode := WordSearchMode{
+		Width:       best.spec.width,
+		Height:      best.spec.height,
+		WordCount:   best.spec.wordCount,
+		MinWordLen:  best.spec.minWordLen,
+		MaxWordLen:  best.spec.maxWordLen,
+		AllowedDirs: best.spec.allowedDirs,
+	}
+	gamer, err := New(mode, best.grid, best.words)
+	if err != nil {
+		return nil, difficulty.Report{}, err
+	}
+	return gamer, report, nil
 }
 
 const (
