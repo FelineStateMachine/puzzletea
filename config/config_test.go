@@ -96,3 +96,17 @@ func TestDefaultConfig(t *testing.T) {
 		t.Errorf("expected empty theme, got %q", cfg.Theme)
 	}
 }
+
+func TestLoadRestoresEmptyDBPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"db_path": ""}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBPath != DefaultDBPath() {
+		t.Fatalf("DBPath = %q, want %q", cfg.DBPath, DefaultDBPath())
+	}
+}

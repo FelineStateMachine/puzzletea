@@ -106,7 +106,8 @@ func (m model) persistCreatePreset() error {
 		return err
 	}
 	m.cfg.Create.SelectedLeafIDs = m.create.selectedLeafIDs()
-	m.cfg.Create.Elo = int(elo)
+	saved := int(elo)
+	m.cfg.Create.Elo = &saved
 	if m.configPath == "" {
 		return nil
 	}
