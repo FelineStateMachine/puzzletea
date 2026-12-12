@@ -137,3 +137,12 @@ func TestSpawnEloLandsNearTarget(t *testing.T) {
 		t.Fatalf("mean Elo error %d", mean)
 	}
 }
+
+func TestMinRelationGapMetricIgnoresUnsetSentinel(t *testing.T) {
+	if got := minRelationGapMetric(relationMetrics{Total: 1, MinExistingGap: profileDistanceUnset()}); got != 0 {
+		t.Fatalf("one relation: gap = %d, want 0", got)
+	}
+	if got := minRelationGapMetric(relationMetrics{Total: 3, MinExistingGap: 4}); got != 4 {
+		t.Fatalf("three relations: gap = %d, want 4", got)
+	}
+}

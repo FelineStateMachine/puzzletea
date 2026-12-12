@@ -22,16 +22,34 @@ type templateCacheKey struct {
 	maxArea int
 }
 
-type failedStateKey struct {
-	x, y      int
-	maxW      int
-	maxH      int
-	remaining int
-}
-
 type partitionSearchState struct {
 	templateCache map[templateCacheKey][]dim
-	failedStates  map[failedStateKey]bool
+	// failedStates holds occupancy masks known to have no partition. The
+	// mask is the whole search state: anchor, bounds and remaining area all
+	// follow from it, and two states that differ anywhere can differ in
+	// outcome.
+	failedStates map[string]bool
+	mask         []byte
+}
+
+// occupancyKey packs the grid's covered cells into a bitmask string.
+func (s *partitionSearchState) occupancyKey(grid [][]int, width, height int) string {
+	n := (width*height + 7) / 8
+	if cap(s.mask) < n {
+		s.mask = make([]byte, n)
+	}
+	mask := s.mask[:n]
+	clear(mask)
+	i := 0
+	for y := range height {
+		for x := range width {
+			if grid[y][x] != -1 {
+				mask[i/8] |= 1 << (i % 8)
+			}
+			i++
+		}
+	}
+	return string(mask)
 }
 
 // GeneratePuzzleSeeded creates a Shikaku puzzle with a deterministic RNG.
@@ -222,9 +240,9 @@ func selectMostConstrainedAnchor(
 func partitionGrid(grid [][]int, width, height, maxRectSize int, partitions *[]genRect, rng *rand.Rand) bool {
 	state := partitionSearchState{
 		templateCache: make(map[templateCacheKey][]dim, width*height),
-		failedStates:  make(map[failedStateKey]bool, width*height),
+		failedStates:  make(map[string]bool, width*height),
 	}
-	return partitionGridRec(grid, width, height, maxRectSize, partitions, rng, &state, width*height)
+	return partitionGridRec(grid, width, height, maxRectSize, partitions, rng, &state)
 }
 
 func partitionGridRec(
@@ -235,9 +253,8 @@ func partitionGridRec(
 	partitions *[]genRect,
 	rng *rand.Rand,
 	state *partitionSearchState,
-	remaining int,
 ) bool {
-	x, y, maxW, maxH, candidates, found := selectMostConstrainedAnchor(
+	x, y, _, _, candidates, found := selectMostConstrainedAnchor(
 		grid,
 		width,
 		height,
@@ -248,7 +265,7 @@ func partitionGridRec(
 		return true
 	}
 
-	failKey := failedStateKey{x: x, y: y, maxW: maxW, maxH: maxH, remaining: remaining}
+	failKey := state.occupancyKey(grid, width, height)
 	if state.failedStates[failKey] {
 		return false
 	}
@@ -276,7 +293,6 @@ func partitionGridRec(
 			partitions,
 			rng,
 			state,
-			remaining-(c.w*c.h),
 		) {
 			return true
 		}
