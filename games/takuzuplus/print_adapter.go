@@ -14,7 +14,7 @@ var takuzuPlusRules = []string{
 // BuildPrintable decodes a Takuzu+ save into a Takuzu grid with its
 // relation clues.
 func BuildPrintable(save []byte) (pdfexport.Printable, error) {
-	var exported Save
+	var exported takuzu.Save
 	if ok, err := pdfexport.DecodeSave(save, &exported, "takuzu+"); !ok || err != nil {
 		return nil, err
 	}

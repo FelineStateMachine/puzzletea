@@ -5,6 +5,7 @@ import (
 
 	"github.com/FelineStateMachine/puzzletea/game"
 	"github.com/FelineStateMachine/puzzletea/gameentry"
+	"github.com/FelineStateMachine/puzzletea/games/takuzu"
 	"github.com/FelineStateMachine/puzzletea/puzzle"
 )
 
@@ -46,7 +47,7 @@ var Definition = puzzle.NewDefinition(puzzle.DefinitionSpec{
 var Entry = gameentry.NewEntry(gameentry.EntrySpec{
 	Definition: Definition,
 	Help:       HelpContent,
-	Import:     game.AdaptImport(ImportModel),
+	Import:     game.AdaptImport(takuzu.ImportPlusModel),
 	DefaultElo: 1600,
 	Elo:        game.EloFunc(spawnElo),
 	Print:      BuildPrintable,

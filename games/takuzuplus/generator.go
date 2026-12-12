@@ -6,7 +6,6 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
-	"sync"
 
 	"github.com/FelineStateMachine/puzzletea/games/takuzu"
 )
@@ -53,7 +52,7 @@ func generatePuzzleSeeded(complete grid, size int, prefilled float64, profile re
 			bestPenalty = penalty
 			bestPuzzle = puzzle.clone()
 			bestProvided = cloneProvided(provided)
-			bestRelations = rels.clone()
+			bestRelations = rels.Clone()
 		}
 		if penalty == 0 {
 			return puzzle, provided, rels
@@ -97,8 +96,8 @@ func generatePuzzleAttempt(
 			}
 
 			remainingRemovals := filled - targetFilled
-			relationShortage := desiredRelations - countRelations(rels)
-			preferRelation := countRelations(rels) < profile.MaxRelations &&
+			relationShortage := desiredRelations - rels.Count()
+			preferRelation := rels.Count() < profile.MaxRelations &&
 				shouldPreferRelationRemoval(relationShortage, remainingRemovals, rng)
 
 			if preferRelation {
@@ -115,7 +114,7 @@ func generatePuzzleAttempt(
 				continue
 			}
 
-			if !preferRelation && countRelations(rels) < profile.MaxRelations &&
+			if !preferRelation && rels.Count() < profile.MaxRelations &&
 				tryRelationRemoval(puzzle, complete, provided, rels, size, profile, cell, rng) {
 				filled--
 				progress = true
@@ -127,15 +126,15 @@ func generatePuzzleAttempt(
 		}
 	}
 
-	for countRelations(rels) < desiredRelations {
+	for rels.Count() < desiredRelations {
 		if !tryPostPassRelationRemoval(puzzle, complete, provided, rels, size, profile, rng) {
 			break
 		}
 		filled--
 	}
 
-	for countRelations(rels) < profile.MinRelations || additiveRelationsNeeded(profile, size, rels, provided) {
-		if countRelations(rels) >= profile.MaxRelations {
+	for rels.Count() < profile.MinRelations || additiveRelationsNeeded(profile, size, rels, provided) {
+		if rels.Count() >= profile.MaxRelations {
 			break
 		}
 		if !tryAdditiveRelation(complete, provided, rels, size, profile, rng) {
@@ -166,8 +165,8 @@ func tryDirectRemoval(puzzle grid, provided [][]bool, rels relations, size int, 
 }
 
 func removalBreaksUniqueness(puzzle grid, size int, rels relations, cell cellPos) bool {
-	solver := pairSolverFor(size, rels)
-	defer pairSolvers[size].Put(solver)
+	solver, _ := takuzu.AcquirePairSolver(size, rels)
+	defer solver.Release()
 	return flipHasSolution(solver, puzzle, cell)
 }
 
@@ -182,31 +181,6 @@ func flipHasSolution(solver *takuzu.PairSolver, puzzle grid, cell cellPos) bool 
 	found := solver.Count(puzzle, 1) > 0
 	puzzle[cell.y][cell.x] = saved
 	return found
-}
-
-var pairSolvers = func() map[int]*sync.Pool {
-	pools := make(map[int]*sync.Pool)
-	for size := 2; size <= 16; size += 2 {
-		pools[size] = &sync.Pool{New: func() any { return takuzu.NewPairSolver(size) }}
-	}
-	return pools
-}()
-
-func pairSolverFor(size int, rels relations) *takuzu.PairSolver {
-	solver := pairSolvers[size].Get().(*takuzu.PairSolver)
-	for y := range size {
-		for x := range size - 1 {
-			rel := rels.horizontal[y][x]
-			solver.SetPair(true, x, y, rel == relationSame, rel == relationDiff)
-		}
-	}
-	for y := range size - 1 {
-		for x := range size {
-			rel := rels.vertical[y][x]
-			solver.SetPair(false, x, y, rel == relationSame, rel == relationDiff)
-		}
-	}
-	return solver
 }
 
 func tryRelationRemoval(
@@ -425,16 +399,16 @@ func additiveRelationsNeeded(profile relationProfile, size int, rels relations, 
 
 func adjacentRelationCandidates(rels relations, x, y, size int) []relationCandidate {
 	candidates := make([]relationCandidate, 0, 4)
-	if x > 0 && rels.horizontal[y][x-1] == relationNone {
+	if x > 0 && rels.Horizontal[y][x-1] == relationNone {
 		candidates = append(candidates, relationCandidate{horizontal: true, x: x - 1, y: y})
 	}
-	if x < size-1 && rels.horizontal[y][x] == relationNone {
+	if x < size-1 && rels.Horizontal[y][x] == relationNone {
 		candidates = append(candidates, relationCandidate{horizontal: true, x: x, y: y})
 	}
-	if y > 0 && rels.vertical[y-1][x] == relationNone {
+	if y > 0 && rels.Vertical[y-1][x] == relationNone {
 		candidates = append(candidates, relationCandidate{horizontal: false, x: x, y: y - 1})
 	}
-	if y < size-1 && rels.vertical[y][x] == relationNone {
+	if y < size-1 && rels.Vertical[y][x] == relationNone {
 		candidates = append(candidates, relationCandidate{horizontal: false, x: x, y: y})
 	}
 	return candidates
@@ -444,14 +418,14 @@ func allUnusedRelationCandidates(rels relations, size int) []relationCandidate {
 	candidates := make([]relationCandidate, 0, 2*size*(size-1))
 	for y := range size {
 		for x := range size - 1 {
-			if rels.horizontal[y][x] == relationNone {
+			if rels.Horizontal[y][x] == relationNone {
 				candidates = append(candidates, relationCandidate{horizontal: true, x: x, y: y})
 			}
 		}
 	}
 	for y := range size - 1 {
 		for x := range size {
-			if rels.vertical[y][x] == relationNone {
+			if rels.Vertical[y][x] == relationNone {
 				candidates = append(candidates, relationCandidate{horizontal: false, x: x, y: y})
 			}
 		}
@@ -461,18 +435,18 @@ func allUnusedRelationCandidates(rels relations, size int) []relationCandidate {
 
 func applyRelationCandidate(rels relations, candidate relationCandidate, complete grid) {
 	if candidate.horizontal {
-		rels.horizontal[candidate.y][candidate.x] = relationForValues(complete[candidate.y][candidate.x], complete[candidate.y][candidate.x+1])
+		rels.Horizontal[candidate.y][candidate.x] = relationForValues(complete[candidate.y][candidate.x], complete[candidate.y][candidate.x+1])
 		return
 	}
-	rels.vertical[candidate.y][candidate.x] = relationForValues(complete[candidate.y][candidate.x], complete[candidate.y+1][candidate.x])
+	rels.Vertical[candidate.y][candidate.x] = relationForValues(complete[candidate.y][candidate.x], complete[candidate.y+1][candidate.x])
 }
 
 func clearRelationCandidate(rels relations, candidate relationCandidate) {
 	if candidate.horizontal {
-		rels.horizontal[candidate.y][candidate.x] = relationNone
+		rels.Horizontal[candidate.y][candidate.x] = relationNone
 		return
 	}
-	rels.vertical[candidate.y][candidate.x] = relationNone
+	rels.Vertical[candidate.y][candidate.x] = relationNone
 }
 
 func relationEndpoints(candidate relationCandidate) (ax, ay, bx, by int) {
