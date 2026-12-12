@@ -1,7 +1,8 @@
 # First run: the home screen, a guide, a new Nonogram at a chosen Elo,
 # then back home to see Resume, Quick play and Saved games fill in.
 # Uses the home screen's shortcut letters rather than counted arrow presses,
-# so reordering home items does not break it.
+# so reordering home items does not break it. Nonogram comes pre-ticked from
+# a saved Create preset, so adding or renaming games does not break it either.
 Output vhs/menu.gif
 
 Set Theme "Treehouse"
@@ -15,6 +16,13 @@ Set BorderRadius 14
 Set TypingSpeed 40ms
 
 Source vhs/setup.tape
+
+# Remember Nonogram as the last Create pick, the way a returning player would.
+Hide
+Type `mkdir -p .puzzletea && echo '{"create":{"selected_leaf_ids":["nonogram/nonogram"]}}' > .puzzletea/config.json && clear`
+Enter
+Wait@10s /^\$/
+Show
 
 Type 'puzzletea --theme "Treehouse"'
 Sleep 400ms
@@ -51,21 +59,9 @@ Sleep 500ms
 Escape
 Sleep 800ms
 
-# n: New puzzle. Tick Nonogram, set the Elo, generate with g
+# n: New puzzle. Nonogram is already ticked; set the Elo, generate with g
 Type "n"
-Sleep 1.2s
-Down
-Sleep 200ms
-Down
-Sleep 200ms
-Down
-Sleep 200ms
-Down
-Sleep 200ms
-Down
-Sleep 400ms
-Space
-Sleep 700ms
+Sleep 1.5s
 Tab
 Sleep 400ms
 Backspace 4

@@ -16,43 +16,108 @@ Sleep 500ms
 Enter
 Sleep 2s
 
-# Navigate between islands
-Right
+# Solve the whole board. The cursor hops between islands; enter picks one,
+# arrows lay a bridge that way (press again for a double), enter lets go.
+# TestHashiTapeSolvesPuzzle in vhs/tapes_test.go replays these presses.
+
+# Top-left 4: a double bridge across to the 6
+Enter
 Sleep 400ms
 Right
-Sleep 400ms
-
-# Select island to enter bridge mode
-Enter
-Sleep 500ms
-
-# Build a bridge to the right
+Sleep 300ms
 Right
 Sleep 500ms
-
-# Deselect
 Enter
-Sleep 500ms
-
-# Navigate to another island
-Down
-Down
 Sleep 400ms
 
-# Select and build downward bridge
+# The 6: double up to the 2, double down to the 3
+Right
+Sleep 400ms
 Enter
-Sleep 500ms
+Sleep 300ms
+Up
+Sleep 300ms
+Up
+Sleep 300ms
+Down
+Sleep 300ms
 Down
 Sleep 500ms
+Enter
+Sleep 400ms
 
-# Build double bridge (cycle 1 -> 2)
+# The 3 sends one bridge left to the other 3
+Down
+Sleep 400ms
+Enter
+Sleep 300ms
+Left
+Sleep 500ms
+Enter
+Sleep 400ms
+
+# That 3 finishes with a double up to the 2
+Left
+Sleep 400ms
+Enter
+Sleep 300ms
+Up
+Sleep 300ms
+Up
+Sleep 500ms
+Enter
+Sleep 400ms
+
+# Back along the bridges to the 4: one left, one down
+Right
+Sleep 300ms
+Up
+Sleep 300ms
+Left
+Sleep 400ms
+Enter
+Sleep 300ms
+Left
+Sleep 300ms
 Down
 Sleep 500ms
-
-# Deselect the island
 Enter
-Sleep 500ms
+Sleep 400ms
 
-# Finish on the full controls list
-Ctrl+H
+# Down the left edge: 2, 3, 3
+Left
+Sleep 400ms
+Enter
+Sleep 300ms
+Down
+Sleep 400ms
+Enter
+Sleep 300ms
+Down
+Sleep 400ms
+Enter
+Sleep 300ms
+Down
+Sleep 300ms
+Down
+Sleep 400ms
+Enter
+Sleep 300ms
+Down
+Sleep 400ms
+Enter
+Sleep 300ms
+Right
+Sleep 400ms
+Enter
+Sleep 300ms
+
+# Last island: a double bridge up closes the network
+Right
+Sleep 400ms
+Enter
+Sleep 300ms
+Up
+Sleep 300ms
+Up
 Sleep 3s
