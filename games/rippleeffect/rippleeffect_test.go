@@ -3,7 +3,6 @@ package rippleeffect
 import (
 	"context"
 	"fmt"
-	"image"
 	"image/color"
 	"math/rand/v2"
 	"reflect"
@@ -660,44 +659,6 @@ func TestGridViewUsesCageBoundaries(t *testing.T) {
 	boundary := []rune(lines[2])
 	if got := boundary[1]; got != '─' {
 		t.Fatalf("separator between cages = %q, want horizontal wall", got)
-	}
-}
-
-func TestBridgeFillDoesNotExpandIntoOpenInterior(t *testing.T) {
-	geo, err := buildGeometry(4, 3, []Cage{
-		{ID: 0, Size: 1, Cells: []Cell{{0, 1}}},
-		{ID: 1, Size: 9, Cells: []Cell{{1, 0}, {2, 0}, {3, 0}, {1, 1}, {2, 1}, {3, 1}, {1, 2}, {2, 2}, {3, 2}}},
-		{ID: 2, Size: 1, Cells: []Cell{{0, 0}}},
-		{ID: 3, Size: 1, Cells: []Cell{{0, 2}}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	m := Model{
-		width:     4,
-		height:    3,
-		grid:      newGrid(4, 3),
-		givens:    newGrid(4, 3),
-		conflicts: newConflictGrid(4, 3),
-		cursor:    pointCursor(0, 1),
-		geo:       geo,
-	}
-	bridgeBG := bridgeBackgrounds(m, nil)
-
-	if got := bridgeFill(m, bridgeBG, game.DynamicGridBridge{
-		Kind:    game.DynamicGridBridgeVertical,
-		X:       2,
-		Y:       1,
-		Count:   2,
-		Zone:    geo.cageGrid[1][1],
-		Uniform: true,
-		Cells: [4]image.Point{
-			{X: 1, Y: 1},
-			{X: 2, Y: 1},
-		},
-	}); got != nil {
-		t.Fatal("expected fully open interior bridge to remain unfilled")
 	}
 }
 

@@ -1,9 +1,6 @@
 package stats
 
-const (
-	CardInnerWidth = 30
-	CardHeight     = 8
-)
+const CardInnerWidth = 30
 
 const (
 	panelChrome   = 8

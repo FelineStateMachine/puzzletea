@@ -113,14 +113,6 @@ func derivePalette(t Theme) Palette {
 	linked := ansi[6]
 	highlight := ansi[14]
 	secondary := ansi[12]
-	highlightSrc := linked
-	_ = highlightSrc
-
-	accentBG := Blend(bg, accent, blendAccentBG)
-	successBG := Blend(bg, success, blendSuccessBG)
-	errorBG := Blend(bg, errorFG, blendErrorBG)
-	selectionBG := Blend(surface, highlight, blendSelectionBG)
-	highlightBG := Blend(surface, linked, blendHighlightBG)
 
 	p := Palette{
 		BG:      bg,
@@ -145,15 +137,10 @@ func derivePalette(t Theme) Palette {
 		Secondary:     secondary,
 		Tertiary:      ansi[5],
 
-		AccentBG:    accentBG,
-		SuccessBG:   successBG,
-		ErrorBG:     errorBG,
-		SelectionBG: selectionBG,
-		HighlightBG: highlightBG,
-
 		ANSI: ansi,
 	}
 
+	// enforcePaletteContrast derives the blended backgrounds.
 	return enforcePaletteContrast(p)
 }
 
