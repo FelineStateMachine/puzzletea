@@ -32,7 +32,7 @@ const PackSpecSchemaV2 = "puzzletea.pack.v2"
 const (
 	DefaultTitle       = "PuzzleTea Sampler"
 	DefaultHeader      = "A small mixed pack that highlights a few PuzzleTea puzzle styles."
-	DefaultAdvert      = "Find more puzzles at github.com/FelineStateMachine/puzzletea"
+	DefaultAdvert      = pdfexport.DefaultAdvert
 	DefaultSheetLayout = "half-letter"
 )
 
@@ -209,7 +209,7 @@ func Run(ctx context.Context, spec Spec) (Result, error) {
 	}
 
 	docs := []pdfexport.PackDocument{doc}
-	puzzles := flattenPuzzles(docs)
+	puzzles := pdfexport.FlattenPuzzles(docs)
 	AnnotatePuzzlesForPrint(puzzles)
 
 	shuffleSeed := strings.TrimSpace(plan.spec.Seed)
@@ -469,8 +469,8 @@ func generateRecords(
 					Name:                 namegen.GenerateSeeded(nameRNG),
 					Game:                 selection.gameType,
 					Mode:                 selection.modeTitle,
-					TargetDifficultyElo:  intPtrFromReportElo(generated.Report.TargetElo, generated.Report.Confidence),
-					ActualDifficultyElo:  intPtrFromReportElo(generated.Report.ActualElo, generated.Report.Confidence),
+					TargetDifficultyElo:  pdfexport.EloPtr(generated.Report.TargetElo, generated.Report.Confidence),
+					ActualDifficultyElo:  pdfexport.EloPtr(generated.Report.ActualElo, generated.Report.Confidence),
 					DifficultyConfidence: string(generated.Report.Confidence),
 					Save:                 generated.SaveData,
 				},
@@ -479,14 +479,6 @@ func generateRecords(
 	}
 
 	return records, nil
-}
-
-func intPtrFromReportElo(elo difficulty.Elo, confidence difficulty.Confidence) *int {
-	if confidence == "" {
-		return nil
-	}
-	v := int(elo)
-	return &v
 }
 
 func scopedPackEloSeed(seed string, generatedAt time.Time, gameType, mode string, index int) string {
