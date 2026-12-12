@@ -29,10 +29,7 @@ var DefaultKeyMap = KeyMap{
 }
 
 func (m *Model) updateKeyBindings() {
-	m.keys.Up.SetEnabled(m.cursor.Y > 0)
-	m.keys.Down.SetEnabled(m.cursor.Y < m.puzzle.Size-1)
-	m.keys.Left.SetEnabled(m.cursor.X > 0)
-	m.keys.Right.SetEnabled(m.cursor.X < m.puzzle.Size-1)
+	m.keys.LimitTo(m.cursor, m.puzzle.Size-1, m.puzzle.Size-1)
 
 	current := m.puzzle.Tiles[m.cursor.Y][m.cursor.X]
 	canAct := !m.state.solved && isActive(current)

@@ -78,28 +78,10 @@ func cellView(val rune, isProvided, isCursor, inCursorRow, inCursorCol, solved, 
 		text = conflictText(text)
 	}
 	if isCursor {
-		text = cursorText(text)
+		text = game.CursorCellText(text)
 	}
 
 	return style.Width(cellWidth).AlignHorizontal(lipgloss.Center).Render(text)
-}
-
-func cursorText(text string) string {
-	runes := []rune(text)
-	if len(runes) != cellWidth {
-		return text
-	}
-
-	switch {
-	case runes[0] == ' ' && runes[cellWidth-1] == ' ':
-		return game.CursorLeft + string(runes[1]) + game.CursorRight
-	case runes[cellWidth-1] == ' ':
-		return game.CursorLeft + string(runes[:cellWidth-1])
-	case runes[0] == ' ':
-		return string(runes[1:]) + game.CursorRight
-	default:
-		return text
-	}
 }
 
 func conflictText(text string) string {

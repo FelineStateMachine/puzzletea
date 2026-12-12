@@ -24,11 +24,7 @@ type Model struct {
 	modeTitle    string
 	showFullHelp bool
 	maxCellValue int
-	termWidth    int
-	termHeight   int
-	originX      int
-	originY      int
-	originValid  bool
+	origin       game.GridOrigin
 }
 
 func New(mode Mode, puzzle Puzzle) (game.Gamer, error) {
@@ -54,11 +50,9 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	switch msg := msg.(type) {
 	case game.HelpToggleMsg:
 		m.showFullHelp = msg.Show
-		m.originValid = false
+		m.origin.Invalidate()
 	case tea.WindowSizeMsg:
-		m.termWidth = msg.Width
-		m.termHeight = msg.Height
-		m.originValid = false
+		m.origin.Resize(msg.Width, msg.Height)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			if col, row, ok := m.screenToGrid(msg.X, msg.Y); ok {

@@ -10,7 +10,7 @@ import (
 const cellWidth = 3
 
 func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
-	ox, oy := m.cachedGridOrigin()
+	ox, oy := m.origin.Get(m.gridOrigin)
 	lx := screenX - ox
 	ly := screenY - oy
 	if lx < 0 || ly < 0 {
@@ -27,27 +27,17 @@ func (m *Model) screenToGrid(screenX, screenY int) (col, row int, ok bool) {
 	return col, row, true
 }
 
-func (m *Model) cachedGridOrigin() (x, y int) {
-	if m.originValid {
-		return m.originX, m.originY
-	}
-	x, y = m.gridOrigin()
-	m.originX, m.originY = x, y
-	m.originValid = true
-	return x, y
-}
-
 func (m *Model) gridOrigin() (x, y int) {
 	gameView := m.View()
 	viewWidth := lipgloss.Width(gameView)
 	viewHeight := lipgloss.Height(gameView)
 
-	if viewWidth > m.termWidth {
-		viewWidth = m.termWidth
+	if viewWidth > m.origin.Width() {
+		viewWidth = m.origin.Width()
 	}
 
-	centerX := max((m.termWidth-viewWidth)/2, 0)
-	centerY := max((m.termHeight-viewHeight)/2, 0)
+	centerX := max((m.origin.Width()-viewWidth)/2, 0)
+	centerY := max((m.origin.Height()-viewHeight)/2, 0)
 
 	title := game.TitleBarView("Word Search", m.modeTitle, m.solved)
 	titleHeight := strings.Count(title, "\n") + 1

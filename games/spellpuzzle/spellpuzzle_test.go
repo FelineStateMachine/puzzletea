@@ -434,8 +434,7 @@ func TestShuffleReordersVisibleBankAndPreservesTrace(t *testing.T) {
 
 func TestMouseTraceSubmission(t *testing.T) {
 	m := testPuzzle(t)
-	m.termWidth = 100
-	m.termHeight = 40
+	m.origin.Resize(100, 40)
 	x0, y := m.bankOrigin()
 
 	next, _ := m.Update(tea.MouseClickMsg{X: x0 + 1, Y: y, Button: tea.MouseLeft})
@@ -455,8 +454,7 @@ func TestMouseTraceSubmission(t *testing.T) {
 
 func TestMouseHoverDoesNotHighlightWithoutDrag(t *testing.T) {
 	m := testPuzzle(t)
-	m.termWidth = 100
-	m.termHeight = 40
+	m.origin.Resize(100, 40)
 	x, y := m.bankOrigin()
 
 	next, _ := m.Update(tea.MouseMotionMsg{X: x + 1, Y: y})

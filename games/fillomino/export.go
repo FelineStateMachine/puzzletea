@@ -21,7 +21,7 @@ func (m Model) GetSave() ([]byte, error) {
 		Width:        m.width,
 		Height:       m.height,
 		State:        encodeGrid(m.grid),
-		Provided:     serializeProvided(m.provided),
+		Provided:     game.EncodeMask(m.provided),
 		ModeTitle:    m.modeTitle,
 		MaxCellValue: m.maxCellValue,
 	}
@@ -45,7 +45,7 @@ func ImportModel(data []byte) (*Model, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode fillomino state: %w", err)
 	}
-	provided := deserializeProvided(save.Provided, save.Width, save.Height)
+	provided := game.DecodeMask(save.Provided, save.Width, save.Height)
 	for y := range save.Height {
 		for x := range save.Width {
 			if provided[y][x] && state[y][x] == 0 {
