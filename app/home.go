@@ -197,35 +197,15 @@ func (m model) themeDetail() string {
 	return m.cfg.Theme
 }
 
-// refreshHome rebuilds the home menu from current data, keeping the cursor
-// on the item that was selected.
-func (m model) refreshHome() model {
-	selected := m.nav.home.SelectedAction()
-	if screen, ok := m.screens[mainMenuView].(homeScreen); ok {
-		selected = screen.menu.SelectedAction()
-	}
-	m.nav.home = m.buildHomeMenu()
+// refresh rebuilds the home menu from current data, keeping the cursor on
+// the item that was selected.
+func (s homeScreen) refresh(m model) (screenModel, error) {
+	selected := s.menu.SelectedAction()
+	s.menu = m.buildHomeMenu()
 	if selected != "" {
-		m.nav.home.SelectAction(selected)
+		s.menu.SelectAction(selected)
 	}
-	return m.initScreen(mainMenuView)
-}
-
-// showScreen switches to a menu screen. Screens that display live data are
-// reloaded so they reflect whatever just happened in a game.
-func (m model) showScreen(target viewState) model {
-	m.state = target
-	switch target {
-	case mainMenuView:
-		return m.refreshHome()
-	case continueView:
-		return m.refreshSavedGames()
-	case weeklyView:
-		m = m.refreshWeeklyBrowser()
-		return m.initScreen(weeklyView)
-	default:
-		return m.resizeActiveScreen()
-	}
+	return s, nil
 }
 
 // resumeLatestAction reopens the most recently played unfinished game.
@@ -234,7 +214,7 @@ type resumeLatestAction struct{}
 func (a resumeLatestAction) applyToModel(m model) (model, tea.Cmd) {
 	rec, ok := latestUnfinished(m.listSavedGames())
 	if !ok {
-		return m.setErrorf("No unfinished puzzle to resume.").refreshHome(), nil
+		return m.setErrorf("No unfinished puzzle to resume.").loadScreen(mainMenuView), nil
 	}
 	m, _ = m.importAndActivateRecord(rec)
 	return m, nil
@@ -245,11 +225,6 @@ func (a resumeLatestAction) applyToModel(m model) (model, tea.Cmd) {
 type quickPlayAction struct{}
 
 func (a quickPlayAction) applyToModel(m model) (model, tea.Cmd) {
-	createCfg := config.CreateConfig{}
-	if m.cfg != nil {
-		createCfg = m.cfg.Create
-	}
-	m.create = newCreateState(createCfg, m.width)
 	m = m.clearNotice()
-	return m.generateFromCreate(mainMenuView)
+	return m.generateFromCreate(newCreateState(m.createConfig(), m.width), mainMenuView)
 }

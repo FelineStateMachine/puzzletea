@@ -46,6 +46,7 @@ func TestGeneratingEscapeCancelsActiveSpawn(t *testing.T) {
 			},
 		},
 	}
+	m = m.loadScreen(generatingView)
 
 	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	got := next.(model)

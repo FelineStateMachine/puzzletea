@@ -2,17 +2,14 @@ package app
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/FelineStateMachine/puzzletea/daily"
 	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/stats"
 	"github.com/FelineStateMachine/puzzletea/store"
-	"github.com/FelineStateMachine/puzzletea/ui"
 
 	"charm.land/bubbles/v2/viewport"
-	tea "charm.land/bubbletea/v2"
 )
 
 // loadProfile reads the player's profile banner and per-game stat cards.
@@ -57,24 +54,11 @@ func (m model) loadProfile(now time.Time) (stats.ProfileBanner, []stats.Card, er
 	return profile, cards, nil
 }
 
-func (m model) handleStatsEnter() (model, tea.Cmd) {
-	m = m.clearNotice()
-
+// loadStats reads the stats screen's profile and cards.
+func (m model) loadStats() (statsState, error) {
 	profile, cards, err := m.loadProfile(time.Now())
 	if err != nil {
-		message := err.Error()
-		return m.setErrorf("%s", strings.ToUpper(message[:1])+message[1:]), nil
+		return statsState{}, err
 	}
-	m.stats.cards = cards
-	m.stats.profile = profile
-
-	statsWidth, statsHeight := statsViewportSize(m.width, m.height, m.stats.cards)
-	m.stats.viewport = viewport.New(
-		viewport.WithWidth(statsWidth),
-		viewport.WithHeight(statsHeight),
-	)
-	m.stats.viewport.SetContent(ui.RenderStatsCardGrid(m.stats.cards, statsWidth))
-	m.state = statsView
-	m = m.initScreen(statsView)
-	return m, nil
+	return statsState{cards: cards, profile: profile, viewport: viewport.New()}, nil
 }

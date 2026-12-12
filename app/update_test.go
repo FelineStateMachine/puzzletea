@@ -152,10 +152,10 @@ func TestImportAndActivateRecordSuccessFlag(t *testing.T) {
 	}
 
 	next, ok := (model{
-		state:  mainMenuView,
-		width:  80,
-		height: 24,
-		help:   helpState{showFull: true},
+		state:        mainMenuView,
+		width:        80,
+		height:       24,
+		showFullHelp: true,
 	}).importAndActivateRecord(rec)
 	if !ok {
 		t.Fatal("expected known game type import to succeed")
@@ -348,9 +348,6 @@ func TestEnterOnSolvedLatestWeeklyCompletesAndQueuesNext(t *testing.T) {
 			weeklyAdvance:   &weekly.Info{Year: year, Week: weekNumber, Index: 1},
 			completionSaved: false,
 		},
-		weekly: weeklyState{
-			cursor: weekly.StartOfWeek(year, weekNumber, time.Local),
-		},
 	}
 
 	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -383,16 +380,13 @@ func TestMoveWeeklyWeekDoesNotAdvancePastCurrentWeek(t *testing.T) {
 	current := weekly.Current(time.Now())
 	currentCursor := weekly.StartOfWeek(current.Year, current.Week, time.Local)
 
-	m := model{
-		store: s,
-		weekly: weeklyState{
-			cursor: currentCursor,
-		},
-	}
+	m := model{store: s}
+	m = m.showWeek(currentCursor)
 
-	got := m.moveWeeklyWeek(1)
-	if !got.weekly.cursor.Equal(currentCursor) {
-		t.Fatalf("weeklyCursor = %v, want %v", got.weekly.cursor, currentCursor)
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	got := next.(model).screens[weeklyView].(weeklyScreen).weekly.cursor
+	if !got.Equal(currentCursor) {
+		t.Fatalf("weeklyCursor = %v, want %v", got, currentCursor)
 	}
 }
 

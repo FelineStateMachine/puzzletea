@@ -45,18 +45,14 @@ func (c sessionController) cancelActiveSpawn() {
 func (c sessionController) startEloSpawn(spawner game.EloSpawner, seed string, elo difficulty.Elo, request spawnRequest) tea.Cmd {
 	ctx, jobID := c.beginSpawnContext()
 	c.model.session.spawn = &request
-	c.model.state = generatingView
-	*c.model = c.model.clearNotice()
-	*c.model = c.model.initScreen(generatingView)
+	*c.model = c.model.openScreen(generatingView)
 	return tea.Batch(c.model.spinner.Tick, spawnEloCmd(spawner, seed, elo, ctx, jobID))
 }
 
 func (c sessionController) startSeededSpawn(spawner game.SeededSpawner, rng *rand.Rand, request spawnRequest) tea.Cmd {
 	ctx, jobID := c.beginSpawnContext()
 	c.model.session.spawn = &request
-	c.model.state = generatingView
-	*c.model = c.model.clearNotice()
-	*c.model = c.model.initScreen(generatingView)
+	*c.model = c.model.openScreen(generatingView)
 	return tea.Batch(c.model.spinner.Tick, spawnSeededCmd(spawner, rng, ctx, jobID))
 }
 
@@ -127,7 +123,7 @@ func difficultyMetadataFromSpawnReport(report difficulty.Report) sessionflow.Dif
 }
 
 func (c sessionController) activateGame(g game.Gamer, activeGameID int64, completionSaved bool, options gameOpenOptions) {
-	g, _ = g.Update(game.HelpToggleMsg{Show: c.model.help.showFull})
+	g, _ = g.Update(game.HelpToggleMsg{Show: c.model.showFullHelp})
 	g, _ = g.Update(tea.WindowSizeMsg{Width: c.model.width, Height: c.model.height})
 
 	c.model.session.game = g

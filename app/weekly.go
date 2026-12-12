@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"time"
@@ -35,41 +36,45 @@ func (r weeklyRow) tableRow() table.Row {
 	}
 }
 
-func (m model) enterWeeklyView() (model, tea.Cmd) {
+// currentWeekCursor is the start of the current weekly gauntlet week.
+func currentWeekCursor() time.Time {
 	current := weekly.Current(time.Now())
-	m.weekly.cursor = weekly.StartOfWeek(current.Year, current.Week, time.Local)
-	m = m.refreshWeeklyBrowser()
-	m.state = weeklyView
-	m = m.initScreen(weeklyView)
-	return m, nil
+	return weekly.StartOfWeek(current.Year, current.Week, time.Local)
 }
 
-func (m model) refreshWeeklyBrowser() model {
-	year, weekNumber := m.selectedWeek()
+// loadWeekly builds the weekly browser for the week starting at cursor. On a
+// store error it returns the browser with the rows it could build.
+func (m model) loadWeekly(cursor time.Time) (weeklyState, error) {
+	w := weeklyState{cursor: cursor}
+	year, weekNumber := resolvedWeekCursor(cursor).ISOWeek()
 	games, err := m.store.ListWeeklyGames(year, weekNumber)
 	if err != nil {
-		m = m.setErrorf("Could not load weekly puzzles: %v", err)
+		err = fmt.Errorf("could not load weekly puzzles: %w", err)
 		games = nil
-	} else {
-		m = m.clearNotice()
 	}
 
-	if m.isCurrentWeeklySelection() {
-		m.weekly.rows = buildCurrentWeeklyRows(year, weekNumber, games)
+	if isCurrentWeeklySelection(cursor) {
+		w.rows = buildCurrentWeeklyRows(year, weekNumber, games)
 	} else {
-		m.weekly.rows = buildReviewWeeklyRows(games)
+		w.rows = buildReviewWeeklyRows(games)
 	}
 
-	rows := make([]table.Row, 0, len(m.weekly.rows))
-	for _, row := range m.weekly.rows {
+	rows := make([]table.Row, 0, len(w.rows))
+	for _, row := range w.rows {
 		rows = append(rows, row.tableRow())
 	}
-	m.weekly.table = ui.InitWeeklyTable(rows, m.height)
-	return m
+	w.table = ui.InitWeeklyTable(rows, m.height)
+	return w, err
 }
 
-func (m model) isCurrentWeeklySelection() bool {
-	return isCurrentWeeklySelection(m.weekly.cursor)
+// showWeek switches the weekly browser to the week starting at cursor.
+func (m model) showWeek(cursor time.Time) model {
+	w, err := m.loadWeekly(cursor)
+	m = m.clearNotice().enterScreen(weeklyView, weeklyScreen{weekly: w})
+	if err != nil {
+		m = m.setErrorf("%s", capitalize(err.Error()))
+	}
+	return m
 }
 
 func isCurrentWeeklySelection(cursor time.Time) bool {
@@ -85,40 +90,18 @@ func weeklyPanelTitle(cursor time.Time) string {
 
 func resolvedWeekCursor(cursor time.Time) time.Time {
 	if cursor.IsZero() {
-		current := weekly.Current(time.Now())
-		return weekly.StartOfWeek(current.Year, current.Week, time.Local)
+		return currentWeekCursor()
 	}
 	return cursor
 }
 
-func (m model) selectedWeek() (int, int) {
-	return resolvedWeekCursor(m.weekly.cursor).ISOWeek()
-}
-
-func (m model) moveWeeklyWeek(delta int) model {
-	if m.weekly.cursor.IsZero() {
-		current := weekly.Current(time.Now())
-		m.weekly.cursor = weekly.StartOfWeek(current.Year, current.Week, time.Local)
+// shiftWeekCursor moves cursor by delta weeks, never past the current week.
+func shiftWeekCursor(cursor time.Time, delta int) time.Time {
+	next := weekly.AddWeeks(resolvedWeekCursor(cursor), delta)
+	if current := currentWeekCursor(); next.After(current) {
+		return current
 	}
-
-	nextCursor := weekly.AddWeeks(m.weekly.cursor, delta)
-	current := weekly.Current(time.Now())
-	currentCursor := weekly.StartOfWeek(current.Year, current.Week, time.Local)
-	if nextCursor.After(currentCursor) {
-		nextCursor = currentCursor
-	}
-
-	m.weekly.cursor = nextCursor
-	return m.refreshWeeklyBrowser()
-}
-
-func (m model) handleWeeklyEnter() (model, tea.Cmd) {
-	idx := m.weekly.table.Cursor()
-	if idx < 0 || idx >= len(m.weekly.rows) {
-		return m, nil
-	}
-
-	return m.openWeeklyRow(m.weekly.rows[idx])
+	return next
 }
 
 func (m model) openWeeklyRow(row weeklyRow) (model, tea.Cmd) {
@@ -184,15 +167,13 @@ func (m model) advanceSolvedWeekly() (model, tea.Cmd, bool) {
 
 	info := *m.session.weeklyAdvance
 	m = m.persistCompletionIfSolved()
-	m.weekly.cursor = weekly.StartOfWeek(info.Year, info.Week, time.Local)
-	m = m.refreshWeeklyBrowser()
-	m.state = weeklyView
-	m = m.initScreen(weeklyView)
-	if len(m.weekly.rows) == 0 || !m.weekly.rows[0].Playable {
+	m = m.showWeek(weekly.StartOfWeek(info.Year, info.Week, time.Local))
+	screen, _ := m.screens[weeklyView].(weeklyScreen)
+	if len(screen.weekly.rows) == 0 || !screen.weekly.rows[0].Playable {
 		return m, nil, true
 	}
 
-	next, cmd := m.openWeeklyRow(m.weekly.rows[0])
+	next, cmd := m.openWeeklyRow(screen.weekly.rows[0])
 	return next, cmd, true
 }
 

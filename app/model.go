@@ -8,11 +8,9 @@ import (
 
 	"github.com/FelineStateMachine/puzzletea/config"
 	"github.com/FelineStateMachine/puzzletea/game"
-	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/stats"
 	"github.com/FelineStateMachine/puzzletea/store"
 	"github.com/FelineStateMachine/puzzletea/theme"
-	"github.com/FelineStateMachine/puzzletea/ui"
 	"github.com/FelineStateMachine/puzzletea/weekly"
 
 	"charm.land/bubbles/v2/list"
@@ -33,7 +31,7 @@ const (
 	createView
 	exportView
 	generatingView
-	exportRunningView
+	exportingView
 	gameView
 	continueView
 	weeklyView
@@ -42,10 +40,6 @@ const (
 	statsView
 	themeSelectView
 )
-
-type navigationState struct {
-	home ui.HomeMenu
-}
 
 type weeklyState struct {
 	table  table.Model
@@ -64,13 +58,6 @@ type sessionState struct {
 	spawnCancel     context.CancelFunc
 	spawn           *spawnRequest
 	clock           playClock
-}
-
-type helpState struct {
-	selectList list.Model
-	category   registry.Entry
-	viewport   viewport.Model
-	showFull   bool
 }
 
 type statsState struct {
@@ -100,19 +87,16 @@ type spawnRequest struct {
 }
 
 type model struct {
-	state   viewState
+	state viewState
+	// screens owns the state of every screen built so far, keyed by view.
 	screens map[viewState]screenModel
 
-	nav     navigationState
-	cont    continueState
 	session sessionState
-	create  createState
-	weekly  weeklyState
-	help    helpState
-	stats   statsState
-	theme   themeState
 	debug   debugState
 	notice  noticeState
+
+	// showFullHelp expands key help in games and is kept across screens.
+	showFullHelp bool
 
 	spinner spinner.Model
 
@@ -146,7 +130,7 @@ func InitialModel(s *store.Store, cfg *config.Config, configPath string) model {
 		cfg:        cfg,
 		configPath: configPath,
 	}
-	return m.refreshHome()
+	return m.loadScreen(mainMenuView)
 }
 
 // InitialModelWithGame creates a model that starts directly in gameView,
@@ -167,7 +151,14 @@ func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string,
 			clock:           playClock{last: time.Now()},
 		},
 	}
-	return m.refreshHome()
+	return m.loadScreen(mainMenuView)
+}
+
+func (m model) createConfig() config.CreateConfig {
+	if m.cfg == nil {
+		return config.CreateConfig{}
+	}
+	return m.cfg.Create
 }
 
 func (m model) Init() tea.Cmd {
