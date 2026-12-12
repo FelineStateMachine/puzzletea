@@ -2,48 +2,38 @@ package spellpuzzle
 
 import (
 	"context"
-	"errors"
 	"math"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
 )
 
-func spawnElo(_ context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
 	mode := spellPuzzleModeForElo(elo)
-	var bestPuzzle GeneratedPuzzle
-	var bestReport difficulty.Report
-	haveBest := false
-	var lastErr error
-	for candidate := range difficulty.CandidateCount(elo) {
-		puzzle, err := GeneratePuzzleSeeded(mode, difficulty.EloRNG("spellpuzzle", difficulty.CandidateSeed(seed, candidate), elo))
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		report := scoreEloPuzzle(elo, puzzle)
-		if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-			bestPuzzle = puzzle
-			bestReport = report
-			haveBest = true
-		}
-	}
-	if !haveBest {
-		if lastErr == nil {
-			lastErr = errors.New("unable to generate Elo spell puzzle")
-		}
-		return nil, difficulty.Report{}, lastErr
-	}
-
-	g, err := New(mode, bestPuzzle)
+	puzzle, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[GeneratedPuzzle]{
+		Target: elo,
+		Count:  difficulty.CandidateCount(elo),
+		Build: func(candidate int) (GeneratedPuzzle, difficulty.Report, error) {
+			puzzle, err := GeneratePuzzleSeeded(mode, difficulty.EloRNG("spellpuzzle", difficulty.CandidateSeed(seed, candidate), elo))
+			if err != nil {
+				return GeneratedPuzzle{}, difficulty.Report{}, err
+			}
+			return puzzle, scoreEloPuzzle(elo, puzzle), nil
+		},
+	})
 	if err != nil {
 		return nil, difficulty.Report{}, err
 	}
-	return g, bestReport, nil
+
+	g, err := New(mode, puzzle)
+	if err != nil {
+		return nil, difficulty.Report{}, err
+	}
+	return g, report, nil
 }
 
 const bonusWindowSpread = 0.25

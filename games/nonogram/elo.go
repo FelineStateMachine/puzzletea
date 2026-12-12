@@ -21,7 +21,7 @@ func (n NonogramMode) generateElo(ctx context.Context, seed string, elo difficul
 	haveBest := false
 	density, step := mode.Density, nonogramDensityStep
 	for candidate := range nonogramMaxCandidates {
-		if haveBest && bestReport.Confidence == difficulty.ConfidenceHigh && absElo(bestReport.ActualElo-elo) <= nonogramTolerance {
+		if haveBest && difficulty.Within(bestReport, elo, nonogramTolerance) {
 			break
 		}
 		if err := ctx.Err(); err != nil {
@@ -78,7 +78,7 @@ func refineNonogram(ctx context.Context, seed string, elo difficulty.Elo, mode N
 	}
 	rng := difficulty.EloRNG("nonogram-refine", seed, elo)
 	for range nonogramRefineSteps {
-		if absElo(report.ActualElo-elo) <= nonogramTolerance || ctx.Err() != nil {
+		if difficulty.Gap(report, elo) <= nonogramTolerance || ctx.Err() != nil {
 			break
 		}
 		y, x := rng.IntN(mode.Height), rng.IntN(mode.Width)
@@ -88,7 +88,7 @@ func refineNonogram(ctx context.Context, seed string, elo difficulty.Elo, mode N
 		if isValidPuzzle(next, mode.Height, mode.Width) {
 			if grade := gradeLineSolve(next, mode.Width, mode.Height); grade.Solved {
 				r := nonogramDifficultyReport(ctx, elo, mode, next, grade)
-				if absElo(r.ActualElo-elo) < absElo(report.ActualElo-elo) {
+				if difficulty.Gap(r, elo) < difficulty.Gap(report, elo) {
 					r.Metrics["target_density"] = report.Metrics["target_density"]
 					hints, report = next, r
 					continue
@@ -113,13 +113,6 @@ func nonogramModeForElo(base NonogramMode, elo difficulty.Elo) NonogramMode {
 	mode := base
 	mode.Density = nonogramEasyDensity - math.Min(1, math.Max(0, pos))*nonogramDensitySpan
 	return mode
-}
-
-func absElo(e difficulty.Elo) difficulty.Elo {
-	if e < 0 {
-		return -e
-	}
-	return e
 }
 
 func steerDensity(density, step float64, actual, target difficulty.Elo) float64 {
@@ -176,19 +169,8 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Lines[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Lines[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Lines[:], techniqueEffort[:])
 	metrics["logic_rounds"] = float64(grade.Rounds)
-	metrics["logic_effort"] = effort
 }
 
 func nonogramDifficultyMetrics(mode NonogramMode, hints Hints) difficulty.Metrics {

@@ -18,7 +18,7 @@ func (n NurikabeMode) generateElo(ctx context.Context, seed string, elo difficul
 	enough := func(p Puzzle) bool {
 		report := scoreNurikabeElo(ctx, elo, p)
 		reports = append(reports, report)
-		return nurikabeCloseEnough(report, elo)
+		return difficulty.Within(report, elo, nurikabeEloTolerance)
 	}
 	puzzles, err := generateUniquePuzzles(ctx, n, difficulty.EloRNG("nurikabe", seed, elo), nurikabeCandidateCount(n, elo), enough)
 	if err != nil {
@@ -45,11 +45,6 @@ func nurikabeCandidateCount(mode NurikabeMode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1]
 	scale := float64(largest.Width*largest.Height) / float64(mode.Width*mode.Height)
 	return int(math.Round(nurikabeCandidateScale * float64(difficulty.CandidateCount(elo)) * min(4, max(1, scale))))
-}
-
-func nurikabeCloseEnough(report difficulty.Report, elo difficulty.Elo) bool {
-	delta := report.ActualElo - elo
-	return report.Confidence == difficulty.ConfidenceHigh && delta >= -nurikabeEloTolerance && delta <= nurikabeEloTolerance
 }
 
 const (
@@ -96,18 +91,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func nurikabeDifficultyMetrics(puzzle Puzzle) difficulty.Metrics {

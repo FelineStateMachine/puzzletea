@@ -2,7 +2,6 @@ package shikaku
 
 import (
 	"context"
-	"errors"
 	"math"
 
 	"github.com/FelineStateMachine/puzzletea/difficulty"
@@ -13,56 +12,50 @@ func (s ShikakuMode) generateElo(ctx context.Context, seed string, elo difficult
 	return generateShikakuElo(ctx, seed, elo, []ShikakuMode{s})
 }
 
-func generateShikakuElo(_ context.Context, seed string, elo difficulty.Elo, modes []ShikakuMode) (game.Gamer, difficulty.Report, error) {
+type shikakuCandidate struct {
+	mode   ShikakuMode
+	puzzle Puzzle
+}
+
+func generateShikakuElo(ctx context.Context, seed string, elo difficulty.Elo, modes []ShikakuMode) (game.Gamer, difficulty.Report, error) {
 	if err := difficulty.ValidateElo(elo); err != nil {
 		return nil, difficulty.Report{}, err
 	}
 
-	var bestMode ShikakuMode
-	var bestPuzzle Puzzle
-	var bestReport difficulty.Report
-	haveBest := false
-	var lastErr error
-	candidate := 0
-	for round := range shikakuMaxRounds {
-		if round > 0 && haveBest && shikakuWithin(bestReport, elo, shikakuRetryTolerance) {
-			break
+	// One round tries each mode's rectangle-size spread; later rounds repeat
+	// it with fresh seeds until the best lands within the retry tolerance.
+	var round []ShikakuMode
+	for _, base := range modes {
+		count := shikakuCandidateCount(base, elo)
+		for i := range count {
+			mode := base
+			mode.MaxRectSize = shikakuCandidateRectSize(base.MaxRectSize, i, count)
+			round = append(round, mode)
 		}
-		for _, base := range modes {
-			count := shikakuCandidateCount(base, elo)
-			for i := range count {
-				mode := base
-				mode.MaxRectSize = shikakuCandidateRectSize(base.MaxRectSize, i, count)
-				rng := difficulty.EloRNG("shikaku", difficulty.CandidateSeed(seed, candidate), elo)
-				candidate++
-				puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
-				if err != nil {
-					lastErr = err
-					continue
-				}
-				report := scoreShikakuElo(elo, mode, puzzle)
-				if difficulty.BetterCandidate(report, bestReport, elo, haveBest) {
-					bestMode, bestPuzzle, bestReport = mode, puzzle, report
-					haveBest = true
-				}
-				if shikakuWithin(bestReport, elo, shikakuEloTolerance) {
-					return New(bestMode, bestPuzzle), bestReport, nil
-				}
+	}
+	best, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[shikakuCandidate]{
+		Target: elo,
+		Count:  shikakuMaxRounds * len(round),
+		Build: func(candidate int) (shikakuCandidate, difficulty.Report, error) {
+			mode := round[candidate%len(round)]
+			rng := difficulty.EloRNG("shikaku", difficulty.CandidateSeed(seed, candidate), elo)
+			puzzle, err := GeneratePuzzleSeeded(mode.Width, mode.Height, mode.MaxRectSize, rng)
+			if err != nil {
+				return shikakuCandidate{}, difficulty.Report{}, err
 			}
-		}
+			return shikakuCandidate{mode, puzzle}, scoreShikakuElo(elo, mode, puzzle), nil
+		},
+		Done: func(best difficulty.Report, next int) bool {
+			if next%len(round) == 0 && difficulty.Within(best, elo, shikakuRetryTolerance) {
+				return true
+			}
+			return difficulty.Within(best, elo, shikakuEloTolerance)
+		},
+	})
+	if err != nil {
+		return nil, difficulty.Report{}, err
 	}
-	if !haveBest {
-		if lastErr == nil {
-			lastErr = errors.New("unable to generate Elo shikaku")
-		}
-		return nil, difficulty.Report{}, lastErr
-	}
-	return New(bestMode, bestPuzzle), bestReport, nil
-}
-
-func shikakuWithin(report difficulty.Report, elo, tolerance difficulty.Elo) bool {
-	delta := report.ActualElo - elo
-	return report.Confidence == difficulty.ConfidenceHigh && delta >= -tolerance && delta <= tolerance
+	return New(best.mode, best.puzzle), report, nil
 }
 
 func shikakuCandidateRectSize(maxRectSize, candidate, count int) int {
@@ -130,18 +123,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func shikakuActualElo(metrics difficulty.Metrics) difficulty.Elo {
@@ -175,15 +157,9 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 }
 
 func shikakuModesForElo(elo difficulty.Elo) []ShikakuMode {
-	n := len(eloBands)
-	pos := difficulty.Score01(elo) * float64(n)
-	band := difficulty.Band(elo, n)
-	neighbor := band - 1
-	if pos-float64(band) >= 0.5 {
-		neighbor = band + 1
+	var modes []ShikakuMode
+	for _, band := range difficulty.NearestBands(elo, len(eloBands)) {
+		modes = append(modes, eloBands[band])
 	}
-	if neighbor < 0 || neighbor >= n {
-		return []ShikakuMode{eloBands[band]}
-	}
-	return []ShikakuMode{eloBands[band], eloBands[neighbor]}
+	return modes
 }

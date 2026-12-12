@@ -42,7 +42,7 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 		if difficulty.BetterCandidate(roundReport, bestReport, elo, round > 0) {
 			bestPuzzle, bestProvided, bestReport = roundPuzzle, roundProvided, roundReport
 		}
-		if eloGap(bestReport) <= takuzuRoundTolerance {
+		if difficulty.Gap(bestReport, bestReport.TargetElo) <= takuzuRoundTolerance {
 			break
 		}
 	}
@@ -77,7 +77,7 @@ func steerTakuzuElo(complete, puzzle grid, provided [][]bool, report difficulty.
 	solver := newLineSolver(size)
 	cells := make([]cellPos, 0, size*size)
 	for range takuzuSteerSteps {
-		gap := eloGap(report)
+		gap := difficulty.Gap(report, report.TargetElo)
 		if gap <= takuzuEloTolerance {
 			break
 		}
@@ -104,7 +104,7 @@ func steerTakuzuElo(complete, puzzle grid, provided [][]bool, report difficulty.
 			// A clue added to a unique puzzle keeps it unique, and a removal
 			// that passed the check above leaves only the original solution.
 			next := gradeTakuzuElo(solver, report.TargetElo, puzzle, provided, targetPrefilled, 1)
-			if eloGap(next) < gap {
+			if difficulty.Gap(next, next.TargetElo) < gap {
 				report, moved = next, true
 				break
 			}
@@ -123,11 +123,6 @@ func setClue(complete, puzzle grid, provided [][]bool, p cellPos, given bool) {
 	if given {
 		puzzle[p.y][p.x] = complete[p.y][p.x]
 	}
-}
-
-func eloGap(report difficulty.Report) int {
-	gap := int(report.ActualElo) - int(report.TargetElo)
-	return max(gap, -gap)
 }
 
 func takuzuPrefilledForElo(base TakuzuMode, elo difficulty.Elo) float64 {
@@ -204,18 +199,7 @@ var techniqueEffort = [techCount]float64{
 }
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
-	solved := 0.0
-	if grade.Solved {
-		solved = 1
-	}
-	effort := 0.0
-	for t := range techCount {
-		effort += techniqueEffort[t] * float64(grade.Uses[t])
-		metrics["uses_"+techniqueNames[t]] = float64(grade.Uses[t])
-	}
-	metrics["logic_solved"] = solved
-	metrics["hardest_technique"] = float64(grade.Hardest)
-	metrics["logic_effort"] = effort
+	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
 }
 
 func takuzuActualElo(metrics difficulty.Metrics) difficulty.Elo {
