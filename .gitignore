@@ -31,6 +31,9 @@ go.work.sum
 # GoReleaser output
 dist/
 
+# macOS Finder metadata
+.DS_Store
+
 # Editor/IDE
 # .idea/
 # .vscode/
@@ -42,5 +45,3 @@ dist/
 # Temp Scripting and Output directories
 /out
 /tmp
-
-agenteval.jsonl

@@ -80,7 +80,3 @@ vhs: build
     vhs vhs/lightsout.tape
     vhs vhs/netwalk.tape
     vhs vhs/stats.tape
-
-# Score AGENTS.md variants with headless Claude Code runs (see tools/agenteval).
-agenteval *args:
-    go run ./tools/agenteval {{args}}
