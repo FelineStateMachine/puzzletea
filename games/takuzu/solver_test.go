@@ -339,3 +339,15 @@ func colEqualWith(g grid, size, c1, c2, overrideRow int, overrideVal rune) bool 
 	}
 	return true
 }
+
+func TestRandomSolutionStopsWhenBudgetIsSpent(t *testing.T) {
+	solver := newLineSolver(14)
+	st := solverState{dirtyRows: solver.full, dirtyCols: solver.full}
+	budget := 3
+	if solver.randomSolution(&st, rand.New(rand.NewPCG(1, 2)), &budget) {
+		t.Fatal("a 14x14 grid should need more than 3 search nodes")
+	}
+	if budget != 0 {
+		t.Fatalf("budget left = %d, want 0", budget)
+	}
+}
