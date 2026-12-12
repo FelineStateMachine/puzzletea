@@ -4,7 +4,9 @@ A terminal-based puzzle game collection built with [Bubble Tea](https://github.c
 
 Fifteen puzzle games, Elo-targeted difficulty, daily and weekly deterministic challenges, XP progression, 365 theme options, and an explicit built-in registry plus metadata catalog for adding new games.
 
-![PuzzleTea menu](vhs/menu.gif)
+![PuzzleTea home screen](vhs/menu.gif)
+
+![A tour of eight games](vhs/tour.gif)
 
 ## Features
 
@@ -150,6 +152,10 @@ puzzletea new --set-seed myseed
 puzzletea new nonogram --difficulty 2600 --with-seed myseed
 ```
 
+One seed at three Elo targets: Sudoku drops clues and Nonogram grows the board.
+
+![Elo ladder](vhs/elo.gif)
+
 For interactive seeded play, use `New puzzle`, check exactly one leaf, and enter the
 seed there. With multiple checked leaves, the seed field is intentionally
 disabled.
@@ -171,6 +177,8 @@ puzzletea new sudoku --export 10 --difficulty 1500 -o sudoku-1500.jsonl
 ```
 
 Render one or more JSONL packs into a print PDF:
+
+![Exporting a print pack](vhs/print.gif)
 
 ```bash
 puzzletea export-pdf nonogram-small-set.jsonl -o issue-01.pdf --shuffle-seed issue-01 --volume 1 --title "Catacombs & Pines"
@@ -307,6 +315,8 @@ Find hidden words in a letter grid.
 ### Spell Puzzle
 Connect letters from a fixed bank to reveal a crossword and score bonus words.
 
+![Spell Puzzle](vhs/spellpuzzle.gif)
+
 [Game details and controls](games/spellpuzzle/README.md)
 
 ### Hashiwokakero
@@ -346,6 +356,8 @@ Fill the grid with two symbols following three simple rules.
 
 ### Takuzu+
 Fill the grid with two symbols while obeying the normal Takuzu rules plus fixed relation clues.
+
+![Takuzu+](vhs/takuzuplus.gif)
 
 [Game details and controls](games/takuzuplus/README.md)
 
@@ -426,7 +438,12 @@ and weekly puzzles at its default Elo.
 
 ### 3. Add a VHS preview
 
-- Create `vhs/<game>.tape` following the format in existing tapes.
+- Create `vhs/<game>.tape` following the format in existing tapes: a `Set` block, then
+  `Source vhs/setup.tape`, then `puzzletea new <game> --difficulty <elo> --with-seed <seed>`.
+  The setup builds the binary, puts it on `PATH` and runs with an empty scratch `HOME`, so
+  recordings start as a first-time player and never touch your saves.
+- Prefer CLI launches and home-screen shortcut letters over counted arrow presses, so menu
+  changes do not break the tape.
 - Add the tape to the `vhs` target in the `justfile`.
 
 ### 4. Verify

@@ -60,6 +60,9 @@ clean:
 # Generate VHS GIFs (requires vhs: https://github.com/charmbracelet/vhs).
 vhs: build
     vhs vhs/menu.tape
+    vhs vhs/tour.tape
+    vhs vhs/elo.tape
+    vhs vhs/print.tape
     vhs vhs/fillomino.tape
     vhs vhs/rippleeffect.tape
     vhs vhs/nonogram.tape
@@ -69,6 +72,7 @@ vhs: build
     vhs vhs/spellpuzzle.tape
     vhs vhs/shikaku.tape
     vhs vhs/takuzu.tape
+    vhs vhs/takuzuplus.tape
     vhs vhs/wordsearch.tape
     vhs vhs/hashiwokakero.tape
     vhs vhs/help.tape
