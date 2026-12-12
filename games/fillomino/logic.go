@@ -484,22 +484,33 @@ func (s *logicSolver) blockUnfittable(st logicState, vals uint16) {
 		if vals&bit == 0 {
 			continue
 		}
-		s.epoch++
+		// Each flood gets its own epoch. A flood stops once it holds v cells
+		// or touches a cell an earlier flood for this value reached: that
+		// earlier flood stopped early too, so the shared component is big
+		// enough. Only small components are walked in full.
+		base := s.epoch + 1
 		for i := range s.n {
-			if st.val[i] != 0 || st.cand[i]&bit == 0 || s.mark[i] == s.epoch {
+			if st.val[i] != 0 || st.cand[i]&bit == 0 || s.mark[i] >= base {
 				continue
 			}
+			s.epoch++
 			s.mark[i] = s.epoch
 			s.queue = append(s.queue[:0], i)
-			for head := 0; head < len(s.queue); head++ {
+			big := false
+			for head := 0; head < len(s.queue) && !big; head++ {
 				for _, j := range s.adj[s.queue[head]] {
-					if s.mark[j] != s.epoch && st.cand[j]&bit != 0 {
-						s.mark[j] = s.epoch
-						s.queue = append(s.queue, j)
+					if st.cand[j]&bit == 0 || s.mark[j] == s.epoch {
+						continue
 					}
+					if s.mark[j] >= base || len(s.queue)+1 >= v {
+						big = true
+						break
+					}
+					s.mark[j] = s.epoch
+					s.queue = append(s.queue, j)
 				}
 			}
-			if len(s.queue) >= v {
+			if big || len(s.queue) >= v {
 				continue
 			}
 			for _, j := range s.queue {
@@ -625,15 +636,6 @@ func (s *logicSolver) restoreComponents(t componentTable) {
 	s.stale = false
 }
 
-func (s *logicSolver) propagate(st logicState) bool {
-	return s.propagateWith(st, techContradiction)
-}
-
-func (s *logicSolver) propagateWith(st logicState, limit technique) bool {
-	s.stale = true
-	return s.settle(st, limit)
-}
-
 // settle runs the techniques to a fixed point, starting from the current
 // component table. After any change it returns to the cheapest technique,
 // so the costly ones (fit, bottleneck) run only once the cheap ones stall.
@@ -685,12 +687,24 @@ func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, 
 	givens[cell.y][cell.x] = 0
 	st := s.load(givens, maxValue)
 	givens[cell.y][cell.x] = old
+	return s.keepsUniqueFrom(st, cell.y*s.w+cell.x, value, budget, ^uint16(0), nil)
+}
+
+// keepsUniqueFrom reports whether cell i, empty in st, can only hold value.
+// st must be at a fixed point except for the values in changed.
+//
+// When solution is non-nil, each alternative value first gets a cheap
+// local search: every open cell far from i is pinned to solution, and any
+// full solution found there is a real second solution. That answers false
+// exactly when the full search would (a second solution means it can't
+// refute every alternative), without the full search's long dives.
+func (s *logicSolver) keepsUniqueFrom(st logicState, i, value, budget int, changed uint16, solution []int) bool {
 	// The givens without cell still have their solution, and every
 	// technique is sound, so once the cell is fixed it holds its value
 	// and the rest of the propagation cannot change the answer.
-	i := cell.y*s.w + cell.x
 	s.watch = i
-	ok := s.propagate(st)
+	s.stale = true
+	ok := s.settleFrom(st, techContradiction, changed)
 	s.watch = -1
 	if !ok {
 		return false
@@ -700,6 +714,9 @@ func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, 
 		child := logicState{val: slices.Clone(st.val), cand: slices.Clone(st.cand)}
 		child.val[i] = v
 		child.cand[i] = 1 << v
+		if solution != nil && s.localWitness(child, i, st.cand[i], solution) {
+			return false
+		}
 		// Without an early exit the propagation above ran to a fixed point,
 		// so the child only needs re-checking for the values at i.
 		if s.count(child, 1, &budget, st.cand[i]) > 0 {
@@ -707,6 +724,111 @@ func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, 
 		}
 	}
 	return true
+}
+
+const (
+	witnessRadius = 3
+	witnessBudget = 8
+)
+
+// localWitness looks for a full solution of child that matches solution
+// everywhere beyond witnessRadius of cell i. child is left unchanged.
+func (s *logicSolver) localWitness(child logicState, i int, changed uint16, solution []int) bool {
+	local := logicState{val: slices.Clone(child.val), cand: slices.Clone(child.cand)}
+	cx, cy := i%s.w, i/s.w
+	for j := range s.n {
+		if local.val[j] != 0 {
+			continue
+		}
+		dx, dy := j%s.w-cx, j/s.w-cy
+		if max(dx, -dx)+max(dy, -dy) <= witnessRadius {
+			continue
+		}
+		v := solution[j]
+		if local.cand[j]&(1<<v) == 0 {
+			return false
+		}
+		changed |= local.cand[j]
+		local.val[j] = v
+		local.cand[j] = 1 << v
+	}
+	budget := witnessBudget
+	return s.count(local, 1, &budget, changed) > 0 && budget >= 0
+}
+
+// uniquenessChecker answers keepsUnique for a run of removals that visit
+// cells in a fixed order. Propagating the givens from scratch for every
+// cell repeats most of the work, so it propagates once per block with the
+// block's cells all blank, then for each check places the block's other
+// clues still standing and continues from there. The techniques only
+// remove candidates, so this reaches the same fixed point as a fresh load.
+type uniquenessChecker struct {
+	s          *logicSolver
+	maxValue   int
+	order      []point
+	solution   []int
+	base       logicState
+	blockStart int
+	blockEnd   int
+}
+
+const uniquenessBlock = 12
+
+// newUniquenessChecker takes the solution, which must be the only one of
+// the full grid of clues the removals start from.
+func newUniquenessChecker(solution grid, maxValue int, order []point) *uniquenessChecker {
+	width, height := len(solution[0]), len(solution)
+	flat := make([]int, 0, width*height)
+	for _, row := range solution {
+		flat = append(flat, row...)
+	}
+	return &uniquenessChecker{s: newLogicBoard(width, height), maxValue: maxValue, order: order, solution: flat}
+}
+
+// check reports whether the k-th cell of the order can be removed from
+// givens with the solution staying unique. Calls must come in order of k,
+// and givens may change only at cells of the order already checked.
+func (u *uniquenessChecker) check(givens grid, k, budget int) bool {
+	s := u.s
+	if k >= u.blockEnd {
+		u.blockStart, u.blockEnd = k, min(k+uniquenessBlock, len(u.order))
+		saved := make([]int, 0, uniquenessBlock)
+		for _, p := range u.order[k:u.blockEnd] {
+			saved = append(saved, givens[p.y][p.x])
+			givens[p.y][p.x] = 0
+		}
+		u.base = s.load(givens, u.maxValue)
+		for j, p := range u.order[k:u.blockEnd] {
+			givens[p.y][p.x] = saved[j]
+		}
+		s.stale = true
+		if !s.settle(u.base, techContradiction) {
+			// Blanking clues can't make a solvable puzzle contradictory,
+			// but fall back to a fresh check if it ever does.
+			u.blockEnd = 0
+			p := u.order[k]
+			return s.keepsUnique(givens, u.maxValue, p, givens[p.y][p.x], budget)
+		}
+	}
+	cell := u.order[k]
+	st := logicState{val: slices.Clone(u.base.val), cand: slices.Clone(u.base.cand)}
+	var changed uint16
+	for _, p := range u.order[u.blockStart:u.blockEnd] {
+		v := givens[p.y][p.x]
+		i := p.y*s.w + p.x
+		if p == cell || v == 0 || st.val[i] == v {
+			continue
+		}
+		if st.cand[i]&(1<<v) == 0 {
+			// The fixed point already rules out a standing clue: only
+			// possible if the givens have no solution.
+			return false
+		}
+		changed |= st.cand[i]
+		st.val[i] = v
+		st.cand[i] = 1 << v
+	}
+	return s.keepsUniqueFrom(st, cell.y*s.w+cell.x, givens[cell.y][cell.x], budget, changed, u.solution)
 }
 
 // count counts solutions up to limit, spending one unit of budget per
