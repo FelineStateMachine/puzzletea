@@ -1,26 +1,17 @@
 package app
 
-import "github.com/charmbracelet/glamour"
+import (
+	"github.com/FelineStateMachine/puzzletea/internal/markdown"
+	"github.com/FelineStateMachine/puzzletea/theme"
+)
 
-func initDebugRenderer() *glamour.TermRenderer {
-	renderer, err := glamour.NewTermRenderer(
-		glamour.WithAutoStyle(),
-		glamour.WithPreservedNewLines(),
-		glamour.WithChromaFormatter("terminal16m"),
-	)
-	if err != nil {
-		return nil
-	}
-	return renderer
-}
+// debugWrapWidth caps the debug overlay at a comfortable reading width.
+const debugWrapWidth = 80
 
 func (m model) renderDebugInfo() string {
-	if m.debug.renderer == nil {
-		return m.session.game.GetDebugInfo()
+	width := debugWrapWidth
+	if m.width > 0 {
+		width = min(width, m.width-4)
 	}
-	s, err := m.debug.renderer.Render(m.session.game.GetDebugInfo())
-	if err != nil {
-		return m.session.game.GetDebugInfo()
-	}
-	return s
+	return markdown.Render(m.session.game.GetDebugInfo(), width, theme.Current())
 }
