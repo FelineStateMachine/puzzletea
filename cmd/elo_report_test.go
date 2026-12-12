@@ -65,6 +65,17 @@ func TestWriteEloReportHandlesNoData(t *testing.T) {
 	}
 }
 
+func TestWriteEloReportNeedsTwoSolves(t *testing.T) {
+	var buf bytes.Buffer
+	solves := []store.TimedSolve{{GameType: "Sudoku", Elo: 1200, ActivePlay: 90 * time.Second}}
+	if err := writeEloReport(&buf, fitEloTimes(solves)); err != nil {
+		t.Fatal(err)
+	}
+	if out := buf.String(); !strings.Contains(out, "needs at least 2") || strings.Contains(out, "RATIO") {
+		t.Fatalf("output = %q", out)
+	}
+}
+
 func TestWriteEloReportListsGames(t *testing.T) {
 	var buf bytes.Buffer
 	if err := writeEloReport(&buf, fitEloTimes(solvesOnCurve("Sudoku", 1))); err != nil {
