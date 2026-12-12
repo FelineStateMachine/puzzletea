@@ -1,62 +1,77 @@
+# First win: solve a 5x5 Lights Out from a clean profile, then open Stats
+# to see the victory, XP and level it earned.
+#
+# The four presses solve the Elo 900 board for seed "first-win". If the
+# Lights Out generator changes, re-derive them (cursor starts at the centre).
 Output vhs/stats.gif
 
 Set Theme "GitHub Dark"
-Set FontSize 14
-Set Width 1300
-Set Height 960
-Set Margin 60
+Set FontSize 22
+Set Width 1500
+Set Height 1000
+Set Margin 40
 Set MarginFill "#8B6B4A"
 Set WindowBar RingsRight
 Set BorderRadius 14
+Set TypingSpeed 25ms
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "NvimDark"'
-Sleep 500ms
+Type 'puzzletea new "lights out" --difficulty 900 --with-seed first-win'
+Sleep 400ms
 Enter
 Sleep 2s
 
-# Open Stats with its shortcut letter
-Type "t"
-Sleep 2s
+# Press (0,0)
+Up
+Sleep 150ms
+Up
+Sleep 150ms
+Left
+Sleep 150ms
+Left
+Sleep 300ms
+Enter
+Sleep 700ms
 
-# Scroll down to browse stats cards
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
-Down
-Sleep 400ms
+# Press (4,0)
+Right
+Sleep 120ms
+Right
+Sleep 120ms
+Right
+Sleep 120ms
+Right
+Sleep 300ms
+Enter
+Sleep 700ms
 
-# Scroll back up
-Up
-Sleep 400ms
-Up
-Sleep 400ms
-Up
-Sleep 400ms
-Up
-Sleep 400ms
-Up
-Sleep 400ms
+# Press (1,2)
+Down
+Sleep 120ms
+Down
+Sleep 120ms
+Left
+Sleep 120ms
+Left
+Sleep 120ms
+Left
+Sleep 300ms
+Enter
+Sleep 700ms
 
-Sleep 1s
+# Press (1,4): the board goes dark
+Down
+Sleep 120ms
+Down
+Sleep 300ms
+Enter
+Sleep 3s
 
-# Return to main menu
+# Back home, then t for Stats
 Escape
-Sleep 1s
-
-Sleep 2s
+Sleep 1.5s
+Type "t"
+Sleep 4s
+Escape
+Sleep 1.5s

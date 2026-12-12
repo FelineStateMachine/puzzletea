@@ -8,18 +8,9 @@ Set Margin 80
 Set MarginFill "#6E6352"
 Set WindowBar ColorfulRight
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "catppuccin-mocha" new hitori --difficulty 1300 --with-seed "vhs-hitori-medium"'
+Type 'puzzletea --theme "catppuccin-mocha" new hitori --difficulty 1300 --with-seed "vhs-hitori-medium"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -64,4 +55,6 @@ Sleep 300ms
 Type "z"
 Sleep 500ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s
