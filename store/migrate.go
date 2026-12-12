@@ -305,72 +305,50 @@ func backfillLegacyModeElo(db sqlExecer) error {
 	return refreshStatsViews(db)
 }
 
-func ensureGameColumns(db sqlExecer) error {
-	columns := []struct {
-		name       string
-		definition string
-	}{
-		{name: "game_id", definition: "TEXT NOT NULL DEFAULT ''"},
-		{name: "variant_id", definition: "TEXT NOT NULL DEFAULT ''"},
-		{name: "variant", definition: "TEXT NOT NULL DEFAULT ''"},
-		{name: "mode_id", definition: "TEXT NOT NULL DEFAULT ''"},
-		{name: "run_kind", definition: "TEXT NOT NULL DEFAULT 'normal'"},
-		{name: "run_date", definition: "DATE"},
-		{name: "week_year", definition: "INTEGER"},
-		{name: "week_number", definition: "INTEGER"},
-		{name: "week_index", definition: "INTEGER"},
-		{name: "seed_text", definition: "TEXT"},
-	}
+// gameColumn is a games column added by a migration after the first
+// schema, with its SQL type and default.
+type gameColumn struct {
+	name       string
+	definition string
+}
 
-	existing, err := tableColumns(db, "games")
-	if err != nil {
-		return err
-	}
-	for _, column := range columns {
-		if existing[column.name] {
-			continue
-		}
-		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE games ADD COLUMN %s %s", column.name, column.definition)); err != nil {
-			return fmt.Errorf("adding games.%s: %w", column.name, err)
-		}
-	}
-	return nil
+func ensureGameColumns(db sqlExecer) error {
+	return addMissingGameColumns(db,
+		gameColumn{"game_id", "TEXT NOT NULL DEFAULT ''"},
+		gameColumn{"variant_id", "TEXT NOT NULL DEFAULT ''"},
+		gameColumn{"variant", "TEXT NOT NULL DEFAULT ''"},
+		gameColumn{"mode_id", "TEXT NOT NULL DEFAULT ''"},
+		gameColumn{"run_kind", "TEXT NOT NULL DEFAULT 'normal'"},
+		gameColumn{"run_date", "DATE"},
+		gameColumn{"week_year", "INTEGER"},
+		gameColumn{"week_number", "INTEGER"},
+		gameColumn{"week_index", "INTEGER"},
+		gameColumn{"seed_text", "TEXT"},
+	)
 }
 
 func ensureVariantColumns(db sqlExecer) error {
-	columns := []struct {
-		name       string
-		definition string
-	}{
-		{name: "variant_id", definition: "TEXT NOT NULL DEFAULT ''"},
-		{name: "variant", definition: "TEXT NOT NULL DEFAULT ''"},
-	}
-
-	existing, err := tableColumns(db, "games")
-	if err != nil {
-		return err
-	}
-	for _, column := range columns {
-		if existing[column.name] {
-			continue
-		}
-		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE games ADD COLUMN %s %s", column.name, column.definition)); err != nil {
-			return fmt.Errorf("adding games.%s: %w", column.name, err)
-		}
-	}
-	return nil
+	return addMissingGameColumns(db,
+		gameColumn{"variant_id", "TEXT NOT NULL DEFAULT ''"},
+		gameColumn{"variant", "TEXT NOT NULL DEFAULT ''"},
+	)
 }
 
 func ensureDifficultyColumns(db sqlExecer) error {
-	columns := []struct {
-		name       string
-		definition string
-	}{
-		{name: "target_difficulty_elo", definition: "INTEGER"},
-		{name: "actual_difficulty_elo", definition: "INTEGER"},
-		{name: "difficulty_confidence", definition: "TEXT"},
-	}
+	return addMissingGameColumns(db,
+		gameColumn{"target_difficulty_elo", "INTEGER"},
+		gameColumn{"actual_difficulty_elo", "INTEGER"},
+		gameColumn{"difficulty_confidence", "TEXT"},
+	)
+}
 
+func ensureActivePlayColumn(db sqlExecer) error {
+	return addMissingGameColumns(db, gameColumn{"active_play_ms", "INTEGER NOT NULL DEFAULT 0"})
+}
+
+// addMissingGameColumns adds each column the games table lacks, so a
+// migration can run against databases from any earlier version.
+func addMissingGameColumns(db sqlExecer, columns ...gameColumn) error {
 	existing, err := tableColumns(db, "games")
 	if err != nil {
 		return err
@@ -382,20 +360,6 @@ func ensureDifficultyColumns(db sqlExecer) error {
 		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE games ADD COLUMN %s %s", column.name, column.definition)); err != nil {
 			return fmt.Errorf("adding games.%s: %w", column.name, err)
 		}
-	}
-	return nil
-}
-
-func ensureActivePlayColumn(db sqlExecer) error {
-	existing, err := tableColumns(db, "games")
-	if err != nil {
-		return err
-	}
-	if existing["active_play_ms"] {
-		return nil
-	}
-	if _, err := db.Exec("ALTER TABLE games ADD COLUMN active_play_ms INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return fmt.Errorf("adding games.active_play_ms: %w", err)
 	}
 	return nil
 }
