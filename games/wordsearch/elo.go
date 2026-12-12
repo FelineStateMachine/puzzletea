@@ -33,7 +33,7 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 
 	best, report, err := difficulty.SelectBestCandidate(ctx, difficulty.CandidateSearch[wordSearchCandidate]{
 		Target: elo,
-		Count:  difficulty.CandidateCount(elo),
+		Count:  wordSearchCandidateFactor * difficulty.CandidateCount(elo),
 		Build: func(candidate int) (wordSearchCandidate, difficulty.Report, error) {
 			spec := wordSearchSpecForElo(wordSearchCandidateElo(elo, candidate))
 			rng := wordSearchEloRNG(difficulty.CandidateSeed(seed, candidate), elo)
@@ -47,6 +47,9 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 				rng,
 			)
 			return wordSearchCandidate{spec, g, words}, wordSearchDifficultyReport(elo, spec, g, words, stats), nil
+		},
+		Done: func(best difficulty.Report, _ int) bool {
+			return difficulty.Within(best, elo, wordSearchDoneTolerance)
 		},
 	})
 	if err != nil {
@@ -67,6 +70,13 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 	}
 	return gamer, report, nil
 }
+
+// A candidate costs well under a millisecond, so the search draws several
+// times the usual count and stops once one lands within tolerance.
+const (
+	wordSearchCandidateFactor = 4
+	wordSearchDoneTolerance   = 10
+)
 
 const (
 	minEloCells           = 100
