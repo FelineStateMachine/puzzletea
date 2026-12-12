@@ -1,13 +1,19 @@
 package netwalk
 
+import (
+	"math/bits"
+	"slices"
+)
+
 func countSolutions(p Puzzle, limit int) int {
 	if limit <= 0 {
 		return 0
 	}
-	return countSolutionsFrom(p, initialDomains(p), newDomainGrid(p.Size), limit)
+	domains := initialDomains(p)
+	return countSolutionsFrom(p, domains, make([]maskSet, len(domains)), limit)
 }
 
-func countSolutionsFrom(p Puzzle, domains, previous [][][]directionMask, limit int) int {
+func countSolutionsFrom(p Puzzle, domains, previous []maskSet, limit int) int {
 	for {
 		changed, ok := pruneDomains(p, previous, domains)
 		if !ok {
@@ -21,22 +27,23 @@ func countSolutionsFrom(p Puzzle, domains, previous [][][]directionMask, limit i
 		return 0
 	}
 
-	bestX, bestY, bestLen := -1, -1, 5
+	best, bestLen := -1, 5
 	for y := range p.Size {
 		for x := range p.Size {
 			if !p.activeAt(x, y) {
 				continue
 			}
-			n := len(domains[y][x])
+			i := y*p.Size + x
+			n := domains[i].size()
 			if n == 0 {
 				return 0
 			}
 			if n > 1 && n < bestLen {
-				bestX, bestY, bestLen = x, y, n
+				best, bestLen = i, n
 			}
 		}
 	}
-	if bestX < 0 {
+	if best < 0 {
 		if allConnected(p, domains) {
 			return 1
 		}
@@ -44,9 +51,9 @@ func countSolutionsFrom(p Puzzle, domains, previous [][][]directionMask, limit i
 	}
 
 	count := 0
-	for _, mask := range domains[bestY][bestX] {
-		branch := cloneDomains(domains)
-		branch[bestY][bestX] = []directionMask{mask}
+	for rest := domains[best]; rest != 0; rest &= rest - 1 {
+		branch := slices.Clone(domains)
+		branch[best] = 1 << bits.TrailingZeros16(uint16(rest))
 		count += countSolutionsFrom(p, branch, previous, limit-count)
 		if count >= limit {
 			return count
@@ -55,8 +62,8 @@ func countSolutionsFrom(p Puzzle, domains, previous [][][]directionMask, limit i
 	return count
 }
 
-func fixedTilesConsistent(p Puzzle, domains [][][]directionMask) bool {
-	parent := make([]int, p.Size*p.Size)
+func fixedTilesConsistent(p Puzzle, domains []maskSet) bool {
+	parent := make([]int, len(domains))
 	for i := range parent {
 		parent[i] = i
 	}
@@ -67,6 +74,7 @@ func fixedTilesConsistent(p Puzzle, domains [][][]directionMask) bool {
 		}
 		return parent[i]
 	}
+	fixed := func(x, y int) bool { return domains[y*p.Size+x].size() == 1 }
 	size := make([]int, len(parent))
 	open := make([]bool, len(parent))
 	active := 0
@@ -76,24 +84,24 @@ func fixedTilesConsistent(p Puzzle, domains [][][]directionMask) bool {
 				continue
 			}
 			active++
-			if len(domains[y][x]) != 1 {
+			if !fixed(x, y) {
 				open[y*p.Size+x] = true
 			}
 		}
 	}
 	for y := range p.Size {
 		for x := range p.Size {
-			if len(domains[y][x]) != 1 {
+			if !fixed(x, y) {
 				continue
 			}
-			mask := domains[y][x][0]
+			mask := domains[y*p.Size+x].only()
 			for _, dir := range directions[1:3] {
 				nx, ny := x+dir.dx, y+dir.dy
-				if !p.activeAt(nx, ny) || len(domains[ny][nx]) != 1 {
+				if !p.activeAt(nx, ny) || !fixed(nx, ny) {
 					continue
 				}
 				uses := mask&dir.bit != 0
-				if uses != (domains[ny][nx][0]&dir.opp != 0) {
+				if uses != (domains[ny*p.Size+nx].only()&dir.opp != 0) {
 					return false
 				}
 				if !uses {
@@ -119,10 +127,10 @@ func fixedTilesConsistent(p Puzzle, domains [][][]directionMask) bool {
 				open[root] = true
 				continue
 			}
-			mask := domains[y][x][0]
+			mask := domains[i].only()
 			for _, dir := range directions {
 				nx, ny := x+dir.dx, y+dir.dy
-				if mask&dir.bit != 0 && len(domains[ny][nx]) != 1 {
+				if mask&dir.bit != 0 && !fixed(nx, ny) {
 					open[root] = true
 				}
 			}
@@ -136,26 +144,23 @@ func fixedTilesConsistent(p Puzzle, domains [][][]directionMask) bool {
 	return true
 }
 
-func allConnected(p Puzzle, domains [][][]directionMask) bool {
+func allConnected(p Puzzle, domains []maskSet) bool {
 	start := p.firstActive()
-	seen := make([][]bool, p.Size)
-	for y := range seen {
-		seen[y] = make([]bool, p.Size)
-	}
-	seen[start.Y][start.X] = true
+	seen := make([]bool, len(domains))
+	seen[start.Y*p.Size+start.X] = true
 	queue := []point{start}
 	reached := 0
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
 		reached++
-		mask := domains[cur.Y][cur.X][0]
+		mask := domains[cur.Y*p.Size+cur.X].only()
 		for _, dir := range directions {
 			nx, ny := cur.X+dir.dx, cur.Y+dir.dy
-			if mask&dir.bit == 0 || !p.activeAt(nx, ny) || seen[ny][nx] {
+			if mask&dir.bit == 0 || !p.activeAt(nx, ny) || seen[ny*p.Size+nx] {
 				continue
 			}
-			seen[ny][nx] = true
+			seen[ny*p.Size+nx] = true
 			queue = append(queue, point{X: nx, Y: ny})
 		}
 	}
@@ -168,15 +173,4 @@ func allConnected(p Puzzle, domains [][][]directionMask) bool {
 		}
 	}
 	return reached == active
-}
-
-func cloneDomains(domains [][][]directionMask) [][][]directionMask {
-	clone := make([][][]directionMask, len(domains))
-	for y := range domains {
-		clone[y] = make([][]directionMask, len(domains[y]))
-		for x := range domains[y] {
-			clone[y][x] = append([]directionMask(nil), domains[y][x]...)
-		}
-	}
-	return clone
 }
