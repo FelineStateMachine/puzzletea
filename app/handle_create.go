@@ -15,7 +15,7 @@ func (m model) handleCreateGenerate() (model, tea.Cmd) {
 }
 
 // generateFromCreate spawns a puzzle from the current create state.
-// returnState is where a failed or cancelled generation lands.
+// returnState is where a failed or canceled generation lands.
 func (m model) generateFromCreate(returnState viewState) (model, tea.Cmd) {
 	leaves := m.create.selectedLeaves()
 	if len(leaves) == 0 {
