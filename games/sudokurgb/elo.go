@@ -205,11 +205,14 @@ func scoreGrid(target difficulty.Elo, g *grid, clues, solutions int) difficulty.
 	}
 }
 
+// techniqueWeight scores the hardest technique a puzzle needs. Any
+// contradiction step counts in full: deep contradictions are rare enough
+// that holding the top of the scale for them left Elo 3000 out of reach.
 var techniqueWeight = [techCount]float64{
 	techSingle:            0,
 	techQuotaFill:         0.3,
 	techQuotaLock:         0.6,
-	techContradiction:     0.9,
+	techContradiction:     1,
 	techDeepContradiction: 1,
 }
 
@@ -233,7 +236,9 @@ func sudokuRGBActualElo(metrics difficulty.Metrics) difficulty.Elo {
 			technique = techniqueWeight[hardest]
 		}
 	}
-	score := unknownWeight*difficulty.Normalize(metrics["unknown_count"], 21, 57) +
+	// Unique 24-clue grids are rare, so 25 clues (56 open cells) already
+	// counts as the fewest.
+	score := unknownWeight*difficulty.Normalize(metrics["unknown_count"], 21, 56) +
 		scarcityWeight*simpleScarcity(metrics) +
 		0.10*technique +
 		0.08*difficulty.Normalize(math.Log1p(metrics["logic_effort"]), 0, math.Log1p(30))
