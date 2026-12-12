@@ -27,6 +27,10 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 			provided := digTowardElo(elo, difficulty.EloRNG("sudoku", difficulty.CandidateSeed(seed, candidate), elo))
 			return provided, scoreSudokuElo(elo, provided), nil
 		},
+		// With Elo this continuous, a near miss rarely improves with more digs.
+		Done: func(best difficulty.Report, _ int) bool {
+			return difficulty.Within(best, elo, doneTolerance)
+		},
 	})
 	if err != nil {
 		return nil, difficulty.Report{}, err
@@ -38,31 +42,51 @@ func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer,
 	return g, report, nil
 }
 
+const floorSlack = 4
+
 func providedCountForElo(elo difficulty.Elo) int {
 	score := difficulty.Score01(elo)
-	return max(45-int(math.Round(score*28)), 17)
+	return max(45-floorSlack-int(math.Round(score*28)), 17)
 }
 
 // digTowardElo digs one puzzle and keeps the point of the dig whose Elo
-// lands closest to target. Each removal costs about 107 Elo and a harder
-// technique adds more, so a dig aimed only at a clue count can stall short of
-// the target or jump past it; checking every step catches the nearest one.
+// lands closest to target. A removal can move the Elo a long way, most of all
+// the one that first leaves logic stuck, so a removal that overshoots by more
+// than overshootSlack is undone and other cells are tried, up to
+// maxOvershootTries times.
 func digTowardElo(target difficulty.Elo, rng *rand.Rand) []cell {
 	floor := providedCountForElo(target)
 	var best grid
 	bestDelta := difficulty.Elo(-1)
-	dug := digPuzzle(floor, techniqueCeiling(floor), rng, func(g *grid, grade logicGrade) bool {
+	tries := 0
+	dug := digPuzzle(floor, techniqueCeiling(floor), rng, func(g *grid, grade logicGrade) digVerdict {
 		elo := puzzleElo(g, grade)
 		if delta := difficulty.AbsElo(elo - target); bestDelta < 0 || delta < bestDelta {
 			best, bestDelta = *g, delta
 		}
-		return elo < target
+		switch {
+		case elo < target:
+			return digContinue
+		case elo > target+overshootSlack && tries < maxOvershootTries:
+			tries++
+			return digUndo
+		default:
+			return digStop
+		}
 	})
 	if bestDelta < 0 {
 		best = dug
 	}
 	return providedCells(&best)
 }
+
+// doneTolerance ends the candidate search once a puzzle lands this close.
+const doneTolerance = 10
+
+const (
+	overshootSlack    = 40
+	maxOvershootTries = 8
+)
 
 // puzzleElo rates a dug puzzle from the grade its removal check already
 // made. A kept puzzle is either solved by logic, or graded with every
@@ -198,6 +222,9 @@ func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 	}
 	metrics["logic_solved"] = solved
 	metrics["logic_steps"] = float64(grade.Steps)
+	if grade.OptionSteps > 0 {
+		metrics["single_share"] = grade.SingleShare / float64(grade.OptionSteps)
+	}
 	metrics["advanced_steps"] = float64(advanced)
 	metrics["hardest_technique"] = float64(grade.Hardest)
 	for t := range techCount {
@@ -214,9 +241,28 @@ func sudokuActualElo(metrics difficulty.Metrics) difficulty.Elo {
 	if metrics["logic_solved"] != 1 {
 		search = difficulty.Normalize(math.Log10(metrics["solver_nodes"]+1), 1.2, 4.0)
 	}
-	score := difficulty.Normalize(metrics["unknown_count"], 36, 64) +
+	score := unknownWeight*difficulty.Normalize(metrics["unknown_count"], 36, 64) +
+		scarcityWeight*singleScarcity(metrics) +
 		0.30*technique +
 		0.05*difficulty.Normalize(metrics["advanced_steps"], 0, 12) +
 		0.05*search
 	return difficulty.ClampElo(difficulty.Elo(math.Round(min(score, 1) * float64(difficulty.SoftCapElo))))
+}
+
+// Pelánek (2014) finds the clue count a weak predictor of solving time
+// (r = 0.25) next to how many simple steps are open at once (r = 0.67), so
+// the clue count carries only part of the weight.
+const (
+	unknownWeight  = 0.6
+	scarcityWeight = 0.4
+)
+
+// singleScarcity is 0 when most open cells can be filled by a single and 1
+// when almost none can, on a log scale: a share of 0.7 is easy, 0.05 hard.
+func singleScarcity(metrics difficulty.Metrics) float64 {
+	share, ok := metrics["single_share"]
+	if !ok || share <= 0 {
+		return 1
+	}
+	return difficulty.Normalize(-math.Log10(share), 0.15, 1.3)
 }

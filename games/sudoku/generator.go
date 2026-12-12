@@ -240,12 +240,21 @@ func GenerateProvidedCellsSeeded(providedCount int, rng *rand.Rand) []cell {
 	return providedCells(&g)
 }
 
+// digVerdict is what a dig visitor decides about the removal it just saw.
+type digVerdict int
+
+const (
+	digContinue digVerdict = iota // keep the removal and dig on
+	digStop                       // keep the removal and stop
+	digUndo                       // put the clue back and try another cell
+)
+
 // digPuzzle fills a grid and removes clues down to providedCount, keeping
 // only removals that leave the puzzle solvable with techniques up to ceiling,
 // or merely unique when ceiling is techCount. visit, when set, sees the
-// puzzle and its full logic grade after each kept removal, and stops the dig by
-// returning false.
-func digPuzzle(providedCount int, ceiling technique, rng *rand.Rand, visit func(*grid, logicGrade) bool) grid {
+// puzzle and its full logic grade after each removal that passes, and decides
+// whether to keep it and whether to go on.
+func digPuzzle(providedCount int, ceiling technique, rng *rand.Rand, visit func(*grid, logicGrade) digVerdict) grid {
 	g := newGrid(nil)
 	fillGridSeeded(&g, rng)
 
@@ -273,14 +282,20 @@ func digPuzzle(providedCount int, ceiling technique, rng *rand.Rand, visit func(
 			g[p.y][p.x].v = saved
 			continue
 		}
-		filled--
 		if visit == nil {
+			filled--
 			continue
 		}
 		if ceiling >= techCount {
 			grade = gradeLogic(&g)
 		}
-		if !visit(&g, grade) {
+		verdict := visit(&g, grade)
+		if verdict == digUndo {
+			g[p.y][p.x].v = saved
+			continue
+		}
+		filled--
+		if verdict == digStop {
 			break
 		}
 	}

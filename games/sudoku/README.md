@@ -25,21 +25,20 @@ in red.
 
 ## Difficulty
 
-Givens fall from 45 at Elo 0 to 17 at Elo 3000. Each puzzle is capped at the hardest technique its clue count allows.
+Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The generator
+removes clues one at a time and keeps the puzzle whose rated Elo lands closest
+to the target. The rating weighs three things:
 
-| Elo | Givens | Hardest technique |
-|---|---|---|
-| 0 | 45 | Single Candidate / Scanning |
-| 600 | 39 | Naked Singles |
-| 1200 | 34 | Hidden Pairs / Pointing |
-| 1800 | 28 | Box-Line Reduction / Triples |
-| 2400 | 23 | X-Wing / Y-Wing |
-| 3000 | 17 | Swordfish / XY-Chains |
+- how many cells are empty,
+- the hardest technique a logical solve needs (singles up to X-Wing, then search),
+- how many open cells a single can fill during the first 25 steps. Fewer ways
+  forward make a puzzle harder, following Pelánek's "dependency" metric
+  ([Difficulty Rating of Sudoku Puzzles](https://arxiv.org/abs/1403.7373)),
+  which predicts solving time far better than the clue count alone.
 
-## Elo Difficulty
+Harder targets allow harder techniques: hidden singles only near Elo 0, up to
+X-Wing around Elo 2400, and puzzles that need search near Elo 3000.
 
-Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
-sets the clue count shown above.
 The default is 1800.
 
 ## Quick Start

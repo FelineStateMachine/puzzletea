@@ -79,7 +79,17 @@ type logicGrade struct {
 	Hardest technique
 	Steps   int
 	Uses    [techCount]int
+	// SingleShare sums, over the first optionSteps steps, the share of open
+	// cells a single could fill at that point. It follows Pelánek's
+	// "dependency" metric: fewer ways forward make a puzzle harder. The share
+	// keeps nearly full grids from counting as hard for having few open cells.
+	SingleShare float64
+	OptionSteps int
 }
+
+// optionSteps is how many opening steps count toward SingleOptions. Pelánek
+// averages over the first 20 to 30.
+const optionSteps = 25
 
 type logicState struct {
 	value [cellCount]int
@@ -156,6 +166,10 @@ func solveLogic(g *grid, limit technique) (logicGrade, logicState) {
 		if s.contradiction() {
 			return grade, s
 		}
+		if grade.OptionSteps < optionSteps {
+			grade.SingleShare += float64(s.singleOptions()) / float64(s.open)
+			grade.OptionSteps++
+		}
 		progressed := false
 		for t, step := range steps[:limit+1] {
 			if step(&s) {
@@ -176,6 +190,32 @@ func solveLogic(g *grid, limit technique) (logicGrade, logicState) {
 	return grade, s
 }
 
+// singleOptions counts the open cells that a naked or hidden single could
+// fill right now.
+func (s *logicState) singleOptions() int {
+	var ready [cellCount]bool
+	n := 0
+	for c := range cellCount {
+		if s.value[c] == 0 && bits.OnesCount16(s.cand[c]) == 1 {
+			ready[c] = true
+			n++
+		}
+	}
+	for _, unit := range units {
+		once := s.uniqueCandidates(unit)
+		if once == 0 {
+			continue
+		}
+		for _, c := range unit {
+			if s.cand[c]&once != 0 && !ready[c] {
+				ready[c] = true
+				n++
+			}
+		}
+	}
+	return n
+}
+
 func (s *logicState) contradiction() bool {
 	for c := range cellCount {
 		if s.value[c] == 0 && s.cand[c] == 0 {
@@ -187,25 +227,30 @@ func (s *logicState) contradiction() bool {
 
 func (s *logicState) hiddenSingle() bool {
 	for _, unit := range units {
-		for v := 1; v <= gridSize; v++ {
-			bit := valueBit(v)
-			at, n := -1, 0
-			for _, c := range unit {
-				if s.value[c] == v {
-					n = -1
-					break
-				}
-				if s.cand[c]&bit != 0 {
-					at = c
-					n++
-				}
-			}
-			if n == 1 {
-				return s.assign(at, v)
+		once := s.uniqueCandidates(unit)
+		if once == 0 {
+			continue
+		}
+		v := bits.TrailingZeros16(once)
+		bit := valueBit(v)
+		for _, c := range unit {
+			if s.cand[c]&bit != 0 {
+				return s.assign(c, v)
 			}
 		}
 	}
 	return false
+}
+
+// uniqueCandidates is the set of values that only one cell of unit can take.
+func (s *logicState) uniqueCandidates(unit [gridSize]int) uint16 {
+	var seen, twice uint16
+	for _, c := range unit {
+		m := s.cand[c]
+		twice |= seen & m
+		seen |= m
+	}
+	return seen &^ twice
 }
 
 func (s *logicState) nakedSingle() bool {
