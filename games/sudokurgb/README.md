@@ -50,7 +50,11 @@ Difficulty is an Elo from `0` to `3000`, set with `--difficulty`. The Elo
 sets the clue count shown above, and the generator picks the closest of
 several nearby clue counts. Puzzles are rated by open cells and by the
 techniques a player needs: singles, filling a house's last copies of a
-value, quota locks between a box and a line, and contradiction steps.
+value, quota locks between a box and a line, and contradiction steps. They
+are also rated by how many open cells a single or quota fill can settle over
+the first 25 steps: fewer ways forward make a puzzle harder, following
+Pelánek's "dependency" metric
+([Difficulty Rating of Sudoku Puzzles](https://arxiv.org/abs/1403.7373)).
 The default is 1800.
 
 ## Quick Start

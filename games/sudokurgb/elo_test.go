@@ -86,3 +86,11 @@ func TestAddClueAndRedigHandleEdgeBoards(t *testing.T) {
 		t.Fatalf("redig on an empty board returned %d cells, want 0", len(got))
 	}
 }
+
+func TestFewerSimpleStepsRateHarder(t *testing.T) {
+	easy := difficulty.Metrics{"unknown_count": 40, "logic_solved": 1, "hardest_technique": 0, "simple_share": 0.8}
+	hard := difficulty.Metrics{"unknown_count": 40, "logic_solved": 1, "hardest_technique": 0, "simple_share": 0.2}
+	if e, h := sudokuRGBActualElo(easy), sudokuRGBActualElo(hard); h <= e {
+		t.Fatalf("Elo with few simple steps = %d, want above %d", h, e)
+	}
+}
