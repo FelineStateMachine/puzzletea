@@ -178,9 +178,12 @@ const (
 )
 
 func fillominoDifficultyReport(target difficulty.Elo, mode Mode, puzzle Puzzle) difficulty.Report {
-	grade := gradeLogic(puzzle.Givens, mode.MaxRegion)
+	grade := gradeLogicCapped(puzzle.Givens, mode.MaxRegion, fillominoMaxEffort)
+	// A capped grade skips the solution count: the dig only removes clues
+	// that keep the puzzle unique, and counting a puzzle this hard costs
+	// far more than grading it.
 	solutions := 1
-	if !grade.Solved {
+	if !grade.Solved && !grade.Capped {
 		solutions = countSolutions(puzzle.Givens, mode.MaxRegion, 2)
 	}
 	metrics := fillominoDifficultyMetrics(mode, puzzle, solutions)
@@ -235,9 +238,13 @@ var techniqueEffort = [techCount]float64{
 
 func addLogicMetrics(metrics difficulty.Metrics, grade logicGrade) {
 	difficulty.AddLogicMetrics(metrics, grade.Solved, int(grade.Hardest), techniqueNames[:], grade.Uses[:], techniqueEffort[:])
+	if grade.Capped {
+		metrics["logic_capped"] = 1
+	}
 }
 
 func fillominoActualElo(metrics difficulty.Metrics) difficulty.Elo {
+	// An unsolved or capped grade rates at the top.
 	score := 1.0
 	if metrics["logic_solved"] == 1 {
 		score = difficulty.Normalize(math.Log(metrics["logic_effort"]), math.Log(fillominoMinEffort), math.Log(fillominoMaxEffort))
