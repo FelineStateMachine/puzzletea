@@ -148,13 +148,13 @@ func TestBuildHomeMenuReflectsSavedState(t *testing.T) {
 
 func TestRefreshHomeKeepsSelection(t *testing.T) {
 	m := model{store: openAppTestStore(t), cfg: config.Default(), width: 100, height: 30}
-	m = m.refreshHome()
+	m = m.loadScreen(mainMenuView)
 
 	screen := m.screens[mainMenuView].(homeScreen)
 	screen.menu.SelectAction(homeActionStats)
 	m.screens[mainMenuView] = screen
 
-	m = m.refreshHome()
+	m = m.loadScreen(mainMenuView)
 	if got := m.screens[mainMenuView].(homeScreen).menu.SelectedAction(); got != homeActionStats {
 		t.Fatalf("selection after refresh = %q, want %q", got, homeActionStats)
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/FelineStateMachine/puzzletea/registry"
 	"github.com/FelineStateMachine/puzzletea/stats"
 	"github.com/FelineStateMachine/puzzletea/theme"
 	"github.com/FelineStateMachine/puzzletea/ui"
@@ -39,22 +40,20 @@ func statsViewportSize(width, height int, cards []stats.Card) (int, int) {
 	return contentWidth, contentHeight
 }
 
-func (m model) updateHelpDetailViewport() model {
-	helpWidth, helpHeight := helpViewportSize(m.width, m.height)
-	rendered := markdown.Render(m.help.category.Help, helpWidth, theme.Current())
-
-	m.help.viewport = viewport.New(
+func helpDetailViewport(entry registry.Entry, width, height int) viewport.Model {
+	helpWidth, helpHeight := helpViewportSize(width, height)
+	vp := viewport.New(
 		viewport.WithWidth(helpWidth),
 		viewport.WithHeight(helpHeight),
 	)
-	m.help.viewport.SetContent(rendered)
-	return m
+	vp.SetContent(markdown.Render(entry.Help, helpWidth, theme.Current()))
+	return vp
 }
 
-func (m model) updateStatsViewport() model {
-	statsWidth, statsHeight := statsViewportSize(m.width, m.height, m.stats.cards)
-	m.stats.viewport.SetWidth(statsWidth)
-	m.stats.viewport.SetHeight(statsHeight)
-	m.stats.viewport.SetContent(ui.RenderStatsCardGrid(m.stats.cards, statsWidth))
-	return m
+func (s statsState) resized(width, height int) statsState {
+	statsWidth, statsHeight := statsViewportSize(width, height, s.cards)
+	s.viewport.SetWidth(statsWidth)
+	s.viewport.SetHeight(statsHeight)
+	s.viewport.SetContent(ui.RenderStatsCardGrid(s.cards, statsWidth))
+	return s
 }

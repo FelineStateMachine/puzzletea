@@ -369,17 +369,12 @@ func (s continueScreen) footerView(width int) string {
 	return ui.HelpLine(width, bindings...)
 }
 
-// refreshSavedGames reloads the browser from the store, keeping its tab,
-// filter, and cursor.
-func (m model) refreshSavedGames() model {
-	state := m.cont
-	if screen, ok := m.screens[continueView].(continueScreen); ok {
-		state = screen.cont
-	}
-	state.all = m.listSavedGames()
-	state.pendingAbandon = 0
-	m.cont = state.rebuilt(m.width, m.height)
-	return m.initScreen(continueView)
+// refresh reloads the browser from the store, keeping its tab, filter, and
+// cursor.
+func (s continueScreen) refresh(m model) (screenModel, error) {
+	s.cont.all = m.listSavedGames()
+	s.cont.pendingAbandon = 0
+	return s.rebuild(), nil
 }
 
 // abandonSavedGameAction marks an unfinished game abandoned, which removes
@@ -402,6 +397,6 @@ func (a abandonSavedGameAction) applyToModel(m model) (model, tea.Cmd) {
 	if err := m.store.UpdateStatus(a.id, store.StatusAbandoned); err != nil {
 		return m.setErrorf("Could not abandon puzzle: %v", err), nil
 	}
-	m = m.refreshSavedGames()
+	m = m.loadScreen(continueView)
 	return m.setSuccessf("Abandoned %s.", name), nil
 }

@@ -10,30 +10,26 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func (m model) handleCreateGenerate() (model, tea.Cmd) {
-	return m.generateFromCreate(createView)
-}
-
-// generateFromCreate spawns a puzzle from the current create state.
+// generateFromCreate spawns a puzzle from a create form state.
 // returnState is where a failed or canceled generation lands.
-func (m model) generateFromCreate(returnState viewState) (model, tea.Cmd) {
-	leaves := m.create.selectedLeaves()
+func (m model) generateFromCreate(create createState, returnState viewState) (model, tea.Cmd) {
+	leaves := create.selectedLeaves()
 	if len(leaves) == 0 {
 		return m.setErrorf("Select at least one puzzle."), nil
 	}
 
-	elo, err := m.create.elo()
+	elo, err := create.elo()
 	if err != nil {
 		return m.setErrorf("Invalid Elo: %v", err), nil
 	}
 
 	leaf := leaves[m.createChoiceIndex(len(leaves))]
-	spawner, modeTitle, err := m.create.resolveLeafVariant(leaf, elo)
+	spawner, modeTitle, err := create.resolveLeafVariant(leaf, elo)
 	if err != nil {
 		return m.setErrorf("Could not prepare puzzle: %v", err), nil
 	}
 
-	if err := m.persistCreatePreset(); err != nil {
+	if err := m.persistCreatePreset(create); err != nil {
 		return m.setErrorf("Could not save create settings: %v", err), nil
 	}
 
@@ -41,7 +37,7 @@ func (m model) generateFromCreate(returnState viewState) (model, tea.Cmd) {
 	name := sessionflow.GenerateUniqueName(m.store)
 	run := store.NormalRunMetadata()
 	if len(leaves) == 1 {
-		seed = normalizedCreateSeed(m.create.seedInput.Value())
+		seed = normalizedCreateSeed(create.seedInput.Value())
 	}
 	if seed != "" {
 		name = sessionflow.SeededNameForCreateLeaf(seed, leaf.gameType, leaf.id, elo)
@@ -89,28 +85,28 @@ func (m model) createChoiceIndex(n int) int {
 	return rand.IntN(n)
 }
 
-func (m model) persistCreatePresetIfValid() model {
-	if len(m.create.selectedLeaves()) == 0 {
+func (m model) persistCreatePresetIfValid(create createState) model {
+	if len(create.selectedLeaves()) == 0 {
 		return m
 	}
-	if _, err := m.create.elo(); err != nil {
+	if _, err := create.elo(); err != nil {
 		return m
 	}
-	if err := m.persistCreatePreset(); err != nil {
+	if err := m.persistCreatePreset(create); err != nil {
 		return m.setErrorf("Could not save create settings: %v", err)
 	}
 	return m
 }
 
-func (m *model) persistCreatePreset() error {
+func (m *model) persistCreatePreset(create createState) error {
 	if m.cfg == nil {
 		m.cfg = config.Default()
 	}
-	elo, err := m.create.elo()
+	elo, err := create.elo()
 	if err != nil {
 		return err
 	}
-	m.cfg.Create.SelectedLeafIDs = m.create.selectedLeafIDs()
+	m.cfg.Create.SelectedLeafIDs = create.selectedLeafIDs()
 	saved := int(elo)
 	m.cfg.Create.Elo = &saved
 	if m.configPath == "" {
