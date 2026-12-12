@@ -58,6 +58,7 @@ type candidateState struct {
 	visited  [][]int
 	visitGen int
 	cells    []point
+	nbrBuf   [4]point
 }
 
 type candidateStats struct {
@@ -308,13 +309,21 @@ func buildCandidateByCarving(
 }
 
 func newCandidateState(width, height int, start point) *candidateState {
+	// One backing array per grid keeps a candidate to a few allocations.
 	sea := make([][]bool, height)
 	labels := make([][]int, height)
 	frontierPos := make([][]int, height)
+	visited := make([][]int, height)
+	seaCells := make([]bool, width*height)
+	ints := make([]int, 3*width*height)
 	for y := range height {
-		sea[y] = make([]bool, width)
-		labels[y] = make([]int, width)
-		frontierPos[y] = make([]int, width)
+		row := y * width
+		sea[y] = seaCells[row : row+width : row+width]
+		labels[y] = ints[row : row+width : row+width]
+		row += width * height
+		frontierPos[y] = ints[row : row+width : row+width]
+		row += width * height
+		visited[y] = ints[row : row+width : row+width]
 		for x := range width {
 			labels[y][x] = 1
 			frontierPos[y][x] = -1
@@ -328,6 +337,8 @@ func newCandidateState(width, height int, start point) *candidateState {
 		labels:        labels,
 		frontier:      make([]point, 0, width*height),
 		frontierPos:   frontierPos,
+		visited:       visited,
+		cells:         make([]point, 0, width*height),
 		componentSize: map[int]int{1: width * height},
 		sizeHistogram: map[int]int{width * height: 1},
 		largestIsland: width * height,
@@ -370,11 +381,11 @@ func (s *candidateState) carve(p point) bool {
 	s.removeComponent(oldLabel)
 
 	neighbors := s.landNeighborsWithLabel(p, oldLabel)
-	sort.Slice(neighbors, func(i, j int) bool {
-		if neighbors[i].y != neighbors[j].y {
-			return neighbors[i].y < neighbors[j].y
+	slices.SortFunc(neighbors, func(a, b point) int {
+		if a.y != b.y {
+			return a.y - b.y
 		}
-		return neighbors[i].x < neighbors[j].x
+		return a.x - b.x
 	})
 	neighbors = dedupePoints(neighbors)
 
@@ -410,8 +421,10 @@ func dedupePoints(in []point) []point {
 	return out
 }
 
+// landNeighborsWithLabel returns a slice of s.nbrBuf, valid until the next
+// call.
 func (s *candidateState) landNeighborsWithLabel(p point, label int) []point {
-	neighbors := make([]point, 0, 4)
+	neighbors := s.nbrBuf[:0]
 	for _, d := range dirs {
 		n := point{x: p.x + d.x, y: p.y + d.y}
 		if !s.inBounds(n) {
