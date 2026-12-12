@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # The VHS workflow's bot PRs change only GIFs. Runs it triggers wait on
+    # manual approval and would lint the bot branch, so skip them.
+    paths-ignore:
+      - "vhs/*.gif"
 
 jobs:
   lint:
