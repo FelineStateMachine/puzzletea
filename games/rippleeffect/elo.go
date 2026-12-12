@@ -98,10 +98,14 @@ func givensElo(geo *geometry, givens grid) difficulty.Elo {
 	return rippleEffectActualElo(metrics)
 }
 
+// rippleEffectCandidateCount doubles the shared candidate count: near the
+// top of the scale one contradiction step moves a puzzle about 75 Elo, so
+// landing close takes more carves. Requests stop at the first carve within
+// tolerance, so easy targets rarely use the extra budget.
 func rippleEffectCandidateCount(m Mode, elo difficulty.Elo) int {
 	largest := eloBands[len(eloBands)-1].Size
 	scale := float64(largest*largest) / float64(m.Size*m.Size)
-	return int(math.Round(float64(difficulty.CandidateCount(elo)) * min(3, max(1, scale))))
+	return int(math.Round(2 * float64(difficulty.CandidateCount(elo)) * min(3, max(1, scale))))
 }
 
 func rippleEffectDifficultyReport(ctx context.Context, target difficulty.Elo, puzzle Puzzle) difficulty.Report {
