@@ -61,6 +61,5 @@ func (m model) handleThemeConfirm() (model, tea.Cmd) {
 		m = m.setErrorf("Theme changed, but saving config failed: %v", err)
 	}
 
-	m.state = mainMenuView
-	return m, nil
+	return m.showScreen(mainMenuView), nil
 }

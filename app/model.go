@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/FelineStateMachine/puzzletea/config"
@@ -30,38 +29,8 @@ var gameCategoryItems = buildCategoryItems()
 type viewState int
 
 const (
-	mainMenuActionPlay    = "play"
-	mainMenuActionExport  = "export"
-	mainMenuActionStats   = "stats"
-	mainMenuActionOptions = "options"
-	mainMenuActionQuit    = "quit"
-
-	playMenuActionCreate   = "create"
-	playMenuActionContinue = "continue"
-	playMenuActionDaily    = "daily"
-	playMenuActionWeekly   = "weekly"
-
-	optionsMenuActionTheme  = "theme"
-	optionsMenuActionGuides = "guides"
-)
-
-var mainMenuItems = []ui.MenuItem{
-	{Action: mainMenuActionPlay, ItemTitle: "Play", Desc: "start or continue a puzzle"},
-	{Action: mainMenuActionExport, ItemTitle: "Export", Desc: "build a printable puzzle pack"},
-	{Action: mainMenuActionStats, ItemTitle: "Stats", Desc: "your progress"},
-	{Action: mainMenuActionOptions, ItemTitle: "Options", Desc: "configure and learn"},
-	{Action: mainMenuActionQuit, ItemTitle: "Quit", Desc: "exit puzzletea"},
-}
-
-var optionsMenuItems = []ui.MenuItem{
-	{Action: optionsMenuActionTheme, ItemTitle: "Theme", Desc: "change colors"},
-	{Action: optionsMenuActionGuides, ItemTitle: "Guides", Desc: "learn the rules"},
-}
-
-const (
+	// mainMenuView is the home screen.
 	mainMenuView viewState = iota
-	playMenuView
-	optionsMenuView
 	createView
 	exportView
 	generatingView
@@ -76,14 +45,7 @@ const (
 )
 
 type navigationState struct {
-	mainMenu    ui.MainMenu
-	playMenu    ui.MainMenu
-	optionsMenu ui.MainMenu
-}
-
-type continueState struct {
-	table table.Model
-	games []store.GameRecord
+	home ui.HomeMenu
 }
 
 type weeklyState struct {
@@ -191,30 +153,26 @@ func newSpinner() spinner.Model {
 // InitialModel creates the root TUI model for the main menu.
 func InitialModel(s *store.Store, cfg *config.Config, configPath string) model {
 	r := initDebugRenderer()
-	mm := ui.NewMainMenu(mainMenuItems)
 	m := model{
 		state:      mainMenuView,
 		screens:    make(map[viewState]screenModel),
 		debug:      debugState{renderer: r},
-		nav:        navigationState{mainMenu: mm},
 		spinner:    newSpinner(),
 		store:      s,
 		cfg:        cfg,
 		configPath: configPath,
 	}
-	return m.initScreen(mainMenuView)
+	return m.refreshHome()
 }
 
 // InitialModelWithGame creates a model that starts directly in gameView,
 // bypassing the menu. Used by CLI flags (--new, --continue).
 func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string, g game.Gamer, activeGameID int64, completionSaved bool) model {
 	r := initDebugRenderer()
-	mm := ui.NewMainMenu(mainMenuItems)
 	m := model{
 		state:      gameView,
 		screens:    make(map[viewState]screenModel),
 		debug:      debugState{renderer: r},
-		nav:        navigationState{mainMenu: mm},
 		spinner:    newSpinner(),
 		store:      s,
 		cfg:        cfg,
@@ -227,19 +185,9 @@ func InitialModelWithGame(s *store.Store, cfg *config.Config, configPath string,
 			clock:           playClock{last: time.Now()},
 		},
 	}
-	return m.initScreen(mainMenuView)
+	return m.refreshHome()
 }
 
 func (m model) Init() tea.Cmd {
 	return nil
-}
-
-func buildPlayMenuItems(now time.Time, currentWeeklyIndex int) []ui.MenuItem {
-	year, week := now.ISOWeek()
-	return []ui.MenuItem{
-		{Action: playMenuActionCreate, ItemTitle: "Create", Desc: "a new puzzle"},
-		{Action: playMenuActionContinue, ItemTitle: "Continue", Desc: "a previously played puzzle"},
-		{Action: playMenuActionDaily, ItemTitle: "Daily", Desc: now.Format("Jan _2 06")},
-		{Action: playMenuActionWeekly, ItemTitle: "Weekly", Desc: "Week " + formatTwoDigits(week) + "-" + strconv.Itoa(year) + " #" + formatWeeklyMenuIndex(currentWeeklyIndex)},
-	}
 }

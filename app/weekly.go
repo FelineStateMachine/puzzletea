@@ -298,13 +298,6 @@ func formatWeeklyBonus(bonus int) string {
 	return "+" + strconv.Itoa(bonus)
 }
 
-func formatWeeklyMenuIndex(index int) string {
-	if index < 10 {
-		return " " + strconv.Itoa(index)
-	}
-	return strconv.Itoa(index)
-}
-
 func formatTwoDigits(value int) string {
 	if value < 10 {
 		return "0" + strconv.Itoa(value)

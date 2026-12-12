@@ -41,7 +41,7 @@ func (m model) handleDailyPuzzle() (model, tea.Cmd) {
 		gameType:    gameType,
 		modeTitle:   modeTitle,
 		run:         store.DailyRunMetadata(today),
-		returnState: playMenuView,
+		returnState: mainMenuView,
 		exitState:   mainMenuView,
 	})
 	return m, cmd

@@ -41,17 +41,14 @@ func TestCreateViewRequestsMouseCellMotion(t *testing.T) {
 	}
 }
 
-func TestPlayMenuViewIncludesNotice(t *testing.T) {
+func TestHomeViewIncludesNotice(t *testing.T) {
 	m := model{
-		state:  playMenuView,
+		state:  mainMenuView,
 		width:  80,
 		height: 24,
-		nav: navigationState{
-			playMenu: ui.NewMainMenu(nil),
-		},
 		notice: noticeState{level: noticeLevelError, message: "Could not load puzzle"},
 	}
-	m = m.initScreen(playMenuView)
+	m = m.refreshHome()
 
 	if got := m.viewContent(); !strings.Contains(got, "Could not load puzzle") {
 		t.Fatalf("viewContent() missing notice, got %q", got)
@@ -69,16 +66,11 @@ func TestContinueViewStaysAtNaturalTableWidth(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	table, games := ui.InitContinueTable(s, 30)
-	m := model{
-		state:  continueView,
-		width:  140,
-		height: 30,
-		cont:   continueState{table: table, games: games},
-	}
-	m = m.resizeActiveScreen()
+	m := model{state: continueView, width: 140, height: 30, store: s}
+	m, _ = openContinueAction{}.applyToModel(m)
 
-	if got, want := m.cont.table.Width(), ui.ContinueTableWidth(); got != want {
-		t.Fatalf("continue table width = %d, want %d", got, want)
+	wide := ui.NewSavedTableLayout(1000).Width()
+	if got := m.cont.table.Width(); got != wide {
+		t.Fatalf("continue table width = %d, want %d", got, wide)
 	}
 }

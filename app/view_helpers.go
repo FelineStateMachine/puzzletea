@@ -6,18 +6,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-func renderContinueView(cont continueState, width, height int, notice noticeState) string {
-	if len(cont.games) == 0 {
-		return renderPanelView(width, height, notice, "Saved Games", "No saved games yet.", "esc back")
-	}
-
-	footer := "↑/↓ navigate • enter resume • esc back"
-	if pg := ui.TablePagination(cont.table); pg != "" {
-		footer = pg + "  " + footer
-	}
-	return renderPanelView(width, height, notice, "Saved Games", cont.table.View(), footer)
-}
-
 func (m model) renderGameView() string {
 	if m.session.game == nil {
 		return ""
