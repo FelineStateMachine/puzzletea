@@ -51,10 +51,3 @@ func (m *Model) updateKeyBindings() {
 		m.keys.ClearTile.SetEnabled(true)
 	}
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.FillTile, m.keys.MarkTile, m.keys.ClearTile},
-	}
-}

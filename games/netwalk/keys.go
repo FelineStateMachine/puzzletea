@@ -40,10 +40,3 @@ func (m *Model) updateKeyBindings() {
 	m.keys.RotateBack.SetEnabled(canAct && !current.Locked)
 	m.keys.Lock.SetEnabled(canAct)
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.Rotate, m.keys.RotateBack, m.keys.Lock},
-	}
-}

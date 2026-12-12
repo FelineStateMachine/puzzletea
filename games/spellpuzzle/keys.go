@@ -2,7 +2,6 @@ package spellpuzzle
 
 import (
 	"charm.land/bubbles/v2/key"
-	"github.com/FelineStateMachine/puzzletea/game"
 )
 
 type KeyMap struct {
@@ -34,11 +33,4 @@ var DefaultKeyMap = KeyMap{
 		key.WithKeys("backspace"),
 		key.WithHelp("bkspc", "Delete"),
 	),
-}
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Left, m.keys.Right, m.keys.Shuffle, m.keys.Submit, m.keys.Back},
-		{game.DefaultCursorKeyMap.Up, game.DefaultCursorKeyMap.Down},
-	}
 }

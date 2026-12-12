@@ -842,16 +842,6 @@ func TestModel_SetTitle(t *testing.T) {
 	}
 }
 
-func TestModel_GetFullHelp(t *testing.T) {
-	mode := testMode(3)
-	numbers := makeGrid("123", "231", "312")
-	g, _ := New(mode, numbers)
-	help := g.GetFullHelp()
-	if len(help) != 2 {
-		t.Errorf("expected 2 help groups, got %d", len(help))
-	}
-}
-
 func TestModel_GetDebugInfo(t *testing.T) {
 	mode := testMode(3)
 	numbers := makeGrid("123", "231", "312")

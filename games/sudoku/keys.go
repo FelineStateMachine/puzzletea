@@ -36,10 +36,3 @@ func (m *Model) updateKeyBindings() {
 func (m Model) IsProvidedCell() bool {
 	return m.providedGrid[m.cursor.Y][m.cursor.X]
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.FillValue, m.keys.ClearCell},
-	}
-}

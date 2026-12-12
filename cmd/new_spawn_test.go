@@ -3,7 +3,6 @@ package cmd
 import (
 	"testing"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/FelineStateMachine/puzzletea/difficulty"
 	"github.com/FelineStateMachine/puzzletea/game"
@@ -14,12 +13,10 @@ import (
 type testSpawnGamer struct{}
 
 func (testSpawnGamer) GetDebugInfo() string                 { return "" }
-func (testSpawnGamer) GetFullHelp() [][]key.Binding         { return nil }
 func (testSpawnGamer) GetSave() ([]byte, error)             { return []byte(`{}`), nil }
 func (testSpawnGamer) IsSolved() bool                       { return false }
 func (testSpawnGamer) Reset() game.Gamer                    { return testSpawnGamer{} }
 func (testSpawnGamer) SetTitle(string) game.Gamer           { return testSpawnGamer{} }
-func (testSpawnGamer) Init() tea.Cmd                        { return nil }
 func (testSpawnGamer) View() string                         { return "" }
 func (testSpawnGamer) Update(tea.Msg) (game.Gamer, tea.Cmd) { return testSpawnGamer{}, nil }
 

@@ -82,12 +82,12 @@ When adding features, prefer placing code at the boundary that owns the concern.
 
 `game.Gamer` in `game/gamer.go` is the active game contract. A game model must provide:
 
-- debug/help: `GetDebugInfo()`, `GetFullHelp()`
+- debug: `GetDebugInfo()`
 - persistence: `GetSave()`, `Reset()`, `SetTitle(string)`
 - completion: `IsSolved()`
-- Bubble Tea lifecycle: `Init() tea.Cmd`, `View() string`, `Update(msg tea.Msg) (Gamer, tea.Cmd)`
+- Bubble Tea lifecycle: `View() string`, `Update(msg tea.Msg) (Gamer, tea.Cmd)`
 
-The interface deliberately wraps Bubble Tea with project-specific requirements. Active games are not only `tea.Model`s: they must serialize, reset, expose help, and return the project-level `game.Gamer` interface from updates.
+The interface deliberately wraps Bubble Tea with project-specific requirements. Active games are not only `tea.Model`s: they must serialize, reset, and return the project-level `game.Gamer` interface from updates.
 
 Spawner interfaces:
 

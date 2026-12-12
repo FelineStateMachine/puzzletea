@@ -22,10 +22,3 @@ var DefaultKeyMap = KeyMap{
 		key.WithHelp("bkspc", "Cancel"),
 	),
 }
-
-func (m Model) GetFullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{m.keys.Up, m.keys.Down, m.keys.Left, m.keys.Right},
-		{m.keys.Select, m.keys.Cancel},
-	}
-}
