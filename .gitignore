@@ -42,5 +42,3 @@ dist/
 # Temp Scripting and Output directories
 /out
 /tmp
-
-agenteval.jsonl
