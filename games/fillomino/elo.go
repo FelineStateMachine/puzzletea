@@ -114,8 +114,8 @@ const (
 	fillominoGradeLead      = 0.4
 	fillominoSkipShare      = 0.5
 	fillominoMaxReverts     = 2
-	fillominoMaxGrades      = 24
-	fillominoCandidateCount = 4
+	fillominoMaxGrades      = 36
+	fillominoCandidateCount = 6
 	fillominoEloTolerance   = 20
 	fillominoMinEffort      = 0.6
 	fillominoMaxEffort      = 100

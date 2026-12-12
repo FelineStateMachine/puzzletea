@@ -576,3 +576,31 @@ func TestValidateGridStateNoFalseConflictsWhileIncomplete(t *testing.T) {
 		t.Error("a 3 walled in by 1s should conflict")
 	}
 }
+
+func TestGenerateSolutionCarvesPolyominoes(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	regions, irregular := 0, 0
+	for range 20 {
+		solution, carved, err := generateSolution(8, 8, 7, rng)
+		if err != nil {
+			continue // repair ran out of steps; callers retry with a fresh carve
+		}
+		if state := validateGridState(solution); !state.solved {
+			t.Fatalf("carved grid is not a valid Fillomino solution:\n%v", solution)
+		}
+		for _, r := range carved {
+			regions++
+			minX, minY, maxX, maxY := r.cells[0].x, r.cells[0].y, r.cells[0].x, r.cells[0].y
+			for _, p := range r.cells {
+				minX, minY = min(minX, p.x), min(minY, p.y)
+				maxX, maxY = max(maxX, p.x), max(maxY, p.y)
+			}
+			if (maxX-minX+1)*(maxY-minY+1) != r.size {
+				irregular++
+			}
+		}
+	}
+	if irregular*4 < regions {
+		t.Fatalf("only %d of %d regions are non-rectangular", irregular, regions)
+	}
+}
