@@ -75,6 +75,19 @@ type logicSolver struct {
 	// where v is still possible and on v's components, so a clean value
 	// has nothing new to give and is skipped.
 	dirty [techCount + 1]uint16
+	// full[t] holds the dirty values technique t must rescan everywhere;
+	// for the rest, fit and bottleneck look only near touched cells.
+	full [techCount + 1]uint16
+	// touched[t] marks, per value, the cells whose candidates changed since
+	// technique t (or refresh, at techCount) last ran: bit v*words*64 + cell.
+	touched     [techCount + 1][]uint64
+	scratch     []uint64
+	words       int
+	regionMark  []int
+	regionEpoch [16]int
+	regionClock int
+	compSeen    []int
+	compClock   int
 }
 
 func gradeLogic(givens grid, maxValue int) logicGrade {
@@ -138,6 +151,13 @@ func newLogicBoard(w, h int) *logicSolver {
 		safe:   make([]uint16, n),
 		watch:  -1,
 	}
+	s.words = (n + 63) / 64
+	for t := range s.touched {
+		s.touched[t] = make([]uint64, 16*s.words)
+	}
+	s.compSeen = make([]int, n)
+	s.scratch = make([]uint64, 16*s.words)
+	s.regionMark = make([]int, n)
 	links := make([]int, 0, 4*n)
 	for i := range n {
 		x, y := i%w, i/w
@@ -206,21 +226,22 @@ func (s *logicSolver) run(st logicState, t technique) (int, bool) {
 		s.elims[i] = 0
 	}
 	s.marked = s.marked[:0]
-	vals := s.dirty[t]
-	s.dirty[t] = 0
+	vals, full := s.dirty[t], s.full[t]
+	s.dirty[t], s.full[t] = 0, 0
+	near := s.takeTouched(int(t))
 	switch t {
 	case techComplete:
-		s.surroundComplete(st, vals)
+		s.surroundComplete(st, vals, full, near)
 	case techSingle:
-		s.placeSingles(st)
+		s.placeSingles(st, vals, full, near)
 	case techExtend:
-		s.extendSingleExit(st, vals)
+		s.extendSingleExit(st, vals, full, near)
 	case techJoin:
-		s.blockOversizedJoins(st, vals)
+		s.blockOversizedJoins(st, vals, full, near)
 	case techFit:
-		s.blockUnfittable(st, vals)
+		s.blockUnfittable(st, vals, full, near)
 	case techBottleneck:
-		s.fillBottlenecks(st, vals)
+		s.fillBottlenecks(st, vals, full, near)
 	}
 	return s.apply(st)
 }
@@ -233,7 +254,7 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 				return 0, false
 			}
 			if st.val[i] == 0 {
-				s.markDirty(st.cand[i])
+				s.markCell(i, st.cand[i])
 				st.val[i] = v
 				st.cand[i] = 1 << v
 				changed++
@@ -245,7 +266,7 @@ func (s *logicSolver) apply(st logicState) (int, bool) {
 			return 0, false
 		}
 		if e := st.cand[i] & s.elims[i]; e != 0 {
-			s.markDirty(e)
+			s.markCell(i, e)
 			st.cand[i] &^= e
 			changed += bits.OnesCount16(e)
 			if st.cand[i] == 0 {
@@ -298,9 +319,82 @@ func (s *logicSolver) elim(i int, mask uint16) {
 	s.elims[i] |= mask
 }
 
+// markDirty makes every technique rescan the values in vals everywhere.
 func (s *logicSolver) markDirty(vals uint16) {
 	for t := range s.dirty {
 		s.dirty[t] |= vals
+		s.full[t] |= vals
+	}
+}
+
+// markCell records that the values in vals changed at cell i.
+func (s *logicSolver) markCell(i int, vals uint16) {
+	for t := range s.dirty {
+		s.dirty[t] |= vals
+	}
+	w, bit := i>>6, uint64(1)<<(i&63)
+	for m := vals; m != 0; m &= m - 1 {
+		k := bits.TrailingZeros16(m)*s.words + w
+		for t := range s.touched {
+			s.touched[t][k] |= bit
+		}
+	}
+}
+
+// takeTouched hands technique t its touched cells and clears them.
+func (s *logicSolver) takeTouched(t int) []uint64 {
+	copy(s.scratch, s.touched[t])
+	clear(s.touched[t])
+	return s.scratch
+}
+
+// nextComps starts a fresh set for seenComp.
+func (s *logicSolver) nextComps() {
+	s.compClock++
+}
+
+// seenComp reports whether component c is already in the current set, and
+// adds it.
+func (s *logicSolver) seenComp(c int) bool {
+	if s.compSeen[c] == s.compClock {
+		return true
+	}
+	s.compSeen[c] = s.compClock
+	return false
+}
+
+// forCompsNear calls f once for each component of value v that contains a
+// touched cell or borders one.
+func (s *logicSolver) forCompsNear(st logicState, near []uint64, v int, f func(c int)) {
+	s.nextComps()
+	visit := func(i int) {
+		if st.val[i] == v && s.comp[i] >= 0 && !s.seenComp(s.comp[i]) {
+			f(s.comp[i])
+		}
+	}
+	s.forTouched(near, v, func(x int) {
+		visit(x)
+		for _, j := range s.adj[x] {
+			visit(j)
+		}
+	})
+}
+
+// beginDirty forgets all changes, for a state at a fixed point.
+func (s *logicSolver) beginDirty() {
+	s.dirty = [techCount + 1]uint16{}
+	s.full = [techCount + 1]uint16{}
+	for t := range s.touched {
+		clear(s.touched[t])
+	}
+}
+
+// forTouched calls f for each cell marked for value v in near.
+func (s *logicSolver) forTouched(near []uint64, v int, f func(i int)) {
+	for w, word := range near[v*s.words : (v+1)*s.words] {
+		for ; word != 0; word &= word - 1 {
+			f(w<<6 | bits.TrailingZeros64(word))
+		}
 	}
 }
 
@@ -324,7 +418,7 @@ func (s *logicSolver) refresh(st logicState) bool {
 			return false
 		}
 	}
-	s.dirty[techCount] = 0
+	s.dirty[techCount], s.full[techCount] = 0, 0
 	return true
 }
 
@@ -394,10 +488,10 @@ func (s *logicSolver) reach(st logicState, c int) int {
 	return len(s.queue)
 }
 
-func (s *logicSolver) surroundComplete(st logicState, vals uint16) {
-	for c, v := range s.compVal {
-		if vals>>v&1 == 0 || s.compSize(c) != v {
-			continue
+func (s *logicSolver) surroundComplete(st logicState, vals, full uint16, near []uint64) {
+	surround := func(c, v int) {
+		if s.compSize(c) != v {
+			return
 		}
 		bit := uint16(1) << v
 		for _, i := range s.compCells(c) {
@@ -408,20 +502,53 @@ func (s *logicSolver) surroundComplete(st logicState, vals uint16) {
 			}
 		}
 	}
+	for c, v := range s.compVal {
+		if full>>v&1 != 0 {
+			surround(c, v)
+		}
+	}
+	// A component only becomes complete when a v lands in it.
+	for m := vals &^ full; m != 0; m &= m - 1 {
+		v := bits.TrailingZeros16(m)
+		s.forCompsNear(st, near, v, func(c int) { surround(c, v) })
+	}
 }
 
-func (s *logicSolver) placeSingles(st logicState) {
-	for i := range s.n {
+func (s *logicSolver) placeSingles(st logicState, vals, full uint16, near []uint64) {
+	single := func(i int) {
 		if st.val[i] == 0 && bits.OnesCount16(st.cand[i]) == 1 {
 			s.place(i, bits.TrailingZeros16(st.cand[i]))
 		}
 	}
+	if full != 0 {
+		for i := range s.n {
+			single(i)
+		}
+		return
+	}
+	for m := vals; m != 0; m &= m - 1 {
+		s.forTouched(near, bits.TrailingZeros16(m), single)
+	}
 }
 
-func (s *logicSolver) extendSingleExit(st logicState, vals uint16) {
+func (s *logicSolver) extendSingleExit(st logicState, vals, full uint16, near []uint64) {
 	for c, v := range s.compVal {
-		if vals>>v&1 == 0 || v == 0 || s.compSize(c) == v {
-			continue
+		if full>>v&1 != 0 {
+			s.extendFrom(st, c, v)
+		}
+	}
+	// Exits change only where a cell next to the component lost v, or
+	// where the component grew.
+	for m := vals &^ full; m != 0; m &= m - 1 {
+		v := bits.TrailingZeros16(m)
+		s.forCompsNear(st, near, v, func(c int) { s.extendFrom(st, c, v) })
+	}
+}
+
+func (s *logicSolver) extendFrom(st logicState, c, v int) {
+	{
+		if v == 0 || s.compSize(c) == v {
+			return
 		}
 		exit, exits := -1, 0
 		s.epoch++
@@ -460,25 +587,45 @@ func (s *logicSolver) mergedSize(st logicState, i, v int) int {
 	return size
 }
 
-func (s *logicSolver) blockOversizedJoins(st logicState, vals uint16) {
-	for i := range s.n {
+func (s *logicSolver) blockOversizedJoins(st logicState, vals, full uint16, near []uint64) {
+	join := func(i int, mask uint16) {
 		if st.val[i] != 0 {
-			continue
+			return
 		}
-		var near uint16
+		var around uint16
 		for _, j := range s.adj[i] {
-			near |= 1 << st.val[j]
+			around |= 1 << st.val[j]
 		}
-		for m := st.cand[i] & near & vals; m != 0; m &= m - 1 {
+		for m := st.cand[i] & around & mask; m != 0; m &= m - 1 {
 			v := bits.TrailingZeros16(m)
 			if s.mergedSize(st, i, v) > v {
 				s.elim(i, 1<<v)
 			}
 		}
 	}
+	if full != 0 {
+		for i := range s.n {
+			join(i, vals)
+		}
+		return
+	}
+	// A merge only gets too big when a component next to the cell grew.
+	for m := vals; m != 0; m &= m - 1 {
+		v := bits.TrailingZeros16(m)
+		s.forTouched(near, v, func(x int) {
+			if st.val[x] != v || s.comp[x] < 0 {
+				return
+			}
+			for _, i := range s.compCells(s.comp[x]) {
+				for _, j := range s.adj[i] {
+					join(j, 1<<v)
+				}
+			}
+		})
+	}
 }
 
-func (s *logicSolver) blockUnfittable(st logicState, vals uint16) {
+func (s *logicSolver) blockUnfittable(st logicState, vals, full uint16, near []uint64) {
 	for v := 2; v <= s.maxV; v++ {
 		bit := uint16(1) << v
 		if vals&bit == 0 {
@@ -489,9 +636,9 @@ func (s *logicSolver) blockUnfittable(st logicState, vals uint16) {
 		// earlier flood stopped early too, so the shared component is big
 		// enough. Only small components are walked in full.
 		base := s.epoch + 1
-		for i := range s.n {
-			if st.val[i] != 0 || st.cand[i]&bit == 0 || s.mark[i] >= base {
-				continue
+		flood := func(i int) {
+			if st.cand[i]&bit == 0 || s.mark[i] >= base {
+				return
 			}
 			s.epoch++
 			s.mark[i] = s.epoch
@@ -511,18 +658,76 @@ func (s *logicSolver) blockUnfittable(st logicState, vals uint16) {
 				}
 			}
 			if big || len(s.queue) >= v {
-				continue
+				return
+			}
+			// Only a component with an open cell can lose v; one made
+			// of placed cells alone is refresh's to judge.
+			open := false
+			for _, j := range s.queue {
+				open = open || st.val[j] == 0
+			}
+			if !open {
+				return
 			}
 			for _, j := range s.queue {
 				s.elim(j, bit)
 			}
 		}
+		if full&bit != 0 {
+			for i := range s.n {
+				if st.val[i] == 0 {
+					flood(i)
+				}
+			}
+			continue
+		}
+		// Only components next to a cell that lost v can have shrunk.
+		s.forTouched(near, v, func(x int) {
+			for _, j := range s.adj[x] {
+				flood(j)
+			}
+		})
 	}
 }
 
-func (s *logicSolver) fillBottlenecks(st logicState, vals uint16) {
+func (s *logicSolver) fillBottlenecks(st logicState, vals, full uint16, near []uint64) {
+	// A component's bottlenecks depend only on the region of cells that
+	// can still hold v around it, so outside a full rescan only regions
+	// containing or next to a touched cell are revisited.
+	for v := 2; v <= s.maxV; v++ {
+		bit := uint16(1) << v
+		if vals&bit == 0 || full&bit != 0 {
+			continue
+		}
+		s.regionClock++
+		s.regionEpoch[v] = s.regionClock
+		mark := func(i int) {
+			if st.cand[i]&bit == 0 || s.regionMark[i] == s.regionClock {
+				return
+			}
+			s.regionMark[i] = s.regionClock
+			s.queue = append(s.queue[:0], i)
+			for head := 0; head < len(s.queue); head++ {
+				for _, j := range s.adj[s.queue[head]] {
+					if st.cand[j]&bit != 0 && s.regionMark[j] != s.regionClock {
+						s.regionMark[j] = s.regionClock
+						s.queue = append(s.queue, j)
+					}
+				}
+			}
+		}
+		s.forTouched(near, v, func(x int) {
+			mark(x)
+			for _, j := range s.adj[x] {
+				mark(j)
+			}
+		})
+	}
 	for c, v := range s.compVal {
 		if vals>>v&1 == 0 || v == 0 || s.compSize(c) == v {
+			continue
+		}
+		if full>>v&1 == 0 && s.regionMark[s.compCells(c)[0]] != s.regionEpoch[v] {
 			continue
 		}
 		s.epoch++
@@ -599,7 +804,9 @@ func (s *logicSolver) probeWith(st, trial logicState, limit technique) bool {
 				s.join(trial, i, v)
 				// st is at a fixed point of every technique below limit,
 				// so only the values this placement touched can move.
-				if !s.settleFrom(trial, limit, st.cand[i]) {
+				s.beginDirty()
+				s.markCell(i, st.cand[i])
+				if !s.settleDirty(trial, limit) {
 					st.cand[i] &^= 1 << v
 					s.probeAt = i
 					return true
@@ -642,14 +849,14 @@ func (s *logicSolver) restoreComponents(t componentTable) {
 // The techniques only ever remove candidates, so the fixed point is the
 // same in any order; this order just reaches it with less work.
 func (s *logicSolver) settle(st logicState, limit technique) bool {
-	return s.settleFrom(st, limit, ^uint16(0))
+	s.beginDirty()
+	s.dirtyAll()
+	return s.settleDirty(st, limit)
 }
 
-// settleFrom is settle for a state that was at a fixed point before the
-// values in changed were touched.
-func (s *logicSolver) settleFrom(st logicState, limit technique, changed uint16) bool {
-	s.dirty = [techCount + 1]uint16{}
-	s.markDirty(changed)
+// settleDirty is settle for a state that was at a fixed point apart from
+// the changes recorded since beginDirty.
+func (s *logicSolver) settleDirty(st logicState, limit technique) bool {
 	for {
 		changed, ok := s.sweep(st, limit)
 		if !ok {
@@ -687,24 +894,27 @@ func (s *logicSolver) keepsUnique(givens grid, maxValue int, cell point, value, 
 	givens[cell.y][cell.x] = 0
 	st := s.load(givens, maxValue)
 	givens[cell.y][cell.x] = old
-	return s.keepsUniqueFrom(st, cell.y*s.w+cell.x, value, budget, ^uint16(0), nil)
+	s.beginDirty()
+	s.dirtyAll()
+	return s.keepsUniqueFrom(st, cell.y*s.w+cell.x, value, budget, nil)
 }
 
 // keepsUniqueFrom reports whether cell i, empty in st, can only hold value.
-// st must be at a fixed point except for the values in changed.
+// st must be at a fixed point apart from the changes recorded since
+// beginDirty.
 //
 // When solution is non-nil, each alternative value first gets a cheap
 // local search: every open cell far from i is pinned to solution, and any
 // full solution found there is a real second solution. That answers false
 // exactly when the full search would (a second solution means it can't
 // refute every alternative), without the full search's long dives.
-func (s *logicSolver) keepsUniqueFrom(st logicState, i, value, budget int, changed uint16, solution []int) bool {
+func (s *logicSolver) keepsUniqueFrom(st logicState, i, value, budget int, solution []int) bool {
 	// The givens without cell still have their solution, and every
 	// technique is sound, so once the cell is fixed it holds its value
 	// and the rest of the propagation cannot change the answer.
 	s.watch = i
 	s.stale = true
-	ok := s.settleFrom(st, techContradiction, changed)
+	ok := s.settleDirty(st, techContradiction)
 	s.watch = -1
 	if !ok {
 		return false
@@ -718,8 +928,10 @@ func (s *logicSolver) keepsUniqueFrom(st logicState, i, value, budget int, chang
 			return false
 		}
 		// Without an early exit the propagation above ran to a fixed point,
-		// so the child only needs re-checking for the values at i.
-		if s.count(child, 1, &budget, st.cand[i]) > 0 {
+		// so the child only needs re-checking around i.
+		s.beginDirty()
+		s.markCell(i, st.cand[i])
+		if s.count(child, 1, &budget) > 0 {
 			return false
 		}
 	}
@@ -735,6 +947,8 @@ const (
 // everywhere beyond witnessRadius of cell i. child is left unchanged.
 func (s *logicSolver) localWitness(child logicState, i int, changed uint16, solution []int) bool {
 	local := logicState{val: slices.Clone(child.val), cand: slices.Clone(child.cand)}
+	s.beginDirty()
+	s.markCell(i, changed)
 	cx, cy := i%s.w, i/s.w
 	for j := range s.n {
 		if local.val[j] != 0 {
@@ -748,12 +962,12 @@ func (s *logicSolver) localWitness(child logicState, i int, changed uint16, solu
 		if local.cand[j]&(1<<v) == 0 {
 			return false
 		}
-		changed |= local.cand[j]
+		s.markCell(j, local.cand[j])
 		local.val[j] = v
 		local.cand[j] = 1 << v
 	}
 	budget := witnessBudget
-	return s.count(local, 1, &budget, changed) > 0 && budget >= 0
+	return s.count(local, 1, &budget) > 0 && budget >= 0
 }
 
 // uniquenessChecker answers keepsUnique for a run of removals that visit
@@ -812,7 +1026,7 @@ func (u *uniquenessChecker) check(givens grid, k, budget int) bool {
 	}
 	cell := u.order[k]
 	st := logicState{val: slices.Clone(u.base.val), cand: slices.Clone(u.base.cand)}
-	var changed uint16
+	s.beginDirty()
 	for _, p := range u.order[u.blockStart:u.blockEnd] {
 		v := givens[p.y][p.x]
 		i := p.y*s.w + p.x
@@ -824,22 +1038,23 @@ func (u *uniquenessChecker) check(givens grid, k, budget int) bool {
 			// possible if the givens have no solution.
 			return false
 		}
-		changed |= st.cand[i]
+		s.markCell(i, st.cand[i])
 		st.val[i] = v
 		st.cand[i] = 1 << v
 	}
-	return s.keepsUniqueFrom(st, cell.y*s.w+cell.x, givens[cell.y][cell.x], budget, changed, u.solution)
+	return s.keepsUniqueFrom(st, cell.y*s.w+cell.x, givens[cell.y][cell.x], budget, u.solution)
 }
 
 // count counts solutions up to limit, spending one unit of budget per
-// node. st must be at a fixed point except for the values in changed.
-func (s *logicSolver) count(st logicState, limit int, budget *int, changed uint16) int {
+// node. st must be at a fixed point apart from the changes recorded since
+// beginDirty.
+func (s *logicSolver) count(st logicState, limit int, budget *int) int {
 	*budget--
 	if *budget < 0 {
 		return limit
 	}
 	s.stale = true
-	if !s.settleFrom(st, techContradiction, changed) {
+	if !s.settleDirty(st, techContradiction) {
 		return 0
 	}
 	cell, best := -1, 17
@@ -859,7 +1074,9 @@ func (s *logicSolver) count(st logicState, limit int, budget *int, changed uint1
 		child := logicState{val: slices.Clone(st.val), cand: slices.Clone(st.cand)}
 		child.val[cell] = v
 		child.cand[cell] = 1 << v
-		total += s.count(child, limit-total, budget, st.cand[cell])
+		s.beginDirty()
+		s.markCell(cell, st.cand[cell])
+		total += s.count(child, limit-total, budget)
 		if total >= limit {
 			return total
 		}
