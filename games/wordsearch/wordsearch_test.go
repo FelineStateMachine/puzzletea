@@ -1028,3 +1028,15 @@ func TestWordsByLengthHoldsPlainWords(t *testing.T) {
 		}
 	}
 }
+
+func TestImportModelRejectsOutOfBoundsSaves(t *testing.T) {
+	for name, data := range map[string]string{
+		"short grid":     `{"width":2,"height":2,"grid":"AB"}`,
+		"word outside":   `{"width":2,"height":2,"grid":"AB\nCD","words":[{"Text":"AB","Start":{"X":0,"Y":0},"End":{"X":2,"Y":0}}]}`,
+		"cursor outside": `{"width":2,"height":2,"grid":"AB\nCD","cursor_x":5}`,
+	} {
+		if _, err := ImportModel([]byte(data)); err == nil {
+			t.Errorf("%s: ImportModel returned nil error", name)
+		}
+	}
+}

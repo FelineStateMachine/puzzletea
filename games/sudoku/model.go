@@ -98,14 +98,13 @@ func (m Model) Reset() game.Gamer {
 }
 
 func (m *Model) updateCell(v int) {
-	if m.providedGrid[m.cursor.Y][m.cursor.X] {
+	if m.providedGrid[m.cursor.Y][m.cursor.X] || m.isSolved() {
 		return
 	}
 
-	wasSolved := m.isSolved()
 	m.grid[m.cursor.Y][m.cursor.X].v = v
 	m.conflicts = computeConflicts(m.grid)
-	if m.isSolved() != wasSolved {
+	if m.isSolved() {
 		m.originValid = false
 	}
 }

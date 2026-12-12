@@ -42,6 +42,17 @@ func ImportModel(data []byte) (*Model, error) {
 
 	h := len(s.Grid)
 	w := len(s.Grid[0])
+	if w == 0 {
+		return nil, fmt.Errorf("empty grid row in save")
+	}
+	for y, row := range s.Grid {
+		if len(row) != w {
+			return nil, fmt.Errorf("lightsout grid row %d has %d cells, want %d", y, len(row), w)
+		}
+	}
+	if s.CursorX < 0 || s.CursorX >= w || s.CursorY < 0 || s.CursorY >= h {
+		return nil, fmt.Errorf("lightsout cursor (%d, %d) is outside the %dx%d board", s.CursorX, s.CursorY, w, h)
+	}
 
 	initial := s.InitialGrid
 	if len(initial) == 0 {
@@ -49,6 +60,14 @@ func ImportModel(data []byte) (*Model, error) {
 		for y := range h {
 			initial[y] = make([]bool, w)
 			copy(initial[y], s.Grid[y])
+		}
+	}
+	if len(initial) != h {
+		return nil, fmt.Errorf("lightsout initial grid has %d rows, want %d", len(initial), h)
+	}
+	for y, row := range initial {
+		if len(row) != w {
+			return nil, fmt.Errorf("lightsout initial grid row %d has %d cells, want %d", y, len(row), w)
 		}
 	}
 

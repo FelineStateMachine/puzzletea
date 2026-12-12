@@ -24,7 +24,7 @@ var DefaultKeyMap = KeyMap{
 		key.WithHelp("x", "Mark"),
 	),
 	ClearTile: key.NewBinding(
-		key.WithKeys("backspace"),
+		key.WithKeys("backspace", "delete"),
 		key.WithHelp("bkspc", "Clear"),
 	),
 }
