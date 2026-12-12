@@ -1,8 +1,10 @@
 # First win: solve a 5x5 Lights Out from a clean profile, then open Stats
 # to see the victory, XP and level it earned.
 #
-# The four presses solve the Elo 900 board for seed "first-win". If the
-# Lights Out generator changes, re-derive them (cursor starts at the centre).
+# The four presses solve the Elo 900 board for seed "first-win".
+# TestStatsTapeSolvesLightsOut in vhs/tapes_test.go replays them, and if the
+# generator ever changes the board it fails with the presses that solve the
+# new one (cursor starts at the center).
 Output vhs/stats.gif
 
 Set Theme "GitHub Dark"
