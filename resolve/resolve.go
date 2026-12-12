@@ -12,12 +12,6 @@ import (
 	"github.com/FelineStateMachine/puzzletea/registry"
 )
 
-// Normalize lowercases and replaces hyphens/underscores with spaces for
-// fuzzy matching of CLI arguments to mode names.
-func Normalize(s string) string {
-	return puzzle.NormalizeName(s)
-}
-
 // VariantEntry finds a variant of entry by title or ID. An empty name selects
 // the default variant.
 func VariantEntry(entry registry.Entry, name string) (registry.VariantEntry, error) {
@@ -28,9 +22,9 @@ func VariantEntry(entry registry.Entry, name string) (registry.VariantEntry, err
 		return entry.Variants[0], nil
 	}
 
-	norm := Normalize(name)
+	norm := puzzle.NormalizeName(name)
 	for _, variant := range entry.Variants {
-		if Normalize(variant.Definition.Title) == norm || Normalize(string(variant.Definition.ID)) == norm {
+		if puzzle.NormalizeName(variant.Definition.Title) == norm || puzzle.NormalizeName(string(variant.Definition.ID)) == norm {
 			return variant, nil
 		}
 	}

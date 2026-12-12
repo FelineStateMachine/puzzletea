@@ -51,12 +51,6 @@ func defaultPalette() Palette {
 		Secondary:     secondary,
 		Tertiary:      tertiary,
 
-		AccentBG:    Blend(bg, accent, blendAccentBG),
-		SuccessBG:   Blend(bg, success, blendSuccessBG),
-		ErrorBG:     Blend(bg, errorFG, blendErrorBG),
-		SelectionBG: Blend(surface, highlight, blendSelectionBG),
-		HighlightBG: Blend(surface, linked, blendHighlightBG),
-
 		ANSI: [16]color.Color{
 			lipgloss.Color("#262626"),
 			lipgloss.Color("#cc3333"),

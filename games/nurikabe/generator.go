@@ -50,11 +50,9 @@ type candidateState struct {
 	frontierPos   [][]int
 
 	seaCount      int
-	sea2x2Count   int
 	nextLabel     int
 	componentSize map[int]int
 	sizeHistogram map[int]int
-	singletons    int
 	largestIsland int
 
 	visited  [][]int
@@ -332,12 +330,8 @@ func newCandidateState(width, height int, start point) *candidateState {
 		frontierPos:   frontierPos,
 		componentSize: map[int]int{1: width * height},
 		sizeHistogram: map[int]int{width * height: 1},
-		singletons:    1,
 		largestIsland: width * height,
 		nextLabel:     2,
-	}
-	if width*height > 1 {
-		state.singletons = 0
 	}
 	state.carve(start)
 	return state
@@ -367,11 +361,9 @@ func (s *candidateState) carve(p point) bool {
 		return false
 	}
 
-	deltaSquares := s.newSeaSquaresFromCarve(p)
 	s.sea[p.y][p.x] = true
 	s.labels[p.y][p.x] = -1
 	s.seaCount++
-	s.sea2x2Count += deltaSquares
 	s.removeFrontier(p)
 
 	oldSize := s.componentSize[oldLabel]
@@ -605,9 +597,6 @@ func (s *candidateState) removeComponent(label int) {
 	if s.sizeHistogram[size] <= 0 {
 		delete(s.sizeHistogram, size)
 	}
-	if size == 1 {
-		s.singletons--
-	}
 	if size == s.largestIsland {
 		s.recomputeLargestIsland()
 	}
@@ -619,9 +608,6 @@ func (s *candidateState) setComponent(label, size int) {
 	}
 	s.componentSize[label] = size
 	s.sizeHistogram[size]++
-	if size == 1 {
-		s.singletons++
-	}
 	if size > s.largestIsland {
 		s.largestIsland = size
 	}
@@ -708,8 +694,8 @@ func (s *candidateState) stats(components [][]point, clueTarget int) candidateSt
 	stats.averageIsland = float64(total) / float64(len(components))
 	stats.sizeEntropy = componentSizeEntropy(sizes)
 	stats.normalizedSpread = normalizedSpread(sizes)
-	stats.fragmentPenalty = fragmentPenalty(len(components), clueTarget)
 	stats.clueDistance = clueDistance(len(components), clueTarget)
+	stats.fragmentPenalty = stats.clueDistance
 
 	return stats
 }
@@ -757,14 +743,6 @@ func normalizedSpread(sizes []int) float64 {
 	}
 	variance /= float64(len(sizes))
 	return math.Sqrt(variance) / mean
-}
-
-func fragmentPenalty(clueCount, clueTarget int) float64 {
-	if clueTarget <= 0 {
-		return 0
-	}
-	delta := math.Abs(float64(clueCount - clueTarget))
-	return delta / float64(clueTarget)
 }
 
 func clueDistance(clueCount, clueTarget int) float64 {

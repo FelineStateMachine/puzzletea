@@ -49,9 +49,6 @@ func parseGrid(encoded string, width, height int) (grid, error) {
 			continue
 		}
 		fields := strings.Fields(rows[y])
-		if len(fields) == 0 {
-			fields = splitCompactFields(rows[y])
-		}
 		if len(fields) != width {
 			return nil, errInvalidGridEncoding
 		}
@@ -84,12 +81,4 @@ func encodeGrid(g grid) string {
 		rows = append(rows, strings.Join(fields, " "))
 	}
 	return strings.Join(rows, "\n")
-}
-
-func splitCompactFields(row string) []string {
-	fields := make([]string, 0, len(row))
-	for _, r := range row {
-		fields = append(fields, string(r))
-	}
-	return fields
 }
