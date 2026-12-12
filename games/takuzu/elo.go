@@ -78,7 +78,8 @@ func steerTakuzuElo(complete, puzzle grid, provided [][]bool, report difficulty.
 		return report
 	}
 	size := len(puzzle)
-	solver := newLineSolver(size)
+	solver := acquireLineSolver(size)
+	defer releaseLineSolver(solver)
 	cells := make([]cellPos, 0, size*size)
 	for range takuzuSteerSteps {
 		gap := difficulty.Gap(report, report.TargetElo)
@@ -140,7 +141,8 @@ func recarveTakuzuElo(complete grid, report difficulty.Report, targetPrefilled f
 	}
 	limit = min(max(limit, techLineAnalysis), techContradiction)
 
-	solver := newLineSolver(len(complete))
+	solver := acquireLineSolver(len(complete))
+	defer releaseLineSolver(solver)
 	var bestPuzzle grid
 	var bestProvided [][]bool
 	var best difficulty.Report
@@ -225,7 +227,8 @@ func takuzuPrefilledForElo(base TakuzuMode, elo difficulty.Elo) float64 {
 const takuzuBandDensitySpan = 0.10
 
 func scoreTakuzuElo(target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64) difficulty.Report {
-	solver := newLineSolver(len(puzzle))
+	solver := acquireLineSolver(len(puzzle))
+	defer releaseLineSolver(solver)
 	return gradeTakuzuElo(solver, target, puzzle, provided, targetPrefilled, solver.countGrid(grid(puzzle), 2))
 }
 

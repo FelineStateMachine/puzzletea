@@ -15,7 +15,8 @@ func generateCompleteSeeded(size int, rng *rand.Rand) grid {
 	if size <= 0 || size%2 != 0 || size > maxSolverSize {
 		panic("takuzu: grid size must be even and at most 16")
 	}
-	solver := newLineSolver(size)
+	solver := acquireLineSolver(size)
+	defer releaseLineSolver(solver)
 	var st solverState
 	for {
 		st = solverState{dirtyRows: solver.full, dirtyCols: solver.full}
@@ -68,7 +69,8 @@ func generatePuzzleSeeded(complete grid, size int, prefilled float64, rng *rand.
 		candidates[i], candidates[j] = candidates[j], candidates[i]
 	})
 
-	solver := newLineSolver(size)
+	solver := acquireLineSolver(size)
+	defer releaseLineSolver(solver)
 	filled := size * size
 	for len(candidates) > 0 && filled > target {
 		bestIdx := pickRemovalCandidate(candidates, puzzle, rowProvided, colProvided, rng)
