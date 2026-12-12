@@ -96,3 +96,24 @@ func TestVariantSeededSpawnerUsesDefaultEloAndCancellation(t *testing.T) {
 		t.Fatalf("seeded Elo = %d, want %d", got, want)
 	}
 }
+
+func TestVariantSeededSpawnerKeepsDifficultyReport(t *testing.T) {
+	want := difficulty.Report{TargetElo: 1200, ActualElo: 1234, Confidence: difficulty.ConfidenceHigh}
+	entry := NewEntry(EntrySpec{
+		Definition: puzzle.NewDefinition(puzzle.DefinitionSpec{Name: "Sudoku", Description: "Rules"}),
+		Help:       "Rules",
+		Import:     func([]byte) (game.Gamer, error) { return nil, nil },
+		DefaultElo: 1200,
+		Elo: game.EloFunc(func(context.Context, string, difficulty.Elo) (game.Gamer, difficulty.Report, error) {
+			return nil, want, nil
+		}),
+	})
+
+	_, got, err := game.SpawnSeededWithReport(t.Context(), entry.Variants[0].Seeded, rand.New(rand.NewPCG(1, 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ActualElo != want.ActualElo || got.Confidence != want.Confidence {
+		t.Fatalf("report = %+v, want %+v", got, want)
+	}
+}

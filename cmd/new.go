@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -159,7 +160,11 @@ func launchSeededGame(seed string, cfg *config.Config) error {
 	}
 	defer s.Close()
 
-	if rec, err := s.GetDailyGame(name); err == nil && rec != nil {
+	rec, err := s.GetDailyGame(name)
+	if err != nil {
+		return err
+	}
+	if rec != nil {
 		g, err := sessionflow.ImportRecord(rec)
 		if err != nil {
 			return err
@@ -179,13 +184,13 @@ func launchSeededGame(seed string, cfg *config.Config) error {
 	}
 
 	rng := resolve.RNGFromString(seed)
-	g, err := spawner.SpawnSeeded(rng)
+	g, report, err := game.SpawnSeededWithReport(context.Background(), spawner, rng)
 	if err != nil {
 		return fmt.Errorf("failed to spawn game: %w", err)
 	}
 	g = g.SetTitle(name)
 
-	rec, err := sessionflow.CreateRecord(s, g, name, gameType, modeTitle, store.SeededRunMetadata(seed))
+	rec, err = sessionflow.CreateRecordWithDifficulty(s, g, name, gameType, modeTitle, store.SeededRunMetadata(seed), difficultyMetadataFromReport(report))
 	if err != nil {
 		return err
 	}

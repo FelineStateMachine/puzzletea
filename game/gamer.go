@@ -45,6 +45,27 @@ type CancellableSeededSpawner interface {
 	SpawnSeededContext(ctx context.Context, rng *rand.Rand) (Gamer, error)
 }
 
+// ReportingSeededSpawner optionally returns the difficulty report of a
+// deterministic spawn, so daily, weekly and seeded games keep their Elo.
+type ReportingSeededSpawner interface {
+	SpawnSeededReport(ctx context.Context, rng *rand.Rand) (Gamer, difficulty.Report, error)
+}
+
+// SpawnSeededWithReport spawns from a seeded spawner with ctx, returning the
+// difficulty report when the spawner provides one.
+func SpawnSeededWithReport(ctx context.Context, spawner SeededSpawner, rng *rand.Rand) (Gamer, difficulty.Report, error) {
+	switch s := spawner.(type) {
+	case ReportingSeededSpawner:
+		return s.SpawnSeededReport(ctx, rng)
+	case CancellableSeededSpawner:
+		g, err := s.SpawnSeededContext(ctx, rng)
+		return g, difficulty.Report{}, err
+	default:
+		g, err := spawner.SpawnSeeded(rng)
+		return g, difficulty.Report{}, err
+	}
+}
+
 // EloSpawner creates a deterministic game instance from seed text and Elo.
 type EloSpawner interface {
 	SpawnElo(seed string, elo difficulty.Elo) (Gamer, difficulty.Report, error)

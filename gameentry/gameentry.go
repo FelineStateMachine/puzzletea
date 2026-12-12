@@ -89,18 +89,17 @@ func (s seededSpawner) SpawnSeeded(rng *rand.Rand) (game.Gamer, error) {
 }
 
 func (s seededSpawner) SpawnSeededContext(ctx context.Context, rng *rand.Rand) (game.Gamer, error) {
+	g, _, err := s.SpawnSeededReport(ctx, rng)
+	return g, err
+}
+
+func (s seededSpawner) SpawnSeededReport(ctx context.Context, rng *rand.Rand) (game.Gamer, difficulty.Report, error) {
 	if rng == nil {
-		return nil, fmt.Errorf("nil RNG")
+		return nil, difficulty.Report{}, fmt.Errorf("nil RNG")
 	}
 	seed := fmt.Sprintf("variant-seeded:%016x:%016x", rng.Uint64(), rng.Uint64())
-	var (
-		g   game.Gamer
-		err error
-	)
 	if cancellable, ok := s.elo.(game.CancellableEloSpawner); ok {
-		g, _, err = cancellable.SpawnEloContext(ctx, seed, s.defaultElo)
-	} else {
-		g, _, err = s.elo.SpawnElo(seed, s.defaultElo)
+		return cancellable.SpawnEloContext(ctx, seed, s.defaultElo)
 	}
-	return g, err
+	return s.elo.SpawnElo(seed, s.defaultElo)
 }
