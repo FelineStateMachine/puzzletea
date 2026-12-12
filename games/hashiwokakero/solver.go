@@ -18,6 +18,15 @@ type hashiSolver struct {
 	maxNodes int
 	nodes    int
 	aborted  bool
+
+	// Scratch reused across calls: generation runs thousands of searches.
+	queued []bool
+	queue  []int
+	seen   []bool
+	stack  []int
+	open   []int
+	levels []hashiState
+	depth  int
 }
 
 type hashiState struct {
@@ -113,8 +122,13 @@ func (s *hashiSolver) run(limit int) int {
 }
 
 func (s *hashiSolver) propagate(st hashiState, seeds ...int) bool {
-	queued := make([]bool, len(s.required))
-	var queue []int
+	if len(s.queued) != len(s.required) {
+		s.queued = make([]bool, len(s.required))
+	}
+	queued := s.queued
+	clear(queued)
+	queue := s.queue[:0]
+	defer func() { s.queue = queue[:0] }()
 	push := func(i int) {
 		if !queued[i] {
 			queued[i] = true
@@ -146,9 +160,8 @@ func (s *hashiSolver) propagate(st hashiState, seeds ...int) bool {
 		push(s.edges[e].a)
 		push(s.edges[e].b)
 	}
-	for len(queue) > 0 {
-		i := queue[0]
-		queue = queue[1:]
+	for head := 0; head < len(queue); head++ {
+		i := queue[head]
 		queued[i] = false
 		req := s.required[i]
 		sumLo, sumHi := 0, 0
@@ -184,8 +197,13 @@ func (s *hashiSolver) propagate(st hashiState, seeds ...int) bool {
 
 func (s *hashiSolver) canConnect(st hashiState) bool {
 	n := len(s.required)
-	seen := make([]bool, n)
-	stack := []int{0}
+	if len(s.seen) != n {
+		s.seen = make([]bool, n)
+	}
+	seen := s.seen
+	clear(seen)
+	stack := append(s.stack[:0], 0)
+	defer func() { s.stack = stack[:0] }()
 	seen[0] = true
 	reached := 1
 	for len(stack) > 0 {
@@ -222,14 +240,22 @@ func (s *hashiSolver) count(st hashiState, limit int) int {
 		}
 		return 1
 	}
+	// Each depth reuses one state buffer for its children.
+	if len(s.levels) <= s.depth {
+		s.levels = append(s.levels, hashiState{lo: make([]int8, len(st.lo)), hi: make([]int8, len(st.hi))})
+	}
+	next := s.levels[s.depth]
 	total := 0
 	for v := st.lo[branch]; v <= st.hi[branch]; v++ {
-		next := hashiState{lo: slices.Clone(st.lo), hi: slices.Clone(st.hi)}
+		copy(next.lo, st.lo)
+		copy(next.hi, st.hi)
 		next.lo[branch], next.hi[branch] = v, v
 		if !s.propagate(next, branch) {
 			continue
 		}
+		s.depth++
 		total += s.count(next, limit-total)
+		s.depth--
 		if total >= limit {
 			return total
 		}
@@ -238,7 +264,11 @@ func (s *hashiSolver) count(st hashiState, limit int) int {
 }
 
 func (s *hashiSolver) pickBranch(st hashiState) int {
-	open := make([]int, len(s.required))
+	if len(s.open) != len(s.required) {
+		s.open = make([]int, len(s.required))
+	}
+	open := s.open
+	clear(open)
 	for e, edge := range s.edges {
 		if st.lo[e] != st.hi[e] {
 			open[edge.a]++
