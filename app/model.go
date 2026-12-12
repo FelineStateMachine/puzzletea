@@ -89,16 +89,7 @@ type debugState struct {
 	info    string
 }
 
-type spawnSource string
-
-const (
-	spawnSourceNormal spawnSource = "normal"
-	spawnSourceDaily  spawnSource = "daily"
-	spawnSourceWeekly spawnSource = "weekly"
-)
-
 type spawnRequest struct {
-	source      spawnSource
 	name        string
 	gameType    string
 	modeTitle   string

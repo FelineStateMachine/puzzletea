@@ -42,7 +42,6 @@ func TestGeneratingEscapeCancelsActiveSpawn(t *testing.T) {
 				called = true
 			},
 			spawn: &spawnRequest{
-				source:      spawnSourceDaily,
 				returnState: mainMenuView,
 			},
 		},

@@ -69,7 +69,6 @@ const (
 	exportCardGap            = 1
 	exportCardMinWidth       = 15
 	exportCardMaxColumns     = 5
-	exportCardTargetRows     = 3
 )
 
 type exportFormValues struct {
@@ -120,7 +119,6 @@ type exportSettingsRects struct {
 type exportCardRects struct {
 	Index int
 	Rect  exportRect
-	Count exportRect
 }
 
 type exportCompleteMsg struct {
@@ -861,21 +859,7 @@ func (s *exportModel) visibleCardRows(width, height int) int {
 		rows++
 		used += 1 + cardHeight
 	}
-	if canFitCardRows(available, cardHeight, exportCardTargetRows) {
-		rows = max(rows, exportCardTargetRows)
-	}
 	return rows
-}
-
-func canFitCardRows(available, cardHeight, rows int) bool {
-	if available <= 0 || cardHeight <= 0 || rows <= 0 {
-		return false
-	}
-	required := rows * cardHeight
-	if rows > 1 {
-		required += rows - 1
-	}
-	return available >= required
 }
 
 func (s *exportModel) view(width, height int) string {
@@ -908,9 +892,7 @@ func (s *exportModel) contentMetrics(width, height int) exportContentMetrics {
 		Width:          width,
 		Height:         height,
 		SettingsHeight: settingsHeight,
-		SummaryHeight:  summaryHeight,
 		Settings:       settings,
-		Summary:        exportRect{X: 0, Y: summaryY, W: width, H: summaryHeight},
 		SummaryButton:  summaryButton,
 		CardsRect: exportRect{
 			X: 0,
@@ -918,9 +900,6 @@ func (s *exportModel) contentMetrics(width, height int) exportContentMetrics {
 			W: width,
 			H: max(visibleRows*cardHeight+max(visibleRows-1, 0), 0),
 		},
-		CardsY:      cardsY,
-		CardWidth:   cardWidth,
-		CardHeight:  cardHeight,
 		CardColumns: s.cardColumns(width),
 		VisibleRows: visibleRows,
 		CardRects:   cardRects,
@@ -1043,15 +1022,9 @@ func (s *exportModel) cardRects(width, cardsY, cardWidth, cardHeight, visibleRow
 		layouts = append(layouts, exportCardRects{
 			Index: i,
 			Rect:  rect,
-			Count: s.countRectForCard(i, rect),
 		})
 	}
 	return layouts
-}
-
-func (s *exportModel) countRectForCard(index int, rect exportRect) exportRect {
-	part := s.renderCountChip(s.cards[index], index == s.cardIndex)
-	return exportRect{X: rect.X + 2, Y: rect.Y + 2, W: lipgloss.Width(part), H: 1}
 }
 
 func (s *exportModel) renderSettings(width int) string {
@@ -1513,14 +1486,9 @@ type exportContentMetrics struct {
 	Width          int
 	Height         int
 	SettingsHeight int
-	SummaryHeight  int
 	Settings       exportSettingsRects
-	Summary        exportRect
 	SummaryButton  exportRect
 	CardsRect      exportRect
-	CardsY         int
-	CardWidth      int
-	CardHeight     int
 	CardColumns    int
 	VisibleRows    int
 	CardRects      []exportCardRects

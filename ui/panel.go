@@ -20,8 +20,3 @@ func Panel(title, content, footer string) string {
 
 	return PanelFrame().Render(inner)
 }
-
-// HeavyPanel wraps content in a double-border frame, used for the main menu.
-func HeavyPanel(content string) string {
-	return MainMenuFrame().Render(content)
-}

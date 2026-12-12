@@ -51,8 +51,6 @@ type createContentMetrics struct {
 	Tree          createRect
 	TreeStart     int
 	TreeEnd       int
-	Pool          createRect
-	Summary       createRect
 	SummaryButton createRect
 }
 
@@ -361,12 +359,6 @@ func createMetrics(state createState, width, height int) createContentMetrics {
 	summaryHeight := lipgloss.Height(summary)
 
 	treeY := settings.TotalHeight
-	poolX := 0
-	poolY := treeY + treeHeight
-	if width >= 88 {
-		poolX = treeWidth + 3
-		poolY = treeY
-	}
 	summaryY := settings.TotalHeight + treeHeight + poolHeight
 	if width >= 88 {
 		summaryY = settings.TotalHeight + max(treeHeight, poolHeight)
@@ -382,8 +374,6 @@ func createMetrics(state createState, width, height int) createContentMetrics {
 		Tree:      createRect{X: 0, Y: treeY, W: treeWidth, H: treeHeight},
 		TreeStart: start,
 		TreeEnd:   end,
-		Pool:      createRect{X: poolX, Y: poolY, W: sideWidth, H: poolHeight},
-		Summary:   createRect{X: 0, Y: summaryY, W: width, H: summaryHeight},
 		SummaryButton: createRect{
 			X: max(width-buttonWidth, 0),
 			Y: summaryY,

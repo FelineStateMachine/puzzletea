@@ -65,7 +65,6 @@ func (m model) generateFromCreate(returnState viewState) (model, tea.Cmd) {
 	}
 
 	cmd := newSessionController(&m).startEloSpawn(spawner, seed, elo, spawnRequest{
-		source:      spawnSourceNormal,
 		name:        name,
 		gameType:    leaf.gameType,
 		modeTitle:   modeTitle,
