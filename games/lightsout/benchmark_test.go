@@ -1,6 +1,7 @@
 package lightsout
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -62,6 +63,24 @@ func BenchmarkToggle(b *testing.B) {
 
 			for range b.N {
 				Toggle(g, tt.x, tt.y)
+			}
+		})
+	}
+}
+
+func BenchmarkLightsOutSolutions(b *testing.B) {
+	for _, size := range []int{3, 5, 7, 9} {
+		rng := rand.New(rand.NewPCG(3, uint64(size)))
+		grids := make([][][]bool, 16)
+		for i := range grids {
+			grids[i] = GenerateSeeded(size, size, rng)
+		}
+		b.Run(fmt.Sprintf("%dx%d", size, size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for _, g := range grids {
+					lightsOutSolutions(g)
+				}
 			}
 		})
 	}

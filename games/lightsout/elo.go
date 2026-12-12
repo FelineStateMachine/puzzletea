@@ -159,8 +159,12 @@ func lightsOutMetrics(grid [][]bool) difficulty.Metrics {
 }
 
 // lightsOutSolutions counts the press sets that clear grid and the size of
-// the smallest. Each first-row press set forces every later row by light
-// chasing, so trying all of them covers every solution; rows are bitmasks.
+// the smallest. Light chasing makes every later row a function of the
+// first-row presses f, and both the lights left in the bottom row and the
+// full press pattern are affine in f over GF(2). Gaussian elimination on the
+// width x width bottom-row system, with rows as uint64 bitmasks, yields one
+// solution and a null-space basis; the minimum then comes from XORing press
+// patterns in Gray-code order instead of chasing every first row.
 func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 	height := len(grid)
 	if height == 0 {
@@ -171,7 +175,11 @@ func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 		return 0, 1
 	}
 
-	rows := make([]uint64, height)
+	// One buffer: the grid rows, an all-dark grid, the chase scratch rows,
+	// the current press pattern, and one pattern per free variable.
+	buf := make([]uint64, (4+width)*height)
+	rows, zero, work, pattern := buf[:height], buf[height:2*height], buf[2*height:3*height], buf[3*height:4*height]
+	free := buf[4*height:]
 	for y := range grid {
 		for x, on := range grid[y] {
 			if on {
@@ -180,31 +188,106 @@ func lightsOutSolutions(grid [][]bool) (minMoves, solutions int) {
 		}
 	}
 	full := uint64(1)<<width - 1
-	work := make([]uint64, height)
 
-	best := width*height + 1
-	for firstRow := range uint64(1) << width {
-		copy(work, rows)
-		moves := 0
-		press := firstRow
-		for y := range height {
-			moves += bits.OnesCount64(press)
-			work[y] ^= (press ^ press<<1 ^ press>>1) & full
-			if y+1 < height {
-				work[y+1] ^= press
+	// The bottom-row residue is r0 ^ A·f. Equation i reads bit i of the
+	// residue; bit j of eq[i] is column j of A, and bit width is the
+	// right-hand side.
+	eq := make([]uint64, width)
+	r0 := chase(rows, work, nil, 0, full)
+	for i := range width {
+		eq[i] = (r0 >> i & 1) << width
+	}
+	for j := range width {
+		col := chase(zero, work, nil, 1<<j, full)
+		for i := range width {
+			eq[i] |= (col >> i & 1) << j
+		}
+	}
+
+	// Reduce to reduced row echelon form.
+	var pivotCol [64]int
+	rank := 0
+	for j := range width {
+		p := rank
+		for p < width && eq[p]>>j&1 == 0 {
+			p++
+		}
+		if p == width {
+			continue
+		}
+		eq[rank], eq[p] = eq[p], eq[rank]
+		for k := range width {
+			if k != rank && eq[k]>>j&1 != 0 {
+				eq[k] ^= eq[rank]
 			}
-			press = work[y]
 		}
-		if press == 0 {
-			solutions++
-			best = min(best, moves)
+		pivotCol[rank] = j
+		rank++
+	}
+	for i := rank; i < width; i++ {
+		if eq[i]>>width != 0 {
+			return 0, 0
 		}
 	}
 
-	if solutions == 0 {
-		return 0, 0
+	// Free variables are zero in the particular solution; each one set alone
+	// (with its pivots) is a null-space vector whose press pattern on a dark
+	// board gets XORed in.
+	var particular, pivots uint64
+	for r := range rank {
+		pivots |= 1 << pivotCol[r]
+		particular |= (eq[r] >> width & 1) << pivotCol[r]
 	}
-	return best, solutions
+	nullity := 0
+	for f := range width {
+		if pivots>>f&1 != 0 {
+			continue
+		}
+		v := uint64(1) << f
+		for r := range rank {
+			v |= (eq[r] >> f & 1) << pivotCol[r]
+		}
+		chase(zero, work, free[nullity*height:(nullity+1)*height], v, full)
+		nullity++
+	}
+
+	chase(rows, work, pattern, particular, full)
+	best := popcount(pattern)
+	for k := uint64(1); k < 1<<nullity; k++ {
+		flip := free[bits.TrailingZeros64(k)*height:]
+		for y := range pattern {
+			pattern[y] ^= flip[y]
+		}
+		best = min(best, popcount(pattern))
+	}
+	return best, 1 << nullity
+}
+
+// chase presses first on row 0, then each later row under the lights left
+// on above it, and returns the lights left in the bottom row. When presses
+// is non-nil it records each row's presses.
+func chase(rows, work, presses []uint64, first, full uint64) uint64 {
+	copy(work, rows)
+	press := first
+	for y := range work {
+		if presses != nil {
+			presses[y] = press
+		}
+		work[y] ^= (press ^ press<<1 ^ press>>1) & full
+		if y+1 < len(work) {
+			work[y+1] ^= press
+		}
+		press = work[y]
+	}
+	return press
+}
+
+func popcount(rows []uint64) int {
+	n := 0
+	for _, r := range rows {
+		n += bits.OnesCount64(r)
+	}
+	return n
 }
 
 func spawnElo(ctx context.Context, seed string, elo difficulty.Elo) (game.Gamer, difficulty.Report, error) {
