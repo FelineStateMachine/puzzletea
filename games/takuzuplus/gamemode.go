@@ -49,5 +49,5 @@ var Entry = gameentry.NewEntry(gameentry.EntrySpec{
 	Import:     game.AdaptImport(ImportModel),
 	DefaultElo: 1600,
 	Elo:        game.EloFunc(spawnElo),
-	Print:      PDFPrintAdapter,
+	Print:      BuildPrintable,
 })

@@ -3,31 +3,81 @@ package nonogram
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"codeberg.org/go-pdf/fpdf"
-	"github.com/FelineStateMachine/puzzletea/export/pdf"
+	pdfexport "github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-type printAdapter struct{}
-
-var PDFPrintAdapter = printAdapter{}
-
-func (printAdapter) CanonicalGameType() string { return "Nonogram" }
-func (printAdapter) Aliases() []string         { return []string{"nonogram"} }
-
-func (printAdapter) BuildPDFPayload(save []byte) (any, error) {
-	return pdfexport.ParseNonogramPrintData(save)
+type printData struct {
+	Width    int
+	Height   int
+	RowHints [][]int
+	ColHints [][]int
 }
 
-func (printAdapter) RenderPDFBody(pdf *fpdf.Fpdf, payload any) error {
-	switch data := payload.(type) {
-	case *pdfexport.NonogramData:
-		renderNonogramPage(pdf, data)
+// BuildPrintable decodes a Nonogram save into its printable hints.
+func BuildPrintable(save []byte) (pdfexport.Printable, error) {
+	var exported Save
+	if ok, err := pdfexport.DecodeSave(save, &exported, "nonogram"); !ok || err != nil {
+		return nil, err
 	}
+
+	stateRows := pdfexport.SplitLines(exported.State)
+	width := exported.Width
+	if width <= 0 {
+		width = len(exported.ColHints)
+	}
+	if width <= 0 {
+		for _, row := range stateRows {
+			width = max(width, utf8.RuneCountInString(row))
+		}
+	}
+	height := exported.Height
+	if height <= 0 {
+		height = len(exported.RowHints)
+	}
+	if height <= 0 {
+		height = len(stateRows)
+	}
+	if width <= 0 || height <= 0 {
+		return nil, nil
+	}
+
+	return &printData{
+		Width:    width,
+		Height:   height,
+		RowHints: printHints(exported.RowHints, height),
+		ColHints: printHints(exported.ColHints, width),
+	}, nil
+}
+
+// printHints keeps the positive clues of each line, writing an empty line
+// as a single 0.
+func printHints(src TomographyDefinition, size int) [][]int {
+	hints := make([][]int, size)
+	for i := range hints {
+		hints[i] = []int{}
+		if i < len(src) {
+			for _, value := range src[i] {
+				if value > 0 {
+					hints[i] = append(hints[i], value)
+				}
+			}
+		}
+		if len(hints[i]) == 0 {
+			hints[i] = []int{0}
+		}
+	}
+	return hints
+}
+
+func (data *printData) RenderPDFBody(pdf *fpdf.Fpdf) error {
+	renderNonogramPage(pdf, data)
 	return nil
 }
 
-func renderNonogramPage(pdf *fpdf.Fpdf, data *pdfexport.NonogramData) {
+func renderNonogramPage(pdf *fpdf.Fpdf, data *printData) {
 	if data == nil || data.Width <= 0 || data.Height <= 0 {
 		return
 	}
@@ -35,8 +85,8 @@ func renderNonogramPage(pdf *fpdf.Fpdf, data *pdfexport.NonogramData) {
 	pageW, pageH := pdf.GetPageSize()
 	pageNo := pdf.PageNo()
 
-	rowHints := normalizeNonogramHintsForRender(data.RowHints, data.Height)
-	colHints := normalizeNonogramHintsForRender(data.ColHints, data.Width)
+	rowHints := data.RowHints
+	colHints := data.ColHints
 
 	rowHintCols := maxHintDepth(rowHints)
 	colHintRows := maxHintDepth(colHints)
@@ -227,22 +277,6 @@ func maxHintDepth(hints [][]int) int {
 		}
 	}
 	return maxDepth
-}
-
-func normalizeNonogramHintsForRender(hints [][]int, size int) [][]int {
-	if size <= 0 {
-		return nil
-	}
-
-	normalized := make([][]int, size)
-	for i := range size {
-		if i >= len(hints) || len(hints[i]) == 0 {
-			normalized[i] = []int{0}
-			continue
-		}
-		normalized[i] = append([]int(nil), hints[i]...)
-	}
-	return normalized
 }
 
 func drawNonogramMajorLines(

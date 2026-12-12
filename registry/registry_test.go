@@ -77,16 +77,16 @@ func TestRegistryAllMatchesConcreteGamePackages(t *testing.T) {
 	}
 }
 
-func TestPrintAdaptersStayAlignedWithRegistryEntries(t *testing.T) {
+func TestPrintBuildersStayAlignedWithRegistryEntries(t *testing.T) {
 	for _, entry := range Entries() {
 		if entry.Definition.Name == "Lights Out" {
 			if entry.Print != nil {
-				t.Fatal("Lights Out should not expose a print adapter")
+				t.Fatal("Lights Out should not expose a print builder")
 			}
 			continue
 		}
 		if entry.Print == nil {
-			t.Fatalf("%s missing print adapter", entry.Definition.Name)
+			t.Fatalf("%s missing print builder", entry.Definition.Name)
 		}
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/FelineStateMachine/puzzletea/export/pdf"
 )
 
-func TestNormalizeNonogramHintsForRender(t *testing.T) {
+func TestPrintHints(t *testing.T) {
 	tests := []struct {
 		name  string
 		hints [][]int
@@ -27,13 +27,19 @@ func TestNormalizeNonogramHintsForRender(t *testing.T) {
 			want:  [][]int{{3, 1}, {0}, {2}},
 		},
 		{
+			name:  "drops non-positive clues",
+			hints: [][]int{{0, 2, -1}, {0}},
+			size:  2,
+			want:  [][]int{{2}, {0}},
+		},
+		{
 			name:  "pads beyond provided rows",
 			hints: [][]int{{1}},
 			size:  3,
 			want:  [][]int{{1}, {0}, {0}},
 		},
 		{
-			name:  "non-positive size returns nil",
+			name:  "non-positive size has no rows",
 			hints: [][]int{{1}},
 			size:  0,
 			want:  nil,
@@ -42,7 +48,7 @@ func TestNormalizeNonogramHintsForRender(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := normalizeNonogramHintsForRender(tt.hints, tt.size)
+			got := printHints(tt.hints, tt.size)
 			if len(got) != len(tt.want) {
 				t.Fatalf("rows = %d, want %d", len(got), len(tt.want))
 			}
@@ -122,5 +128,31 @@ func TestLayoutNonogramCentersGrid(t *testing.T) {
 				t.Fatalf("hint block bottom = %.3f, want <= %.3f", bottom, boardArea.Y+boardArea.H)
 			}
 		})
+	}
+}
+
+func buildPrintData(t *testing.T, save string) *printData {
+	t.Helper()
+	printable, err := BuildPrintable([]byte(save))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ok := printable.(*printData)
+	if !ok || data == nil {
+		t.Fatalf("printable = %#v, want *printData", printable)
+	}
+	return data
+}
+
+func TestBuildPrintableNonogram(t *testing.T) {
+	data := buildPrintData(t, `{"state":" .-\n.. ","row-hints":[[1],[2]],"col-hints":[[2],[1],[1]]}`)
+	if data.Width != 3 || data.Height != 2 {
+		t.Fatalf("size = %dx%d, want 3x2", data.Width, data.Height)
+	}
+	if got, want := data.RowHints[0][0], 1; got != want {
+		t.Fatalf("row hint[0][0] = %d, want %d", got, want)
+	}
+	if got, want := data.ColHints[0][0], 2; got != want {
+		t.Fatalf("col hint[0][0] = %d, want %d", got, want)
 	}
 }

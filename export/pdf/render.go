@@ -122,10 +122,7 @@ func saddleStitchPadCount(totalPages int) int {
 func filterPrintablePuzzles(puzzles []Puzzle) []Puzzle {
 	printable := make([]Puzzle, 0, len(puzzles))
 	for _, puzzle := range puzzles {
-		if IsNilPrintPayload(puzzle.PrintPayload) {
-			continue
-		}
-		if _, ok := LookupPrintAdapter(puzzle.Category); !ok {
+		if puzzle.Printable == nil {
 			continue
 		}
 		printable = append(printable, puzzle)
@@ -260,11 +257,7 @@ func drawPageFooter(pdf *fpdf.Fpdf, pageNo int) {
 }
 
 func renderPuzzlePage(pdf *fpdf.Fpdf, puzzle Puzzle) error {
-	if IsNilPrintPayload(puzzle.PrintPayload) {
-		return nil
-	}
-	adapter, ok := LookupPrintAdapter(puzzle.Category)
-	if !ok {
+	if puzzle.Printable == nil {
 		return nil
 	}
 
@@ -280,8 +273,5 @@ func renderPuzzlePage(pdf *fpdf.Fpdf, puzzle Puzzle) error {
 
 	setPuzzleSubtitleStyle(pdf)
 	renderPuzzleDifficultySubtitle(pdf, pageW, 17, puzzle)
-	if err := adapter.RenderPDFBody(pdf, puzzle.PrintPayload); err != nil {
-		return err
-	}
-	return nil
+	return puzzle.Printable.RenderPDFBody(pdf)
 }
