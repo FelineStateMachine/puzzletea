@@ -3,16 +3,14 @@ package spellpuzzle
 import (
 	"fmt"
 	"math/rand/v2"
-	"regexp"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/FelineStateMachine/puzzletea/game"
+	"github.com/charmbracelet/x/ansi"
 )
-
-var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 type feedbackKind int
 
@@ -546,7 +544,7 @@ func buildBankColorSlots(length int) []int {
 	return slots
 }
 
-func (m Model) tileAt(screenX, screenY int) (int, bool) {
+func (m *Model) tileAt(screenX, screenY int) (int, bool) {
 	startX, startY := m.cachedBankOrigin()
 	if screenY != startY {
 		return 0, false
@@ -576,16 +574,12 @@ func (m Model) bankOrigin() (int, int) {
 	viewHeight := lipgloss.Height(view)
 	centerX := max((m.termWidth-viewWidth)/2, 0)
 	centerY := max((m.termHeight-viewHeight)/2, 0)
-	strippedView := stripANSI(view)
-	bank := stripANSI(renderBankRow(m))
+	strippedView := ansi.Strip(view)
+	bank := ansi.Strip(renderBankRow(m))
 	for rowIndex, line := range strings.Split(strippedView, "\n") {
-		if col := strings.Index(line, bank); col >= 0 {
-			return centerX + col, centerY + rowIndex
+		if i := strings.Index(line, bank); i >= 0 {
+			return centerX + ansi.StringWidth(line[:i]), centerY + rowIndex
 		}
 	}
 	return centerX, centerY
-}
-
-func stripANSI(text string) string {
-	return ansiPattern.ReplaceAllString(text, "")
 }

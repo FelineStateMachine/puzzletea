@@ -59,6 +59,7 @@ func New(mode ShikakuMode, puzzle Puzzle) game.Gamer {
 		keys:   DefaultKeyMap,
 	}
 	m.finalizePlacements()
+	m.puzzle.ensureClueIndex()
 	return m
 }
 
@@ -93,6 +94,7 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 	case tea.MouseReleaseMsg:
 		m = m.handleMouseRelease(msg)
 	}
+	m.puzzle.ensureClueIndex()
 	return m, nil
 }
 
@@ -322,7 +324,7 @@ func (m Model) handleExpansionMode(msg tea.KeyPressMsg) Model {
 func (m Model) View() string {
 	solved := m.puzzle.IsSolved()
 	title := game.TitleBarView("Shikaku", m.modeTitle, solved)
-	grid := gridView(m, solved)
+	grid := gridView(&m, solved)
 	if solved {
 		return game.ComposeGameView(title, grid)
 	}

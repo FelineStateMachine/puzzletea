@@ -30,6 +30,7 @@ func New(mode HashiMode, puzzle Puzzle) game.Gamer {
 	if len(puzzle.Islands) > 0 {
 		cursorID = puzzle.Islands[0].ID
 	}
+	puzzle.warmCaches()
 	return Model{
 		puzzle:       puzzle,
 		cursorIsland: cursorID,
@@ -65,6 +66,7 @@ func (m Model) Update(msg tea.Msg) (game.Gamer, tea.Cmd) {
 			m = m.handleNavMode(msg)
 		}
 	}
+	m.puzzle.warmCaches()
 	return m, nil
 }
 
@@ -145,7 +147,7 @@ func (m Model) View() string {
 	solved := m.puzzle.IsSolved()
 
 	title := game.TitleBarView("Hashiwokakero", m.modeTitle, solved)
-	grid := gridView(m, solved)
+	grid := gridView(&m, solved)
 	info := infoView(&m.puzzle)
 	if solved {
 		return game.ComposeGameViewRows(title, grid, game.StaticRow(info))

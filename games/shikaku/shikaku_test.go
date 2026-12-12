@@ -673,7 +673,7 @@ func TestGridViewRendersCommittedRectangleBoundaries(t *testing.T) {
 		},
 	}
 
-	lines := strings.Split(ansi.Strip(gridView(m, false)), "\n")
+	lines := strings.Split(ansi.Strip(gridView(&m, false)), "\n")
 	content := []rune(lines[1])
 	if got := content[4]; got != ' ' {
 		t.Fatalf("interior separator inside rectangle = %q, want space", got)
@@ -703,13 +703,13 @@ func TestGridViewPreviewRemovesCommittedWall(t *testing.T) {
 		mousePreview: preview,
 	}
 
-	withPreview := []rune(strings.Split(ansi.Strip(gridView(m, false)), "\n")[1])
+	withPreview := []rune(strings.Split(ansi.Strip(gridView(&m, false)), "\n")[1])
 	if got := withPreview[4]; got != ' ' {
 		t.Fatalf("preview separator = %q, want space", got)
 	}
 
 	m.mousePreview = nil
-	withoutPreview := []rune(strings.Split(ansi.Strip(gridView(m, false)), "\n")[1])
+	withoutPreview := []rune(strings.Split(ansi.Strip(gridView(&m, false)), "\n")[1])
 	if got := withoutPreview[4]; got != '│' {
 		t.Fatalf("committed separator = %q, want vertical wall", got)
 	}
@@ -721,7 +721,7 @@ func TestCellViewCursorUsesGlyphsWithoutChangingEmptyCellColors(t *testing.T) {
 		cursor: game.Cursor{X: 0, Y: 0},
 	}
 
-	got := cellView(m, 0, 0, nil, nil, false, false)
+	got := cellView(&m, 0, 0, nil, nil, false, false)
 
 	p := theme.Current()
 	want := lipgloss.NewStyle().
@@ -748,7 +748,7 @@ func TestCellViewCursorPreservesSelectionColors(t *testing.T) {
 		selectedClue: &selected,
 	}
 
-	got := cellView(m, 0, 0, nil, nil, false, false)
+	got := cellView(&m, 0, 0, nil, nil, false, false)
 
 	bg := theme.Current().SelectionBG
 	want := lipgloss.NewStyle().
@@ -774,7 +774,7 @@ func TestCellViewCursorKeepsDoubleDigitClueVisible(t *testing.T) {
 		cursor: game.Cursor{X: 0, Y: 0},
 	}
 
-	got := cellView(m, 0, 0, nil, nil, false, false)
+	got := cellView(&m, 0, 0, nil, nil, false, false)
 
 	p := theme.Current()
 	want := lipgloss.NewStyle().

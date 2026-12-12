@@ -4,9 +4,8 @@ import "github.com/FelineStateMachine/puzzletea/game"
 
 func (m *Model) screenToGrid(screenX, screenY int, includeSeparators bool) (col, row int, ok bool) {
 	ox, oy := m.cachedGridOrigin()
-	board := buildBoardBlock(*m)
 	return game.DynamicGridScreenToCell(
-		board.Metrics,
+		nonogramMetrics(m.width, m.height),
 		ox,
 		oy,
 		screenX,

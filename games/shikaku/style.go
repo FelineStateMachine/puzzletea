@@ -17,7 +17,7 @@ const (
 
 func rectColors() []color.Color { return theme.Current().ThemeColors() }
 
-func gridView(m Model, solved bool) string {
+func gridView(m *Model, solved bool) string {
 	preview, previewClue, previewValid := activePreview(m)
 	return game.RenderDynamicGrid(game.DynamicGridSpec{
 		Width:  m.puzzle.Width,
@@ -35,7 +35,7 @@ func gridView(m Model, solved bool) string {
 	})
 }
 
-func cellView(m Model, x, y int, preview *Rectangle, previewClue *Clue, previewValid, solved bool) string {
+func cellView(m *Model, x, y int, preview *Rectangle, previewClue *Clue, previewValid, solved bool) string {
 	p := theme.Current()
 	isCursor := m.cursor.X == x && m.cursor.Y == y
 	inPreview := preview != nil && preview.Contains(x, y)
@@ -102,7 +102,7 @@ func cursorDisplay(display string) string {
 	}
 }
 
-func activePreview(m Model) (*Rectangle, *Clue, bool) {
+func activePreview(m *Model) (*Rectangle, *Clue, bool) {
 	var preview *Rectangle
 	var previewClue *Clue
 
@@ -123,7 +123,7 @@ func activePreview(m Model) (*Rectangle, *Clue, bool) {
 	return preview, previewClue, previewClue != nil && m.puzzle.ValidRectangleForClue(*preview, previewClue.ID)
 }
 
-func regionTokenAt(m Model, preview *Rectangle, x, y int) int {
+func regionTokenAt(m *Model, preview *Rectangle, x, y int) int {
 	if preview != nil && preview.Contains(x, y) {
 		return previewRegionID
 	}
