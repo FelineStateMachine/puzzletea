@@ -1,20 +1,40 @@
+version: "2"
+
 run:
   timeout: 5m
   go: "1.24"
 
 linters:
+  # The standard set: errcheck, govet, ineffassign, staticcheck, unused.
   enable:
-    - errcheck
-    - gofumpt
-    - gosimple
-    - govet
-    - ineffassign
     - misspell
-    - staticcheck
-    - unused
+  settings:
+    misspell:
+      locale: US
+    staticcheck:
+      checks:
+        - all
+        # Defaults that golangci-lint v2 turns off.
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        # Some error strings are user-facing ("Elo ...", multi-line CLI hints).
+        - -ST1005
+        # Quickfix refactor hints, not defects.
+        - -QF*
+  exclusions:
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
 
-linters-settings:
-  gofumpt:
-    extra-rules: true
-  misspell:
-    locale: US
+formatters:
+  enable:
+    - gofumpt
+  settings:
+    gofumpt:
+      extra-rules: true
