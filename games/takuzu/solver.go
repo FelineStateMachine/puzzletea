@@ -193,6 +193,11 @@ func (s *lineSolver) stateFromGrid(g grid) (solverState, bool) {
 	return st, true
 }
 
+// maxLineCacheEntries bounds a solver's line cache. Pooled solvers live
+// across many puzzles, and an unbounded cache grew by about 150,000 entries
+// per hundred Takuzu+ puzzles. Clearing costs a few re-solved lines.
+const maxLineCacheEntries = 1 << 16
+
 func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
 	key := uint64(one)<<48 | uint64(zero)<<32 | uint64(same)<<16 | uint64(diff)
 	if info, ok := s.cache[key]; ok {
@@ -203,6 +208,9 @@ func (s *lineSolver) info(one, zero, same, diff uint16) lineInfo {
 	info := lineInfo{count: s.lines.match(&match, one, zero, same, diff)}
 	if info.count > 0 {
 		info.forcedOne, info.forcedZero = s.lines.forced(match[:s.lines.words], s.full&^(one|zero))
+	}
+	if len(s.cache) >= maxLineCacheEntries {
+		clear(s.cache)
 	}
 	s.cache[key] = info
 	return info

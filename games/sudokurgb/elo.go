@@ -90,6 +90,9 @@ func eloGap(report difficulty.Report, target difficulty.Elo) int {
 }
 
 func redig(provided []cell, floor int, alts *altIndex, rng *rand.Rand) []cell {
+	if len(provided) == 0 {
+		return provided
+	}
 	solution := alts.solution
 	g := newGrid(provided)
 	for range 1 + rng.IntN(2) {
@@ -122,6 +125,9 @@ func redig(provided []cell, floor int, alts *altIndex, rng *rand.Rand) []cell {
 }
 
 func addClue(provided []cell, solution *grid, rng *rand.Rand) []cell {
+	if len(provided) >= cellCount {
+		return provided
+	}
 	g := newGrid(provided)
 	for {
 		x, y := rng.IntN(gridSize), rng.IntN(gridSize)

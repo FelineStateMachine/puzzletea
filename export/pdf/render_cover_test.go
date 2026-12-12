@@ -29,6 +29,23 @@ func TestSplitCoverSubtitleLinesClampsToMaxLines(t *testing.T) {
 	}
 }
 
+func TestCoverSubtitleFontSizeShrinksLongSubtitles(t *testing.T) {
+	pdf := fpdf.New("P", "mm", "A4", "")
+	if err := registerPDFFonts(pdf); err != nil {
+		t.Fatalf("registerPDFFonts error: %v", err)
+	}
+	pdf.AddPage()
+
+	start := 18.0 + pdfFontSizeDelta
+	if got := coverSubtitleFontSize(pdf, "Short", 74); got != start {
+		t.Fatalf("short subtitle size = %v, want %v", got, start)
+	}
+	long := "The Catacombs of the Last Bastion and Other Grim Architectural Delights of the Deep"
+	if got := coverSubtitleFontSize(pdf, long, 74); got >= start {
+		t.Fatalf("long subtitle size = %v, want below %v", got, start)
+	}
+}
+
 func TestBuildCoverArtLayoutIsDeterministicForSameSeed(t *testing.T) {
 	cfg := RenderConfig{
 		ShuffleSeed:  "zine-seed-01",
