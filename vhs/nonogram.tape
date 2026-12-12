@@ -8,18 +8,9 @@ Set Margin 60
 Set MarginFill "#A85C40"
 Set WindowBar ColorfulRight
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "Monokai Pro" new nonogram --difficulty 2600 --with-seed "vhs-nonogram-epic"'
+Type 'puzzletea --theme "Monokai Pro" new nonogram --difficulty 2600 --with-seed "vhs-nonogram-epic"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -84,4 +75,6 @@ Sleep 900ms
 # Refill it
 Type "z"
 
-Sleep 4s
+# Finish on the full controls list
+Ctrl+H
+Sleep 3s

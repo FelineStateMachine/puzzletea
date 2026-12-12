@@ -9,18 +9,9 @@ Set MarginFill "#7A6855"
 Set WindowBar Colorful
 Set BorderRadius 10
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "catppuccin-mocha" new hashi --difficulty 1100 --with-seed "vhs-hashi-medium-9x9"'
+Type 'puzzletea --theme "catppuccin-mocha" new hashi --difficulty 1100 --with-seed "vhs-hashi-medium-9x9"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -58,8 +49,10 @@ Sleep 500ms
 Down
 Sleep 500ms
 
-# Deselect
-Escape
+# Deselect the island
+Enter
 Sleep 500ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s

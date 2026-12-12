@@ -9,18 +9,9 @@ Set MarginFill "#9C7A5B"
 Set WindowBar ColorfulRight
 Set BorderRadius 10
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "Solarized Darcula" new word-search --difficulty 2400 --with-seed "vhs-wordsearch-hard-20x20"'
+Type 'puzzletea --theme "Solarized Darcula" new word-search --difficulty 2400 --with-seed "vhs-wordsearch-hard-20x20"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -64,7 +55,9 @@ Down
 Sleep 300ms
 
 # Cancel the selection
-Escape
+Backspace
 Sleep 500ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s

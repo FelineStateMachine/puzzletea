@@ -9,18 +9,9 @@ Set MarginFill "#7B6753"
 Set WindowBar ColorfulRight
 Set BorderRadius 10
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "GitHub Dark" new nurikabe --difficulty 800 --with-seed "vhs-nurikabe-easy"'
+Type 'puzzletea --theme "GitHub Dark" new nurikabe --difficulty 800 --with-seed "vhs-nurikabe-easy"'
 Sleep 500ms
 Enter
 Sleep 4s
@@ -65,4 +56,6 @@ Sleep 300ms
 Type "x"
 Sleep 500ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s

@@ -9,19 +9,9 @@ Set MarginFill "#6B5B5E"
 Set WindowBar Rings
 Set BorderRadius 10
 
+Source vhs/setup.tape
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
-
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "MaterialDarker" new sudoku --difficulty 1200 --with-seed "vhs-sudoku-medium"'
+Type 'puzzletea --theme "MaterialDarker" new sudoku --difficulty 1200 --with-seed "vhs-sudoku-medium"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -67,4 +57,6 @@ Up
 Right
 Sleep 300ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s

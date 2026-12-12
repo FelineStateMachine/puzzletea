@@ -9,18 +9,9 @@ Set MarginFill "#2F3E5C"
 Set WindowBar Rings
 Set BorderRadius 10
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "GitHub Dark" new "sudoku rgb" --difficulty 1200 --with-seed "vhs-sudokurgb-medium"'
+Type 'puzzletea --theme "GitHub Dark" new "sudoku rgb" --difficulty 1200 --with-seed "vhs-sudokurgb-medium"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -60,4 +51,6 @@ Down
 Down
 Sleep 800ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s

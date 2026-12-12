@@ -9,18 +9,9 @@ Set MarginFill "#6A5B4A"
 Set WindowBar Colorful
 Set BorderRadius 10
 
-Env COLORTERM "truecolor"
-Env CLICOLOR_FORCE "1"
-Env CI ""
+Source vhs/setup.tape
 
-Hide
-Type "go build -o puzzletea"
-Enter
-Sleep 2s
-Ctrl+L
-Show
-
-Type './puzzletea --theme "catppuccin-mocha" new netwalk --difficulty 900 --with-seed "vhs-netwalk-easy-7x7"'
+Type 'puzzletea --theme "catppuccin-mocha" new netwalk --difficulty 900 --with-seed "vhs-netwalk-easy-7x7"'
 Sleep 500ms
 Enter
 Sleep 2s
@@ -63,4 +54,6 @@ Sleep 300ms
 Type " "
 Sleep 500ms
 
+# Finish on the full controls list
+Ctrl+H
 Sleep 3s
