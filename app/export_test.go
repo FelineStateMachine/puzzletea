@@ -437,9 +437,10 @@ func TestExportMouseClickSelectsCardWithoutChangingCount(t *testing.T) {
 
 	target := metrics.CardRects[1]
 	before := state.cards[target.Index].Count
+	// The count chip sits two cells in from the card's top-left corner.
 	click := tea.MouseClickMsg{
-		X: contentX + target.Count.X + 1,
-		Y: contentY + target.Count.Y,
+		X: contentX + target.Rect.X + 3,
+		Y: contentY + target.Rect.Y + 2,
 	}
 	_, handled := state.handleMouseClick(click, screenWidth, screenHeight, contentWidth, contentHeight)
 	if !handled {

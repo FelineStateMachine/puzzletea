@@ -36,7 +36,6 @@ func (m model) handleDailyPuzzle() (model, tea.Cmd) {
 
 	rng := daily.RNG(today)
 	cmd := newSessionController(&m).startSeededSpawn(spawner, rng, spawnRequest{
-		source:      spawnSourceDaily,
 		name:        name,
 		gameType:    gameType,
 		modeTitle:   modeTitle,
