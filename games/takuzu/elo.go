@@ -39,6 +39,10 @@ func (t TakuzuMode) generateElo(ctx context.Context, seed string, elo difficulty
 			}
 		}
 		roundReport = steerTakuzuElo(roundComplete, roundPuzzle, roundProvided, roundReport, target, rng)
+		if puzzle, provided, report, ok := recarveTakuzuElo(roundComplete, roundReport, target, rng); ok &&
+			difficulty.BetterCandidate(report, roundReport, elo, true) {
+			roundPuzzle, roundProvided, roundReport = puzzle, provided, report
+		}
 		if difficulty.BetterCandidate(roundReport, bestReport, elo, round > 0) {
 			bestPuzzle, bestProvided, bestReport = roundPuzzle, roundProvided, roundReport
 		}
@@ -117,6 +121,93 @@ func steerTakuzuElo(complete, puzzle grid, provided [][]bool, report difficulty.
 	return report
 }
 
+// recarveTakuzuElo handles a round that steering left off target because the
+// hardest technique it needs is the wrong one: adding or removing single clues
+// rarely swaps a duplicate-row step for line analysis without overshooting.
+// It carves the same solution again from full, removing clues in random order
+// and keeping each removal only while the logic solver still finishes using
+// techniques up to one step easier (or harder) than the round's hardest.
+// Difficulty climbs as clues go, so the carve keeps the point closest to the
+// target. Logic-solvable means unique.
+func recarveTakuzuElo(complete grid, report difficulty.Report, targetPrefilled float64, rng *rand.Rand) (grid, [][]bool, difficulty.Report, bool) {
+	if complete == nil || report.Metrics["solution_count"] != 1 ||
+		difficulty.Gap(report, report.TargetElo) <= takuzuRoundTolerance {
+		return nil, nil, difficulty.Report{}, false
+	}
+	limit := technique(report.Metrics["hardest_technique"]) + 1
+	if report.ActualElo > report.TargetElo {
+		limit -= 2
+	}
+	limit = min(max(limit, techLineAnalysis), techContradiction)
+
+	solver := newLineSolver(len(complete))
+	var bestPuzzle grid
+	var bestProvided [][]bool
+	var best difficulty.Report
+	tries := takuzuRecarveTries
+	if limit == techContradiction {
+		tries = takuzuRecarveContradictionTries
+	}
+	for i := range tries {
+		puzzle, provided, next := carveTowardElo(solver, complete, limit, report.TargetElo, targetPrefilled, rng)
+		if difficulty.BetterCandidate(next, best, report.TargetElo, i > 0) {
+			bestPuzzle, bestProvided, best = puzzle, provided, next
+		}
+		if difficulty.Gap(best, best.TargetElo) <= takuzuEloTolerance {
+			break
+		}
+	}
+	return bestPuzzle, bestProvided, best, bestPuzzle != nil
+}
+
+const (
+	takuzuRecarveTries = 6
+	// Contradiction carves probe every cell, so the top band tries fewer.
+	takuzuRecarveContradictionTries = 2
+)
+
+// carveTowardElo removes clues from a solved grid in random order, keeping
+// each removal only while the logic solver still finishes using techniques no
+// harder than limit, and returns the point of the carve closest to target.
+func carveTowardElo(solver *lineSolver, complete grid, limit technique, target difficulty.Elo, targetPrefilled float64, rng *rand.Rand) (grid, [][]bool, difficulty.Report) {
+	size := len(complete)
+	puzzle := complete.clone()
+	provided := make([][]bool, size)
+	cells := make([]cellPos, 0, size*size)
+	for y := range size {
+		provided[y] = make([]bool, size)
+		for x := range size {
+			provided[y][x] = true
+			cells = append(cells, cellPos{x, y})
+		}
+	}
+	rng.Shuffle(len(cells), func(i, j int) { cells[i], cells[j] = cells[j], cells[i] })
+
+	removed := cells[:0]
+	var best difficulty.Report
+	bestRemoved := 0
+	for _, p := range cells {
+		setClue(complete, puzzle, provided, p, false)
+		grade := solver.gradeLogic(puzzle)
+		if !grade.Solved || grade.Hardest > limit {
+			setClue(complete, puzzle, provided, p, true)
+			continue
+		}
+		removed = append(removed, p)
+		next := reportTakuzuElo(grade, target, puzzle, provided, targetPrefilled, 1)
+		if len(removed) == 1 || difficulty.Gap(next, target) < difficulty.Gap(best, target) {
+			best, bestRemoved = next, len(removed)
+		}
+	}
+	for _, p := range removed[bestRemoved:] {
+		setClue(complete, puzzle, provided, p, true)
+	}
+	if bestRemoved == 0 {
+		best = gradeTakuzuElo(solver, target, puzzle, provided, targetPrefilled, 1)
+	}
+	return puzzle, provided, best
+}
+
 func setClue(complete, puzzle grid, provided [][]bool, p cellPos, given bool) {
 	provided[p.y][p.x] = given
 	puzzle[p.y][p.x] = emptyCell
@@ -140,8 +231,13 @@ func scoreTakuzuElo(target difficulty.Elo, puzzle [][]rune, provided [][]bool, t
 
 // gradeTakuzuElo scores a puzzle whose solution count, up to 2, is known.
 func gradeTakuzuElo(solver *lineSolver, target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64, solutions int) difficulty.Report {
+	return reportTakuzuElo(solver.gradeLogic(grid(puzzle)), target, puzzle, provided, targetPrefilled, solutions)
+}
+
+// reportTakuzuElo scores a puzzle from its logic grade.
+func reportTakuzuElo(grade logicGrade, target difficulty.Elo, puzzle [][]rune, provided [][]bool, targetPrefilled float64, solutions int) difficulty.Report {
 	metrics := takuzuDifficultyMetrics(puzzle, provided, targetPrefilled, solutions)
-	addLogicMetrics(metrics, solver.gradeLogic(grid(puzzle)))
+	addLogicMetrics(metrics, grade)
 	confidence := difficulty.ConfidenceHigh
 	if solutions != 1 {
 		confidence = difficulty.ConfidenceLow

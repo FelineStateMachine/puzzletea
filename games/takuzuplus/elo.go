@@ -42,6 +42,10 @@ func (t TakuzuPlusMode) generateElo(ctx context.Context, seed string, elo diffic
 			}
 		}
 		roundReport = steerTakuzuPlusElo(roundComplete, roundPuzzle, roundProvided, roundRels, roundReport, target, rng)
+		if puzzle, provided, report, ok := recarveTakuzuPlusElo(roundComplete, roundRels, roundReport, target, rng); ok &&
+			difficulty.BetterCandidate(report, roundReport, elo, true) {
+			roundPuzzle, roundProvided, roundReport = puzzle, provided, report
+		}
 		if difficulty.BetterCandidate(roundReport, bestReport, elo, round > 0) {
 			bestPuzzle, bestProvided, bestRels, bestReport = roundPuzzle, roundProvided, roundRels, roundReport
 		}
@@ -126,6 +130,114 @@ func steerTakuzuPlusElo(
 		}
 	}
 	return report
+}
+
+// recarveTakuzuPlusElo handles a round that steering left off target because
+// the hardest technique it needs is the wrong one: adding or removing single
+// clues rarely swaps a duplicate-row step for line analysis without
+// overshooting. It carves the same solution and signs again from full,
+// keeping each removal only while the logic solver still finishes using
+// techniques up to one step easier (or harder) than the round's hardest, and
+// keeps the point of the carve closest to the target. Logic-solvable means
+// unique.
+func recarveTakuzuPlusElo(
+	complete grid,
+	rels relations,
+	report difficulty.Report,
+	targetPrefilled float64,
+	rng *rand.Rand,
+) (grid, [][]bool, difficulty.Report, bool) {
+	if complete == nil || report.Metrics["solution_count"] != 1 ||
+		difficulty.Gap(report, report.TargetElo) <= takuzuPlusRoundTolerance {
+		return nil, nil, difficulty.Report{}, false
+	}
+	limit := int(report.Metrics["hardest_technique"]) + 1
+	if report.ActualElo > report.TargetElo {
+		limit -= 2
+	}
+	limit = min(max(limit, takuzuPlusMinRecarveTechnique), takuzuPlusMaxRecarveTechnique)
+
+	size := len(complete)
+	solver, _ := takuzu.AcquirePairSolver(size, rels)
+	defer solver.Release()
+	var bestPuzzle grid
+	var bestProvided [][]bool
+	var best difficulty.Report
+	tries := takuzuPlusRecarveTries
+	if limit == takuzuPlusMaxRecarveTechnique {
+		tries = takuzuPlusRecarveContradictionTries
+	}
+	for i := range tries {
+		puzzle, provided, next := carveTowardElo(solver, complete, rels, limit, report.TargetElo, targetPrefilled, rng)
+		if difficulty.BetterCandidate(next, best, report.TargetElo, i > 0) {
+			bestPuzzle, bestProvided, best = puzzle, provided, next
+		}
+		if difficulty.Gap(best, best.TargetElo) <= takuzuPlusEloTolerance {
+			break
+		}
+	}
+	return bestPuzzle, bestProvided, best, bestPuzzle != nil
+}
+
+const (
+	takuzuPlusRecarveTries = 6
+	// Contradiction carves probe every cell, so the top band tries fewer.
+	takuzuPlusRecarveContradictionTries = 2
+
+	// The recarve limits run from line analysis to contradiction, as
+	// hardest_technique values.
+	takuzuPlusMinRecarveTechnique = 4
+	takuzuPlusMaxRecarveTechnique = 6
+)
+
+// carveTowardElo removes clues from a solved grid in random order, keeping
+// each removal only while the logic solver still finishes using techniques no
+// harder than limit, and returns the point of the carve closest to target.
+// solver must already hold rels.
+func carveTowardElo(
+	solver *takuzu.PairSolver,
+	complete grid,
+	rels relations,
+	limit int,
+	target difficulty.Elo,
+	targetPrefilled float64,
+	rng *rand.Rand,
+) (grid, [][]bool, difficulty.Report) {
+	size := len(complete)
+	puzzle := complete.clone()
+	provided := make([][]bool, size)
+	cells := make([]cellPos, 0, size*size)
+	for y := range size {
+		provided[y] = make([]bool, size)
+		for x := range size {
+			provided[y][x] = true
+			cells = append(cells, cellPos{x, y})
+		}
+	}
+	rng.Shuffle(len(cells), func(i, j int) { cells[i], cells[j] = cells[j], cells[i] })
+
+	removed := cells[:0]
+	var best difficulty.Report
+	bestRemoved := 0
+	for _, p := range cells {
+		setClue(complete, puzzle, provided, p, false)
+		if !solver.LogicSolves(puzzle, limit) {
+			setClue(complete, puzzle, provided, p, true)
+			continue
+		}
+		removed = append(removed, p)
+		next := gradeTakuzuPlusElo(solver, target, puzzle, provided, rels, targetPrefilled, 1)
+		if len(removed) == 1 || difficulty.Gap(next, target) < difficulty.Gap(best, target) {
+			best, bestRemoved = next, len(removed)
+		}
+	}
+	for _, p := range removed[bestRemoved:] {
+		setClue(complete, puzzle, provided, p, true)
+	}
+	if bestRemoved == 0 {
+		best = gradeTakuzuPlusElo(solver, target, puzzle, provided, rels, targetPrefilled, 1)
+	}
+	return puzzle, provided, best
 }
 
 func setClue(complete, puzzle grid, provided [][]bool, p cellPos, given bool) {

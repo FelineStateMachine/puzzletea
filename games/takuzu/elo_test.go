@@ -142,3 +142,41 @@ func TestSpawnEloLandsNearTarget(t *testing.T) {
 		t.Fatalf("mean Elo error %d", mean)
 	}
 }
+
+func TestRecarveTakuzuEloKeepsUniquePuzzles(t *testing.T) {
+	recarved := 0
+	for i := range 8 {
+		target := difficulty.Elo(750)
+		base := takuzuPrefilledForElo(eloBands[1], target)
+		rng := difficulty.EloRNG("takuzu", fmt.Sprintf("recarve-%d", i), target)
+		complete := generateCompleteSeeded(8, rng)
+		puzzle, provided := generatePuzzleSeeded(complete, 8, base, rng)
+		report := scoreTakuzuElo(target, puzzle, provided, base)
+		if report.Metrics["solution_count"] != 1 {
+			continue
+		}
+		// Push the round off target so the recarve always runs.
+		report.ActualElo = target + 2*takuzuRoundTolerance
+		puzzle, provided, next, ok := recarveTakuzuElo(complete, report, base, rng)
+		if !ok {
+			t.Fatal("recarve did not run for an off-target round")
+		}
+		recarved++
+		if n := newLineSolver(8).countGrid(puzzle, 2); n != 1 {
+			t.Fatalf("recarved puzzle has %d solutions", n)
+		}
+		for y := range puzzle {
+			for x := range puzzle[y] {
+				if provided[y][x] != (puzzle[y][x] != emptyCell) || provided[y][x] && puzzle[y][x] != complete[y][x] {
+					t.Fatalf("cell (%d,%d) given %v holds %q, solution %q", x, y, provided[y][x], puzzle[y][x], complete[y][x])
+				}
+			}
+		}
+		if next.Metrics["logic_solved"] != 1 {
+			t.Fatal("recarved puzzle is not logic-solvable")
+		}
+	}
+	if recarved == 0 {
+		t.Fatal("no unique candidates to recarve")
+	}
+}
